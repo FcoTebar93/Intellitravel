@@ -4,6 +4,14 @@ import { TripApiError } from "./trip-api.js";
 import { firstTripFormError, type TripFormValues } from "./trip-form.js";
 import { useCreateTrip } from "./use-create-trip.js";
 
+const fieldMessage: Record<string, string> = {
+  destinationQuery: "El destino es obligatorio.",
+  durationDays: "La duración tiene que ser un número entero entre 1 y 7.",
+  interests: "Indica entre 1 y 12 intereses.",
+  freeTextPreferences: "Las preferencias no pueden superar 500 caracteres.",
+  pace: "El ritmo tiene que ser relajado, equilibrado o intenso.",
+};
+
 const initialValues: TripFormValues = {
   destinationQuery: "",
   durationDays: "3",
@@ -26,7 +34,7 @@ export function CreateTripPage() {
     event.preventDefault();
     const parsed = firstTripFormError(values);
     if (!parsed.success) {
-      setFormError(parsed.message);
+      setFormError(fieldMessage[parsed.field] ?? parsed.message);
       return;
     }
 

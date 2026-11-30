@@ -16,7 +16,11 @@ export class TripApiError extends Error {
 }
 
 export function createTrip(input: CreateTripRequest): Promise<Trip> {
-  return requestTrip("/trips", { method: "POST", body: JSON.stringify(input) }, 201);
+  return requestTrip(
+    "/trips",
+    { method: "POST", body: JSON.stringify(input) },
+    201,
+  );
 }
 
 export function getTrip(tripId: string): Promise<Trip> {

@@ -11,7 +11,7 @@ export class DatabaseService implements OnModuleDestroy {
     this.pool = new Pool({
       connectionString,
       max: 5,
-      connectionTimeoutMillis: 3000,
+      connectionTimeoutMillis: 15000,
       idleTimeoutMillis: 10000,
     });
     this.pool.on("error", (error: Error & { code?: string }) => {

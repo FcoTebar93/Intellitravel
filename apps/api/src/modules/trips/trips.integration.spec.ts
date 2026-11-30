@@ -130,11 +130,11 @@ async function provisionTestDatabase(adminUrl: string): Promise<string> {
 
 async function connectPool(connectionString: string): Promise<Pool> {
   let lastError: unknown;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     const pool = new Pool({
       connectionString,
       max: 1,
-      connectionTimeoutMillis: 3000,
+      connectionTimeoutMillis: 15000,
     });
     try {
       await pool.query("select 1");

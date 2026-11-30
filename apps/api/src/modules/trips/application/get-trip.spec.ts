@@ -37,8 +37,8 @@ describe("GetTrip", () => {
       findById: vi.fn<(id: string) => Promise<Trip | null>>(async () => null),
     };
 
-    await expect(new GetTrip(repository).execute(trip.id)).rejects.toBeInstanceOf(
-      TripNotFoundError,
-    );
+    await expect(
+      new GetTrip(repository).execute(trip.id),
+    ).rejects.toBeInstanceOf(TripNotFoundError);
   });
 });

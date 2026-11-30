@@ -1,5 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { tripSchema, type CreateTripRequest, type Trip } from "@travelmind/contracts";
+import {
+  tripSchema,
+  type CreateTripRequest,
+  type Trip,
+} from "@travelmind/contracts";
 import { eq } from "drizzle-orm";
 import { DRIZZLE } from "../../../infrastructure/database/database.module.js";
 import type { Database } from "../../../infrastructure/database/database.js";

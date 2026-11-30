@@ -1,9 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { CreateTripRequest, Trip } from "@travelmind/contracts";
-import {
-  TRIPS_REPOSITORY,
-  type TripsRepository,
-} from "./trips.repository.js";
+import { TRIPS_REPOSITORY, type TripsRepository } from "./trips.repository.js";
 
 @Injectable()
 export class CreateTrip {

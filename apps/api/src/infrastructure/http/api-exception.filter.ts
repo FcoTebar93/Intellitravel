@@ -33,7 +33,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
       }
 
       if (exception.getStatus() === HttpStatus.BAD_REQUEST) {
-        response.status(HttpStatus.BAD_REQUEST).json(errorBody("VALIDATION_ERROR", "The request is invalid.", []));
+        response
+          .status(HttpStatus.BAD_REQUEST)
+          .json(errorBody("VALIDATION_ERROR", "The request is invalid.", []));
         return;
       }
 
@@ -44,7 +46,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (exception instanceof RequestValidationError) {
       response
         .status(HttpStatus.BAD_REQUEST)
-        .json(errorBody("VALIDATION_ERROR", exception.message, exception.details));
+        .json(
+          errorBody("VALIDATION_ERROR", exception.message, exception.details),
+        );
       return;
     }
 
@@ -60,11 +64,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     response
       .status(HttpStatus.INTERNAL_SERVER_ERROR)
       .json(
-        errorBody(
-          "INTERNAL_ERROR",
-          "The request could not be completed.",
-          [],
-        ),
+        errorBody("INTERNAL_ERROR", "The request could not be completed.", []),
       );
   }
 }
