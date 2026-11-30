@@ -27,14 +27,14 @@ describe("trip persistence", () => {
     const testUrl = await provisionTestDatabase(requireDatabaseUrl());
     app = await createApp(testUrl);
     database = app.get(DRIZZLE);
-  }, 20000);
+  }, 60000);
 
   beforeEach(async () => {
     await database.delete(trips);
   });
 
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
 
   it("stores a trip and reads it back", async () => {
@@ -103,11 +103,7 @@ function requireDatabaseUrl(): string {
 }
 
 async function provisionTestDatabase(adminUrl: string): Promise<string> {
-  const admin = new Pool({
-    connectionString: adminUrl,
-    max: 1,
-    connectionTimeoutMillis: 3000,
-  });
+  const admin = await connectPool(adminUrl);
   try {
     const existing = await admin.query<{ exists: boolean }>(
       "select exists(select 1 from pg_database where datname = 'travelmind_test') as exists",
@@ -122,11 +118,7 @@ async function provisionTestDatabase(adminUrl: string): Promise<string> {
   const url = new URL(adminUrl);
   url.pathname = "/travelmind_test";
   const testUrl = url.toString();
-  const pool = new Pool({
-    connectionString: testUrl,
-    max: 1,
-    connectionTimeoutMillis: 3000,
-  });
+  const pool = await connectPool(testUrl);
   try {
     await migrate(drizzle(pool), { migrationsFolder });
   } finally {
@@ -134,4 +126,27 @@ async function provisionTestDatabase(adminUrl: string): Promise<string> {
   }
 
   return testUrl;
+}
+
+async function connectPool(connectionString: string): Promise<Pool> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const pool = new Pool({
+      connectionString,
+      max: 1,
+      connectionTimeoutMillis: 3000,
+    });
+    try {
+      await pool.query("select 1");
+      return pool;
+    } catch (error) {
+      lastError = error;
+      await pool.end();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500);
+      });
+    }
+  }
+
+  throw lastError;
 }
