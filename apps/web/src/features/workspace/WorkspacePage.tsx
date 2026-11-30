@@ -1,0 +1,509 @@
+import { useState, type ReactNode } from "react";
+import { Link, Outlet, useNavigate, useParams } from "react-router";
+import { tripIdSchema, type Trip } from "@travelmind/contracts";
+import { HealthStatus } from "../health/HealthStatus.js";
+import { toHealthView } from "../health/health-view.js";
+import { useHealth } from "../health/use-health.js";
+import { TripApiError } from "../trips/trip-api.js";
+import { useCreateTrip } from "../trips/use-create-trip.js";
+import { useTrip } from "../trips/use-trip.js";
+import {
+  applyUserMessage,
+  emptyDraft,
+  replyAboutTrip,
+  type TripDraft,
+} from "./travel-conversation.js";
+
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+}
+
+type Panel = "chat" | "search";
+
+const welcome =
+  "Dime la ciudad o la dirección y los días. Puedo guardar el viaje. No invento lugares ni rutas.";
+
+const paceLabel = {
+  relaxed: "Relajado",
+  balanced: "Equilibrado",
+  intensive: "Intenso",
+} as const;
+
+export function WorkspacePage() {
+  const { tripId } = useParams();
+  const navigate = useNavigate();
+  const trip = useTrip(tripId);
+  const tripIdIsValid = tripIdSchema.safeParse(tripId).success;
+  const createTrip = useCreateTrip();
+  const health = useHealth();
+  const healthView = toHealthView(
+    health.isPending ? "pending" : health.isError ? "error" : "success",
+    health.data,
+  );
+  const [panel, setPanel] = useState<Panel>("chat");
+  const [draft, setDraft] = useState<TripDraft>(emptyDraft);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { id: "welcome", role: "assistant", text: welcome },
+  ]);
+  const [chatText, setChatText] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function push(role: ChatMessage["role"], text: string): void {
+    setMessages((current) => [
+      ...current,
+      { id: crypto.randomUUID(), role, text },
+    ]);
+  }
+
+  function resetConversation(): void {
+    setDraft(emptyDraft);
+    setNotice(null);
+    setPanel("chat");
+    setMessages([
+      { id: crypto.randomUUID(), role: "assistant", text: welcome },
+    ]);
+    void navigate("/");
+  }
+
+  function send(text: string): void {
+    const trimmed = text.trim();
+    if (trimmed.length === 0 || createTrip.isPending) {
+      return;
+    }
+
+    push("user", trimmed);
+    setChatText("");
+    setSearchText("");
+    setPanel("chat");
+    setNotice(null);
+
+    if (trip.data && draft.destinationQuery === null) {
+      const answer = replyAboutTrip(trip.data, trimmed);
+      if (answer === "reset") {
+        resetConversation();
+        return;
+      }
+      push("assistant", answer);
+      return;
+    }
+
+    const turn = applyUserMessage(draft, trimmed);
+    setDraft(turn.draft);
+    push("assistant", turn.reply);
+    if (!turn.request) {
+      return;
+    }
+
+    createTrip.mutate(turn.request, {
+      onSuccess: (created) => {
+        push(
+          "assistant",
+          "Viaje guardado. El itinerario todavía no tiene paradas ni ruta.",
+        );
+        setDraft(emptyDraft);
+        void navigate(`/trips/${created.id}`);
+      },
+      onError: (error: unknown) => {
+        const message =
+          error instanceof TripApiError
+            ? "No se ha podido guardar el viaje."
+            : "No se ha podido contactar con la API.";
+        push("assistant", message);
+        setNotice(message);
+      },
+    });
+  }
+
+  return (
+    <div className="relative min-h-screen">
+      <div className="map-stage absolute inset-0" aria-hidden="true" />
+      <div className="relative mx-auto flex min-h-screen max-w-[1440px] flex-col px-3 py-3 sm:px-4">
+        <header className="mb-3 flex items-center justify-between gap-3 px-2">
+          <div className="flex items-center gap-4">
+            <Link to="/" className="text-lg font-semibold text-stone-900">
+              TravelMind
+            </Link>
+            <nav className="flex gap-2 text-sm">
+              <button
+                type="button"
+                className="rounded-full bg-white px-3 py-1 shadow-sm"
+                onClick={() => {
+                  setPanel("chat");
+                }}
+              >
+                Explorar
+              </button>
+              <button
+                type="button"
+                className="rounded-full px-3 py-1 text-stone-600"
+                onClick={() => {
+                  setPanel("search");
+                }}
+              >
+                Buscar
+              </button>
+            </nav>
+          </div>
+          <HealthStatus view={healthView} />
+        </header>
+        <div className="grid flex-1 gap-3 lg:grid-cols-[64px_340px_minmax(280px,380px)_minmax(280px,1fr)]">
+          <aside className="flex gap-2 rounded-3xl bg-white/90 p-2 shadow-lg lg:flex-col">
+            <RailButton
+              label="Chatear con el asistente"
+              pressed={panel === "chat"}
+              onClick={() => {
+                setPanel("chat");
+              }}
+            >
+              <ChatIcon />
+            </RailButton>
+            <RailButton
+              label="Buscar una dirección"
+              pressed={panel === "search"}
+              onClick={() => {
+                setPanel("search");
+              }}
+            >
+              <SearchIcon />
+            </RailButton>
+            <RailButton
+              label="Nuevo viaje"
+              pressed={false}
+              onClick={resetConversation}
+            >
+              <PlusIcon />
+            </RailButton>
+          </aside>
+          <section className="flex min-h-[520px] flex-col rounded-3xl bg-white p-4 shadow-xl">
+            {panel === "search" ? (
+              <SearchPanel
+                value={searchText}
+                onChange={setSearchText}
+                onSubmit={() => {
+                  send(searchText);
+                }}
+              />
+            ) : (
+              <ChatPanel
+                messages={messages}
+                value={chatText}
+                pending={createTrip.isPending}
+                onChange={setChatText}
+                onSubmit={() => {
+                  send(chatText);
+                }}
+              />
+            )}
+            {notice ? (
+              <p className="mt-2 text-sm text-red-700" role="alert">
+                {notice}
+              </p>
+            ) : null}
+          </section>
+          <ItineraryPanel
+            trip={trip.data}
+            pending={trip.isLoading}
+            failed={trip.isError || (tripId !== undefined && !tripIdIsValid)}
+          />
+          <MapPanel
+            destination={trip.data?.destinationQuery ?? draft.destinationQuery}
+          />
+        </div>
+      </div>
+      <Outlet />
+    </div>
+  );
+}
+
+function RailButton({
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      className={`flex h-11 w-11 items-center justify-center rounded-2xl ${pressed ? "bg-teal-700 text-white" : "text-stone-600 hover:bg-stone-100"}`}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ChatPanel({
+  messages,
+  value,
+  pending,
+  onChange,
+  onSubmit,
+}: {
+  messages: ChatMessage[];
+  value: string;
+  pending: boolean;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <>
+      <h1 className="text-sm font-medium text-stone-500">Asistente</h1>
+      <ol
+        className="mt-3 flex flex-1 flex-col gap-3 overflow-auto pr-1"
+        aria-live="polite"
+      >
+        {messages.map((message) => (
+          <li
+            key={message.id}
+            className={`max-w-[95%] rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "ml-auto bg-stone-900 text-white" : "bg-stone-100 text-stone-800"}`}
+          >
+            {message.text}
+          </li>
+        ))}
+      </ol>
+      <form
+        className="mt-3 flex items-end gap-2 rounded-2xl border border-stone-200 p-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        <label className="sr-only" htmlFor="chat-message">
+          Mensaje para el asistente
+        </label>
+        <textarea
+          id="chat-message"
+          className="min-h-16 flex-1 resize-none bg-transparent px-2 py-1 outline-none"
+          placeholder="Escribe el destino, los días o los intereses"
+          value={value}
+          maxLength={500}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              onSubmit();
+            }
+          }}
+        />
+        <button
+          type="submit"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-900 text-white disabled:opacity-50"
+          aria-label="Enviar mensaje"
+          disabled={pending || value.trim().length === 0}
+        >
+          <SendIcon />
+        </button>
+      </form>
+    </>
+  );
+}
+
+function SearchPanel({
+  value,
+  onChange,
+  onSubmit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <form
+      className="flex flex-1 flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <h1 className="text-sm font-medium text-stone-500">Buscar dirección</h1>
+      <p className="text-sm leading-6 text-stone-600">
+        Escribe una ciudad o una dirección. El asistente la usará como destino y
+        seguirá preguntando lo que falte.
+      </p>
+      <label
+        className="flex items-center gap-2 rounded-2xl border border-stone-200 px-3 py-2"
+        htmlFor="address-search"
+      >
+        <SearchIcon />
+        <input
+          id="address-search"
+          className="w-full bg-transparent py-2 outline-none"
+          placeholder="Kioto, Japón"
+          value={value}
+          maxLength={200}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        />
+      </label>
+      <button
+        type="submit"
+        className="rounded-full bg-teal-700 px-4 py-2 text-white disabled:opacity-50"
+        disabled={value.trim().length === 0}
+      >
+        Usar esta dirección
+      </button>
+    </form>
+  );
+}
+
+function ItineraryPanel({
+  trip,
+  pending,
+  failed,
+}: {
+  trip: Trip | undefined;
+  pending: boolean;
+  failed: boolean;
+}) {
+  return (
+    <section className="flex min-h-80 flex-col rounded-3xl bg-white p-4 shadow-xl">
+      <h2 className="text-sm font-medium text-stone-500">Itinerario</h2>
+      {pending ? <p role="status">Cargando el viaje…</p> : null}
+      {failed ? <p role="alert">No se ha encontrado el viaje.</p> : null}
+      {!trip && !pending && !failed ? (
+        <p className="mt-6 text-sm leading-6 text-stone-600">
+          Todavía no hay un itinerario. Búscalo con la lupa o pídeselo al
+          asistente.
+        </p>
+      ) : null}
+      {trip ? (
+        <div className="mt-3 flex flex-col gap-4 overflow-auto">
+          <div>
+            <p className="text-xl font-semibold">{trip.destinationQuery}</p>
+            <p className="text-sm text-stone-600">
+              {trip.durationDays} días · {paceLabel[trip.pace]} · A pie
+            </p>
+            <p className="mt-2 text-sm text-stone-700">
+              {trip.interests.join(", ")}
+            </p>
+          </div>
+          <ol className="flex flex-col gap-3">
+            {Array.from({ length: trip.durationDays }, (_, index) => (
+              <li key={index} className="rounded-2xl bg-stone-50 p-3">
+                <p className="font-medium">Día {index + 1}</p>
+                <p className="text-sm text-stone-500">
+                  Sin paradas. Hará falta un proveedor de lugares para
+                  proponerlas.
+                </p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function MapPanel({ destination }: { destination: string | null }) {
+  return (
+    <section
+      className="relative min-h-80 overflow-hidden rounded-3xl border border-white/70 shadow-xl"
+      aria-label="Mapa"
+    >
+      <div className="absolute inset-0 map-stage" />
+      <article className="absolute top-4 right-4 left-4 max-w-sm rounded-2xl bg-white/95 p-4 shadow-lg sm:left-auto">
+        <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
+          Destino
+        </p>
+        <h2 className="mt-1 text-lg font-semibold">
+          {destination ?? "Sin destino"}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-stone-600">
+          El mapa mostrará el punto cuando el destino esté geocodificado. No hay
+          una ruta calculada.
+        </p>
+      </article>
+    </section>
+  );
+}
+
+function ChatIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M5 6.5h14v9H8l-3 2.5V6.5Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="6" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M16 16.5 20 20.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M12 5v14M5 12h14"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M5 12h13M13 6l6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

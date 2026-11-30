@@ -9,7 +9,7 @@ const messages: Record<HealthView["kind"], string> = {
 
 export function HealthStatus({ view }: { view: HealthView }) {
   return (
-    <p role="status" className="text-lg">
+    <p role="status" className="text-sm text-stone-600">
       {messages[view.kind]}
     </p>
   );

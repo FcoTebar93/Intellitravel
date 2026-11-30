@@ -1,15 +1,15 @@
-import { BrowserRouter, Route, Routes } from "react-router";
-import { CreateTripPage } from "../features/trips/CreateTripPage.js";
-import { TripDetailPage } from "../features/trips/TripDetailPage.js";
-import { HomePage } from "./HomePage.js";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { WorkspacePage } from "../features/workspace/WorkspacePage.js";
 
 export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/trips/new" element={<CreateTripPage />} />
-        <Route path="/trips/:tripId" element={<TripDetailPage />} />
+        <Route element={<WorkspacePage />}>
+          <Route index element={null} />
+          <Route path="trips/new" element={<Navigate to="/" replace />} />
+          <Route path="trips/:tripId" element={null} />
+        </Route>
       </Routes>
     </BrowserRouter>
   );

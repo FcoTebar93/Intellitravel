@@ -3,7 +3,22 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: #f4f1ea;
+  background: #d7e2e8;
   color: #1c1917;
   font-family: "Segoe UI", sans-serif;
+}
+
+.map-stage {
+  background:
+    radial-gradient(
+      ellipse at 18% 30%,
+      rgb(186 214 206 / 80%),
+      transparent 28%
+    ),
+    radial-gradient(
+      ellipse at 72% 62%,
+      rgb(176 204 214 / 90%),
+      transparent 32%
+    ),
+    linear-gradient(145deg, #e7eef0 0%, #d5e3e4 48%, #c9d7dc 100%);
 }
