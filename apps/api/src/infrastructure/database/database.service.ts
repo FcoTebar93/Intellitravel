@@ -19,6 +19,10 @@ export class DatabaseService implements OnModuleDestroy {
     });
   }
 
+  getPool(): Pool {
+    return this.pool;
+  }
+
   async check(): Promise<boolean> {
     try {
       await this.pool.query("SELECT 1");

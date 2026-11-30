@@ -1,0 +1,105 @@
+import {
+  type ArgumentsHost,
+  Catch,
+  type ExceptionFilter,
+  HttpException,
+  HttpStatus,
+} from "@nestjs/common";
+import { healthResponseSchema, type ApiErrorCode } from "@travelmind/contracts";
+import { randomUUID } from "node:crypto";
+import { TripNotFoundError } from "../../modules/trips/application/trip-not-found.error.js";
+import {
+  RequestValidationError,
+  type FieldError,
+} from "./request-validation.error.js";
+
+interface HttpReply {
+  status(code: number): { json(body: unknown): void };
+}
+
+@Catch()
+export class ApiExceptionFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const response = host.switchToHttp().getResponse<HttpReply>();
+
+    if (exception instanceof HttpException) {
+      const body: unknown = exception.getResponse();
+      if (
+        exception.getStatus() === HttpStatus.SERVICE_UNAVAILABLE &&
+        healthResponseSchema.safeParse(body).success
+      ) {
+        response.status(exception.getStatus()).json(body);
+        return;
+      }
+
+      if (exception.getStatus() === HttpStatus.BAD_REQUEST) {
+        response.status(HttpStatus.BAD_REQUEST).json(errorBody("VALIDATION_ERROR", "The request is invalid.", []));
+        return;
+      }
+
+      response.status(exception.getStatus()).json(body);
+      return;
+    }
+
+    if (exception instanceof RequestValidationError) {
+      response
+        .status(HttpStatus.BAD_REQUEST)
+        .json(errorBody("VALIDATION_ERROR", exception.message, exception.details));
+      return;
+    }
+
+    if (exception instanceof TripNotFoundError) {
+      response
+        .status(HttpStatus.NOT_FOUND)
+        .json(errorBody("NOT_FOUND", exception.message, []));
+      return;
+    }
+
+    const code = pgCode(exception);
+    console.error(`Unhandled API error: ${code}`);
+    response
+      .status(HttpStatus.INTERNAL_SERVER_ERROR)
+      .json(
+        errorBody(
+          "INTERNAL_ERROR",
+          "The request could not be completed.",
+          [],
+        ),
+      );
+  }
+}
+
+function errorBody(
+  code: ApiErrorCode,
+  message: string,
+  details: FieldError[],
+): {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    details: FieldError[];
+    requestId: string;
+  };
+} {
+  return {
+    error: {
+      code,
+      message,
+      details,
+      requestId: randomUUID(),
+    },
+  };
+}
+
+function pgCode(error: unknown): string {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
+  ) {
+    return error.code;
+  }
+
+  return error instanceof Error ? error.name : "UNKNOWN";
+}

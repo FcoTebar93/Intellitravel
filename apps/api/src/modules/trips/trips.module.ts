@@ -1,0 +1,16 @@
+import { Module } from "@nestjs/common";
+import { CreateTrip } from "./application/create-trip.js";
+import { GetTrip } from "./application/get-trip.js";
+import { TRIPS_REPOSITORY } from "./application/trips.repository.js";
+import { DrizzleTripsRepository } from "./infrastructure/drizzle-trips.repository.js";
+import { TripsController } from "./presentation/trips.controller.js";
+
+@Module({
+  controllers: [TripsController],
+  providers: [
+    CreateTrip,
+    GetTrip,
+    { provide: TRIPS_REPOSITORY, useClass: DrizzleTripsRepository },
+  ],
+})
+export class TripsModule {}

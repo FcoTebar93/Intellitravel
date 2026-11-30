@@ -3,6 +3,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseService } from "../../infrastructure/database/database.service.js";
+import { ApiExceptionFilter } from "../../infrastructure/http/api-exception.filter.js";
 import { HealthController } from "./health.controller.js";
 import { HealthService } from "./health.service.js";
 
@@ -24,6 +25,7 @@ describe("GET /api/v1/health", () => {
       ],
     }).compile();
     const app = moduleRef.createNestApplication();
+    app.useGlobalFilters(new ApiExceptionFilter());
     app.setGlobalPrefix("api/v1");
     await app.init();
 
