@@ -1,0 +1,16 @@
+import type { HealthView } from "./health-view.js";
+
+const messages: Record<HealthView["kind"], string> = {
+  loading: "Comprobando el servicio…",
+  ok: "El servicio y la base de datos responden.",
+  degraded: "La API está en marcha y la base de datos no responde.",
+  "network-error": "No se ha podido contactar con la API.",
+};
+
+export function HealthStatus({ view }: { view: HealthView }) {
+  return (
+    <p role="status" className="text-lg">
+      {messages[view.kind]}
+    </p>
+  );
+}

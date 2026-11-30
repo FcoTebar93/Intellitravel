@@ -1,0 +1,42 @@
+import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
+import { Pool } from "pg";
+
+export const DATABASE_URL = Symbol("DATABASE_URL");
+
+@Injectable()
+export class DatabaseService implements OnModuleDestroy {
+  private readonly pool: Pool;
+
+  constructor(@Inject(DATABASE_URL) connectionString: string) {
+    this.pool = new Pool({
+      connectionString,
+      max: 5,
+      connectionTimeoutMillis: 3000,
+      idleTimeoutMillis: 10000,
+    });
+    this.pool.on("error", (error: Error & { code?: string }) => {
+      console.error(`PostgreSQL pool error: ${error.code ?? "UNKNOWN"}`);
+    });
+  }
+
+  async check(): Promise<boolean> {
+    try {
+      await this.pool.query("SELECT 1");
+      return true;
+    } catch (error) {
+      const code =
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        typeof error.code === "string"
+          ? error.code
+          : "UNKNOWN";
+      console.error(`PostgreSQL health check failed: ${code}`);
+      return false;
+    }
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.pool.end();
+  }
+}

@@ -1,0 +1,16 @@
+name: travelmind
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: travelmind
+      POSTGRES_PASSWORD: travelmind
+      POSTGRES_DB: travelmind
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U travelmind -d travelmind"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
