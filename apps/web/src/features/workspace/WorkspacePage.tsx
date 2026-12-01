@@ -7,12 +7,8 @@ import { useHealth } from "../health/use-health.js";
 import { TripApiError } from "../trips/trip-api.js";
 import { useCreateTrip } from "../trips/use-create-trip.js";
 import { useTrip } from "../trips/use-trip.js";
-import {
-  applyUserMessage,
-  emptyDraft,
-  replyAboutTrip,
-  type TripDraft,
-} from "./travel-conversation.js";
+import { emptyDraft, type TripDraft } from "./travel-conversation.js";
+import { askAssistant } from "./assistant-api.js";
 
 interface ChatMessage {
   id: string;
@@ -50,6 +46,7 @@ export function WorkspacePage() {
   const [chatText, setChatText] = useState("");
   const [searchText, setSearchText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [replying, setReplying] = useState(false);
 
   function push(role: ChatMessage["role"], text: string): void {
     setMessages((current) => [
@@ -68,9 +65,9 @@ export function WorkspacePage() {
     void navigate("/");
   }
 
-  function send(text: string): void {
+  async function send(text: string): Promise<void> {
     const trimmed = text.trim();
-    if (trimmed.length === 0 || createTrip.isPending) {
+    if (trimmed.length === 0 || createTrip.isPending || replying) {
       return;
     }
 
@@ -79,42 +76,55 @@ export function WorkspacePage() {
     setSearchText("");
     setPanel("chat");
     setNotice(null);
+    setReplying(true);
 
-    if (trip.data && draft.destinationQuery === null) {
-      const answer = replyAboutTrip(trip.data, trimmed);
-      if (answer === "reset") {
+    try {
+      const turn = await askAssistant({
+        text: trimmed,
+        draft,
+        trip: trip.data
+          ? {
+              destinationQuery: trip.data.destinationQuery,
+              durationDays: trip.data.durationDays,
+              interests: trip.data.interests,
+            }
+          : null,
+      });
+      if (turn.reset) {
         resetConversation();
         return;
       }
-      push("assistant", answer);
-      return;
-    }
 
-    const turn = applyUserMessage(draft, trimmed);
-    setDraft(turn.draft);
-    push("assistant", turn.reply);
-    if (!turn.request) {
-      return;
-    }
+      setDraft(turn.draft);
+      push("assistant", turn.reply);
+      if (!turn.createTrip) {
+        return;
+      }
 
-    createTrip.mutate(turn.request, {
-      onSuccess: (created) => {
-        push(
-          "assistant",
-          "Viaje guardado. El itinerario todavía no tiene paradas ni ruta.",
-        );
-        setDraft(emptyDraft);
-        void navigate(`/trips/${created.id}`);
-      },
-      onError: (error: unknown) => {
-        const message =
-          error instanceof TripApiError
-            ? "No se ha podido guardar el viaje."
-            : "No se ha podido contactar con la API.";
-        push("assistant", message);
-        setNotice(message);
-      },
-    });
+      createTrip.mutate(turn.createTrip, {
+        onSuccess: (created) => {
+          push(
+            "assistant",
+            "Viaje guardado. El itinerario todavía no tiene paradas ni ruta.",
+          );
+          setDraft(emptyDraft);
+          void navigate(`/trips/${created.id}`);
+        },
+        onError: (error: unknown) => {
+          const message =
+            error instanceof TripApiError
+              ? "No se ha podido guardar el viaje."
+              : "No se ha podido contactar con la API.";
+          push("assistant", message);
+          setNotice(message);
+        },
+      });
+    } catch {
+      push("assistant", "No se ha podido contactar con el asistente.");
+      setNotice("No se ha podido contactar con el asistente.");
+    } finally {
+      setReplying(false);
+    }
   }
 
   return (
@@ -183,17 +193,17 @@ export function WorkspacePage() {
                 value={searchText}
                 onChange={setSearchText}
                 onSubmit={() => {
-                  send(searchText);
+                  void send(searchText);
                 }}
               />
             ) : (
               <ChatPanel
                 messages={messages}
                 value={chatText}
-                pending={createTrip.isPending}
+                pending={createTrip.isPending || replying}
                 onChange={setChatText}
                 onSubmit={() => {
-                  send(chatText);
+                  void send(chatText);
                 }}
               />
             )}

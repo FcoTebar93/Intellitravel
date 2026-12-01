@@ -1,11 +1,43 @@
 import { z } from "zod";
 
-const envSchema = z.object({
-  PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.string().min(1),
-  WEB_ORIGIN: z.url().default("http://localhost:5173"),
-  PROVIDER_MODE: z.literal("mock").default("mock"),
-});
+const providerModeSchema = z.enum(["mock", "gemini"]);
+const llmProviderSchema = z.enum(["mock", "gemini"]);
+
+const envSchema = z
+  .object({
+    PORT: z.coerce.number().int().positive().default(3000),
+    DATABASE_URL: z.string().min(1),
+    WEB_ORIGIN: z.url().default("http://localhost:5173"),
+    PROVIDER_MODE: providerModeSchema.default("mock"),
+    LLM_PROVIDER: llmProviderSchema.default("mock"),
+    GEMINI_API_KEY: z.string().default(""),
+    GEMINI_MODEL: z.string().trim().default(""),
+  })
+  .superRefine((value, context) => {
+    if (languageModelOf(value) !== "gemini") {
+      return;
+    }
+
+    if (value.GEMINI_API_KEY.trim().length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["GEMINI_API_KEY"],
+        message: "Required when the language model is gemini.",
+      });
+    }
+
+    if (!/^[\w.-]+$/.test(value.GEMINI_MODEL)) {
+      context.addIssue({
+        code: "custom",
+        path: ["GEMINI_MODEL"],
+        message: "Required when the language model is gemini.",
+      });
+    }
+  })
+  .transform((value) => ({
+    ...value,
+    languageModel: languageModelOf(value),
+  }));
 
 export type AppEnv = z.infer<typeof envSchema>;
 
@@ -19,4 +51,15 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   }
 
   return parsed.data;
+}
+
+function languageModelOf(value: {
+  PROVIDER_MODE: "mock" | "gemini";
+  LLM_PROVIDER: "mock" | "gemini";
+}): "mock" | "gemini" {
+  if (value.PROVIDER_MODE === "gemini" || value.LLM_PROVIDER === "gemini") {
+    return "gemini";
+  }
+
+  return "mock";
 }

@@ -1,3 +1,15 @@
+export {
+  assistantTripContextSchema,
+  assistantTurnRequestSchema,
+  assistantTurnResponseSchema,
+  llmProviderSchema,
+  tripDraftSchema,
+} from "./assistant.js";
+export type {
+  AssistantTurnRequest,
+  AssistantTurnResponse,
+  LlmProviderName,
+} from "./assistant.js";
 export { apiErrorBodySchema, apiErrorCodeSchema } from "./api-error.js";
 export type { ApiErrorBody, ApiErrorCode } from "./api-error.js";
 export {
@@ -14,3 +26,5 @@ export {
   tripSchema,
 } from "./trip.js";
 export type { CreateTripRequest, Pace, Trip } from "./trip.js";
+export { applyUserMessage, emptyDraft, replyAboutTrip } from "./travel-turn.js";
+export type { AssistantTurn, TripDraft } from "./travel-turn.js";

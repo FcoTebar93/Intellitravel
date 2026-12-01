@@ -1,0 +1,32 @@
+import { Module, type DynamicModule } from "@nestjs/common";
+import type { AppEnv } from "../../infrastructure/config/env.js";
+import { AssistantController } from "./assistant.controller.js";
+import {
+  GeminiLanguageModel,
+  MockLanguageModel,
+  type LanguageModel,
+} from "./language-model.js";
+import { LANGUAGE_MODEL, ReplyToTraveler } from "./reply-to-traveler.js";
+
+@Module({})
+export class AssistantModule {
+  static forRoot(env: AppEnv): DynamicModule {
+    return {
+      module: AssistantModule,
+      controllers: [AssistantController],
+      providers: [
+        {
+          provide: LANGUAGE_MODEL,
+          useFactory: (): LanguageModel =>
+            env.languageModel === "gemini"
+              ? new GeminiLanguageModel(
+                  { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL },
+                  fetch,
+                )
+              : new MockLanguageModel(),
+        },
+        ReplyToTraveler,
+      ],
+    };
+  }
+}
