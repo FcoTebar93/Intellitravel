@@ -23,6 +23,7 @@ import {
 import { LANGUAGE_MODEL } from "../../assistant/reply-to-traveler.js";
 import { GetCurrentItinerary } from "../../itineraries/application/get-current-itinerary.js";
 import { ItineraryNotFoundError } from "../../itineraries/application/itinerary-errors.js";
+import { ModifyItinerary } from "../../itineraries/application/modify-itinerary.js";
 import { GetPlace } from "../../places/application/get-place.js";
 import { GetPlaceDetails } from "../../places/application/get-place-details.js";
 import { PlaceNotFoundError } from "../../places/application/place-not-found.error.js";
@@ -69,6 +70,8 @@ interface Outcome {
   clarification: boolean;
   /** True when a language-model call contributed to the answer. */
   modelUsed: boolean;
+  /** True when this turn stored a new itinerary revision. */
+  itineraryUpdated?: boolean;
 }
 
 @Injectable()
@@ -84,6 +87,8 @@ export class HandleTripMessage {
     @Inject(LANGUAGE_MODEL) private readonly model: LanguageModel,
     @Inject(GetPlaceDetails)
     private readonly getPlaceDetails: GetPlaceDetails,
+    @Inject(ModifyItinerary)
+    private readonly modifyItinerary: ModifyItinerary,
   ) {}
 
   async execute(
@@ -120,7 +125,7 @@ export class HandleTripMessage {
       classified.classification,
       itinerary,
       known,
-      selected ? toResolved(selected) : null,
+      selected,
     );
 
     const intent = classified.classification.intent;
@@ -142,6 +147,7 @@ export class HandleTripMessage {
       provider: this.model.provider,
       modelUsed: classified.modelUsed || outcome.modelUsed,
       clarification: outcome.clarification,
+      itineraryUpdated: outcome.itineraryUpdated === true,
     };
   }
 
@@ -168,10 +174,23 @@ export class HandleTripMessage {
     }
 
     try {
-      return {
-        classification: await this.model.classifyIntent(input),
-        modelUsed: true,
-      };
+      const classification = await this.model.classifyIntent(input);
+      const ruled = classifyIntentByRules(input);
+      // An explicit add/remove/move wins over a model that calls it a question.
+      if (
+        ruled.intent === "modify_itinerary" &&
+        classification.intent !== "modify_itinerary"
+      ) {
+        return {
+          classification: {
+            intent: "modify_itinerary",
+            placeNameHint:
+              classification.placeNameHint ?? ruled.placeNameHint,
+          },
+          modelUsed: false,
+        };
+      }
+      return { classification, modelUsed: true };
     } catch (error) {
       logModelFailure("classification", error);
       return { classification: classifyIntentByRules(input), modelUsed: false };
@@ -184,8 +203,9 @@ export class HandleTripMessage {
     classification: IntentClassification,
     itinerary: Itinerary | null,
     known: KnownPlace[],
-    selected: ResolvedPlace | null,
+    selectedPlace: Place | null,
   ): Promise<Outcome> {
+    const selected = selectedPlace ? toResolved(selectedPlace) : null;
     switch (classification.intent) {
       case "ask_about_place":
         return this.askAboutPlace(
@@ -198,13 +218,13 @@ export class HandleTripMessage {
       case "plan_trip":
         return planTrip(trip, itinerary);
       case "modify_itinerary":
-        return {
-          reply:
-            "Todavía no puedo modificar el itinerario desde el chat. Puedes pulsar «Generar itinerario» para crear una nueva revisión con las preferencias del viaje; la anterior se conserva.",
-          sources: [],
-          clarification: false,
-          modelUsed: false,
-        };
+        return this.modifyItineraryTurn(
+          trip,
+          request.text,
+          classification.placeNameHint,
+          itinerary,
+          selectedPlace,
+        );
       case "general_travel_question":
         return this.generalQuestion(trip, request.text);
       case "unknown":
@@ -216,6 +236,37 @@ export class HandleTripMessage {
           modelUsed: false,
         };
     }
+  }
+
+  private async modifyItineraryTurn(
+    trip: Trip,
+    text: string,
+    placeNameHint: string | null,
+    itinerary: Itinerary | null,
+    selectedPlace: Place | null,
+  ): Promise<Outcome> {
+    const result = await this.modifyItinerary.execute({
+      trip,
+      itinerary,
+      text,
+      placeNameHint,
+      selectedPlace,
+    });
+    if (result.kind === "updated") {
+      return {
+        reply: result.reply,
+        sources: [],
+        clarification: false,
+        modelUsed: false,
+        itineraryUpdated: true,
+      };
+    }
+    return {
+      reply: result.reply,
+      sources: [],
+      clarification: result.clarification,
+      modelUsed: false,
+    };
   }
 
   private async askAboutPlace(

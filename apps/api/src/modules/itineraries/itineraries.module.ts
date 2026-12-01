@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import { TripsModule } from "../trips/trips.module.js";
 import { GenerateItinerary } from "./application/generate-itinerary.js";
 import { GetCurrentItinerary } from "./application/get-current-itinerary.js";
+import { ModifyItinerary } from "./application/modify-itinerary.js";
 import { ITINERARIES_REPOSITORY } from "./application/itineraries.repository.js";
 import { DrizzleItinerariesRepository } from "./infrastructure/drizzle-itineraries.repository.js";
 import { ItinerariesController } from "./presentation/itineraries.controller.js";
@@ -20,13 +21,14 @@ export class ItinerariesModule {
       controllers: [ItinerariesController],
       providers: [
         GenerateItinerary,
+        ModifyItinerary,
         GetCurrentItinerary,
         {
           provide: ITINERARIES_REPOSITORY,
           useClass: DrizzleItinerariesRepository,
         },
       ],
-      exports: [GetCurrentItinerary],
+      exports: [GetCurrentItinerary, ModifyItinerary],
     };
   }
 }

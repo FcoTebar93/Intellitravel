@@ -73,6 +73,7 @@ describe("postTripMessageResponseSchema", () => {
       provider: "mock",
       modelUsed: false,
       clarification: false,
+      itineraryUpdated: false,
     };
 
     expect(postTripMessageResponseSchema.safeParse(base).success).toBe(true);

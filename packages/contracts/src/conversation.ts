@@ -53,6 +53,8 @@ export const postTripMessageResponseSchema = z.object({
   modelUsed: z.boolean(),
   /** True when the assistant asks the traveler for more information. */
   clarification: z.boolean(),
+  /** True when this turn stored a new itinerary revision. */
+  itineraryUpdated: z.boolean(),
 });
 
 export const intentClassificationSchema = z.object({

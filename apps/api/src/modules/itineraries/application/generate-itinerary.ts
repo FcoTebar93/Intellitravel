@@ -6,16 +6,11 @@ import {
   type Itinerary,
   type ItineraryDay,
   type ItineraryProposal,
-  type ItineraryStop,
-  type ModeEstimate,
   type Place,
   type PlaceCategory,
-  type RouteResponse,
-  type RouteSegment,
   type TravelMode,
   type Trip,
 } from "@travelmind/contracts";
-import { randomUUID } from "node:crypto";
 import {
   GeminiRequestError,
   type LanguageModel,
@@ -25,11 +20,7 @@ import { SearchPlaces } from "../../places/application/search-places.js";
 import type { RoutingProvider } from "../../routing/routing-provider.js";
 import { ROUTING_PROVIDER } from "../../routing/routing.tokens.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
-import {
-  estimateWalkingSeconds,
-  evaluateDayBudget,
-  trimStopsToBudget,
-} from "../domain/day-budget.js";
+import { trimStopsToBudget } from "../domain/day-budget.js";
 import type { GeoPoint } from "../domain/geo.js";
 import {
   distributeAcrossDays,
@@ -37,10 +28,10 @@ import {
 } from "../domain/order-stops.js";
 import {
   DAY_BUDGET_MINUTES,
-  MAX_STOPS_PER_DAY,
   stopsPerDayForPace,
   visitMinutesFor,
 } from "../domain/pace.js";
+import { buildItineraryDay } from "./itinerary-day-builder.js";
 import {
   rankPlacesByInterests,
   type RankedPlace,
@@ -60,12 +51,6 @@ const fallbackCategories: PlaceCategory[] = [
   "temple",
   "restaurant",
   "viewpoint",
-];
-const travelModes: readonly TravelMode[] = [
-  "walking",
-  "cycling",
-  "driving",
-  "transit",
 ];
 const maxWarnings = 20;
 
@@ -273,127 +258,23 @@ export class GenerateItinerary {
     return { days: rankedPlan(ranked, trip, perDay, center), summary: null };
   }
 
-  private async buildDay(
+  private buildDay(
     dayNumber: number,
     candidates: readonly Candidate[],
     warnings: string[],
     unavailableModes: Map<TravelMode, number>,
   ): Promise<ItineraryDay> {
-    const stops: ItineraryStop[] = candidates.map((candidate, index) => ({
-      id: randomUUID(),
-      placeId: candidate.place.id,
-      position: index + 1,
-      estimatedVisitMinutes: candidate.visitMinutes,
-      reason: candidate.reason,
-      openingStatus: "unknown",
-      place: {
-        id: candidate.place.id,
-        provider: candidate.place.provider,
-        providerPlaceId: candidate.place.providerPlaceId,
-        name: candidate.place.name,
-        category: candidate.place.category,
-        latitude: candidate.place.latitude,
-        longitude: candidate.place.longitude,
-        sourceUrl: candidate.place.sourceUrl,
-      },
-    }));
-
-    const segments: RouteSegment[] = [];
-    const walkingSeconds: number[] = [];
-    for (let index = 1; index < stops.length; index += 1) {
-      const from = stops[index - 1];
-      const to = stops[index];
-      if (!from || !to) {
-        continue;
-      }
-      const segment = await this.buildSegment(from, to, unavailableModes);
-      segments.push(segment);
-      walkingSeconds.push(
-        segment.estimates.walking.durationSeconds ??
-          estimateWalkingSeconds(from.place, to.place),
-      );
-    }
-
-    const budget = evaluateDayBudget(
-      stops.map((stop) => stop.estimatedVisitMinutes),
-      walkingSeconds,
-    );
-    if (!budget.withinBudget) {
-      warnings.push(
-        `Day ${dayNumber} is estimated at ${formatMinutes(budget.totalMinutes)}, above the ${DAY_BUDGET_MINUTES / 60}-hour budget.`,
-      );
-    }
-
-    return {
-      id: randomUUID(),
+    return buildItineraryDay(this.routing, {
       dayNumber,
       title: `Day ${dayNumber}`,
-      notes:
-        stops.length === 0
-          ? "No stops could be planned for this day."
-          : `Estimated ${formatMinutes(budget.totalMinutes)} including visits and walking.`,
-      stops: stops.slice(0, MAX_STOPS_PER_DAY),
-      segments,
-    };
-  }
-
-  private async buildSegment(
-    from: ItineraryStop,
-    to: ItineraryStop,
-    unavailableModes: Map<TravelMode, number>,
-  ): Promise<RouteSegment> {
-    const waypoints = [from.place, to.place].map((place) => ({
-      latitude: place.latitude,
-      longitude: place.longitude,
-    }));
-    const responses = await Promise.all(
-      travelModes.map((mode) => this.tryRoute(mode, waypoints)),
-    );
-
-    const estimates: Record<TravelMode, ModeEstimate> = {
-      walking: unavailable(),
-      cycling: unavailable(),
-      driving: unavailable(),
-      transit: unavailable(),
-    };
-    travelModes.forEach((mode, index) => {
-      const estimate = toEstimate(responses[index] ?? null);
-      estimates[mode] = estimate;
-      if (!estimate.available) {
-        unavailableModes.set(mode, (unavailableModes.get(mode) ?? 0) + 1);
-      }
+      stops: candidates.map((candidate) => ({
+        place: candidate.place,
+        visitMinutes: candidate.visitMinutes,
+        reason: candidate.reason,
+      })),
+      warnings,
+      unavailableModes,
     });
-
-    const available = responses.filter(
-      (response): response is RouteResponse => response !== null,
-    );
-    return {
-      id: randomUUID(),
-      fromStopId: from.id,
-      toStopId: to.id,
-      estimates,
-      transitSummary: transitSummaryOf(responses, estimates.transit),
-      geometry: responses[0]?.geometry ?? null,
-      provider: this.routing.provider,
-      calculatedAt: new Date().toISOString(),
-      isEstimate: available.every((response) => response.isEstimate),
-    };
-  }
-
-  private async tryRoute(
-    mode: TravelMode,
-    waypoints: Array<{ latitude: number; longitude: number }>,
-  ): Promise<RouteResponse | null> {
-    try {
-      return await this.routing.route({
-        mode,
-        waypoints,
-        includeGeometry: mode === "walking",
-      });
-    } catch {
-      // A failing mode is reported as unavailable; it never aborts the plan.
-      return null;
-    }
   }
 }
 
@@ -503,38 +384,6 @@ function defaultReason(place: Place): string {
   return `Nearby ${place.category} that complements the plan.`;
 }
 
-function toEstimate(response: RouteResponse | null): ModeEstimate {
-  if (
-    !response ||
-    response.distanceMeters === null ||
-    response.durationSeconds === null
-  ) {
-    return unavailable();
-  }
-
-  return {
-    distanceMeters: response.distanceMeters,
-    durationSeconds: response.durationSeconds,
-    available: true,
-  };
-}
-
-function transitSummaryOf(
-  responses: ReadonlyArray<RouteResponse | null>,
-  transit: ModeEstimate,
-): string | null {
-  if (!transit.available) {
-    return null;
-  }
-
-  const index = travelModes.indexOf("transit");
-  return responses[index]?.transitSummary ?? null;
-}
-
-function unavailable(): ModeEstimate {
-  return { distanceMeters: null, durationSeconds: null, available: false };
-}
-
 function summarize(
   trip: Trip,
   stopCount: number,
@@ -545,12 +394,6 @@ function summarize(
     `${stopCount} stop(s) over ${trip.durationDays} day(s) around ${where}, ${trip.pace} pace. Distances and durations are ${provider} estimates.`,
     500,
   );
-}
-
-function formatMinutes(total: number): string {
-  const hours = Math.floor(total / 60);
-  const minutes = total % 60;
-  return hours > 0 ? `${hours}h ${minutes}min` : `${minutes}min`;
 }
 
 function clampWarning(warning: string): string {

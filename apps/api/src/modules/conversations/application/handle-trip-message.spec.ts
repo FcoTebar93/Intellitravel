@@ -14,7 +14,11 @@ import {
   type LanguageModel,
 } from "../../assistant/language-model.js";
 import { GetCurrentItinerary } from "../../itineraries/application/get-current-itinerary.js";
-import type { ItinerariesRepository } from "../../itineraries/application/itineraries.repository.js";
+import type {
+  ItinerariesRepository,
+  NewItineraryRevision,
+} from "../../itineraries/application/itineraries.repository.js";
+import { ModifyItinerary } from "../../itineraries/application/modify-itinerary.js";
 import {
   buildPlace,
   buildTrip,
@@ -35,6 +39,7 @@ import {
 } from "../../places/places-provider.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import { TripNotFoundError } from "../../trips/application/trip-not-found.error.js";
+import { MockRoutingProvider } from "../../routing/routing-provider.js";
 import type { TripsRepository } from "../../trips/application/trips.repository.js";
 import type {
   ConversationRepository,
@@ -150,7 +155,20 @@ function setup(
   const getTrip = new GetTrip(trips);
   const itineraries = options.itineraryPlaces;
   const itinerariesRepository: ItinerariesRepository = {
-    saveRevision: vi.fn(),
+    saveRevision: vi.fn((input: NewItineraryRevision) =>
+      Promise.resolve({
+        id: "0d7f5f0e-7a52-4d6e-9d84-5f2b9a3c1e11",
+        tripId: input.tripId,
+        status: "ready" as const,
+        revisionNumber: 3,
+        planningSummary: input.planningSummary,
+        createdBy: input.createdBy,
+        days: input.days,
+        warnings: input.warnings,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ),
     findCurrentByTripId: (tripId: string) =>
       Promise.resolve(itineraries ? itineraryWith(itineraries, tripId) : null),
   };
@@ -171,9 +189,14 @@ function setup(
       getPlace,
       options.wikipedia ?? new MockWikipediaProvider(),
     ),
+    new ModifyItinerary(
+      new SearchPlaces(placesProvider, catalog),
+      new MockRoutingProvider(),
+      itinerariesRepository,
+    ),
   );
 
-  return { useCase, conversation, search, trip: trip ?? buildTrip() };
+  return { useCase, conversation, search, itinerariesRepository, trip: trip ?? buildTrip() };
 }
 
 describe("HandleTripMessage", () => {
@@ -491,16 +514,63 @@ describe("HandleTripMessage", () => {
     });
   });
 
-  it("explains that modifications are not available yet", async () => {
-    const { useCase, trip } = setup({ itineraryPlaces: [museum] });
+  it("removes a named stop and stores a new revision", async () => {
+    const { useCase, trip, itinerariesRepository } = setup({
+      itineraryPlaces: [museum],
+    });
+
+    const response = await useCase.execute(trip.id, {
+      text: "Quita Kyoto National Museum",
+    });
+
+    expect(response.intent).toBe("modify_itinerary");
+    expect(response.itineraryUpdated).toBe(true);
+    expect(response.clarification).toBe(false);
+    expect(response.reply).toContain("Nueva revisión 3");
+    expect(response.reply).toContain("Kyoto National Museum");
+    expect(itinerariesRepository.saveRevision).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an explicit edit even when the model calls it a place question", async () => {
+    const model: LanguageModel = {
+      provider: "gemini",
+      generateReply: () => Promise.resolve("no"),
+      classifyIntent: () =>
+        Promise.resolve({ intent: "ask_about_place", placeNameHint: null }),
+      explainPlace: () => Promise.resolve("no debería explicar"),
+      proposeItinerary: () =>
+        Promise.reject(new GeminiRequestError("unavailable")),
+    };
+    const { useCase, trip, itinerariesRepository } = setup({
+      itineraryPlaces: [museum],
+      model,
+    });
+
+    const response = await useCase.execute(trip.id, {
+      text: "Quita Kyoto National Museum",
+    });
+
+    expect(response.intent).toBe("modify_itinerary");
+    expect(response.itineraryUpdated).toBe(true);
+    expect(response.modelUsed).toBe(false);
+    expect(response.reply).toContain("He quitado");
+    expect(itinerariesRepository.saveRevision).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks which place to add when the request names none", async () => {
+    const { useCase, trip, itinerariesRepository } = setup({
+      itineraryPlaces: [museum],
+    });
 
     const response = await useCase.execute(trip.id, {
       text: "Añade un museo al día 2",
     });
 
     expect(response.intent).toBe("modify_itinerary");
-    expect(response.reply).toContain("Todavía no puedo modificar");
-    expect(response.clarification).toBe(false);
+    expect(response.itineraryUpdated).toBe(false);
+    expect(response.clarification).toBe(true);
+    expect(response.reply).toContain("No encuentro un lugar");
+    expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();
   });
 
   it("answers general questions only with trip data", async () => {

@@ -9,7 +9,7 @@ export interface ClassifyIntentInput {
 
 const askAboutPlace = /qu[eé] (?:es|sabes)|cu[eé]ntame|tell me about/i;
 const modifyItinerary =
-  /\b(?:a[ñn]ade|a[ñn]adir|quita|quitar|mueve|mover|add|remove|move)\b/i;
+  /\b(?:a[ñn]ade|a[ñn]adir|agrega|agregar|incluye|incluir|quita|quitar|elimina|eliminar|borra|borrar|saca|sacar|mueve|mover|add|include|remove|drop|move)\b/i;
 const planTrip =
   /\b(?:itinerario|planifica|planificar|genera|generar|ruta|rutas|itinerary|plan my|generate)\b/i;
 const tripContext =

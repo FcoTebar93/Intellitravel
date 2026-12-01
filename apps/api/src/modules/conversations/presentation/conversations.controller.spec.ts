@@ -37,6 +37,7 @@ const response: PostTripMessageResponse = {
   provider: "mock",
   modelUsed: false,
   clarification: true,
+  itineraryUpdated: false,
 };
 
 describe("POST /api/v1/trips/:tripId/messages", () => {

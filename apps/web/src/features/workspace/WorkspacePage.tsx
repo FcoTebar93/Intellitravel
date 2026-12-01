@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Outlet, useNavigate, useParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   tripIdSchema,
   type Itinerary,
@@ -14,7 +15,10 @@ import {
   formatModeEstimates,
   segmentBeforeStop,
 } from "../itinerary/itinerary-view.js";
-import { useCurrentItinerary } from "../itinerary/use-current-itinerary.js";
+import {
+  useCurrentItinerary,
+  currentItineraryKey,
+} from "../itinerary/use-current-itinerary.js";
 import { useGenerateItinerary } from "../itinerary/use-generate-itinerary.js";
 import { HealthStatus } from "../health/HealthStatus.js";
 import { toHealthView } from "../health/health-view.js";
@@ -65,6 +69,7 @@ export function WorkspacePage() {
   const createTrip = useCreateTrip();
   const itinerary = useCurrentItinerary(trip.data ? tripId : undefined);
   const generateItinerary = useGenerateItinerary();
+  const queryClient = useQueryClient();
   const health = useHealth();
   const healthView = toHealthView(
     health.isPending ? "pending" : health.isError ? "error" : "success",
@@ -79,12 +84,17 @@ export function WorkspacePage() {
   const [searchText, setSearchText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
+  const [itineraryChange, setItineraryChange] = useState<{
+    tripId: string;
+  } | null>(null);
   // La selección pertenece a un viaje: al cambiar de viaje deja de mostrarse.
   const [selection, setSelection] = useState<{
     tripId: string;
     place: Place;
   } | null>(null);
   const currentTripId = trip.data?.id;
+  const itineraryChanged =
+    itineraryChange !== null && itineraryChange.tripId === currentTripId;
   const selectedPlace =
     selection !== null && selection.tripId === currentTripId
       ? selection.place
@@ -152,6 +162,12 @@ export function WorkspacePage() {
           ...(placeId === undefined ? {} : { placeId }),
         });
         push("assistant", turn.reply, turn.sources);
+        if (turn.itineraryUpdated) {
+          setItineraryChange({ tripId: trip.data.id });
+          await queryClient.invalidateQueries({
+            queryKey: currentItineraryKey(trip.data.id),
+          });
+        }
         return;
       }
 
@@ -290,6 +306,7 @@ export function WorkspacePage() {
             itinerary={itinerary.data}
             itineraryPending={itinerary.isLoading}
             itineraryFailed={itinerary.isError}
+            itineraryChanged={itineraryChanged}
             generating={generateItinerary.isPending}
             generateFailed={generateItinerary.isError}
             generateErrorCode={
@@ -506,6 +523,7 @@ function ItineraryPanel({
   itinerary,
   itineraryPending,
   itineraryFailed,
+  itineraryChanged,
   generating,
   generateFailed,
   generateErrorCode,
@@ -516,6 +534,7 @@ function ItineraryPanel({
   itinerary: Itinerary | null | undefined;
   itineraryPending: boolean;
   itineraryFailed: boolean;
+  itineraryChanged: boolean;
   generating: boolean;
   generateFailed: boolean;
   generateErrorCode: string | undefined;
@@ -609,16 +628,32 @@ function ItineraryPanel({
               itinerario» para proponer paradas y rutas.
             </p>
           ) : null}
-          {itinerary ? <ItineraryDays itinerary={itinerary} /> : null}
+          {itinerary ? (
+            <ItineraryDays itinerary={itinerary} changed={itineraryChanged} />
+          ) : null}
         </div>
       ) : null}
     </section>
   );
 }
 
-function ItineraryDays({ itinerary }: { itinerary: Itinerary }) {
+function ItineraryDays({
+  itinerary,
+  changed,
+}: {
+  itinerary: Itinerary;
+  changed: boolean;
+}) {
   return (
     <div className="flex flex-col gap-3">
+      <p className="text-sm text-stone-600">
+        Revisión {itinerary.revisionNumber}
+      </p>
+      {changed ? (
+        <p className="text-sm text-teal-800" role="status">
+          El itinerario ha cambiado. La revisión anterior se conserva.
+        </p>
+      ) : null}
       <p className="text-sm leading-6 text-stone-700">
         {itinerary.planningSummary}
       </p>

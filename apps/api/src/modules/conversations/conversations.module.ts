@@ -10,7 +10,7 @@ export class ConversationsModule {
   /**
    * `dependencies` must be the dynamic module instances registered in
    * AppModule: PlacesModule (GetPlace, SearchPlaces), AssistantModule
-   * (LANGUAGE_MODEL) and ItinerariesModule (GetCurrentItinerary).
+   * (LANGUAGE_MODEL), ItinerariesModule (GetCurrentItinerary, ModifyItinerary).
    */
   static forRoot(dependencies: DynamicModule[]): DynamicModule {
     return {
