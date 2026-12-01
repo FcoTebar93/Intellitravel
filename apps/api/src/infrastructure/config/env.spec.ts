@@ -63,4 +63,13 @@ describe("readEnv", () => {
       }),
     ).toThrow(/OSM_APP_USER_AGENT/);
   });
+
+  it("requires a contact user-agent for overpass", () => {
+    expect(() =>
+      readEnv({
+        ...base,
+        PLACES_PROVIDER: "overpass",
+      }),
+    ).toThrow(/OSM_APP_USER_AGENT/);
+  });
 });

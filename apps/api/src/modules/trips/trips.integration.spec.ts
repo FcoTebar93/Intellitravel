@@ -95,6 +95,7 @@ async function createApp(connectionString: string) {
         GEMINI_API_KEY: "",
         GEMINI_MODEL: "",
         GEOCODING_PROVIDER: "mock",
+        PLACES_PROVIDER: "mock",
         OSM_APP_USER_AGENT: "",
         languageModel: "mock",
       }),

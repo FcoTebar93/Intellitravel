@@ -7,6 +7,8 @@ import {
 } from "@nestjs/common";
 import { healthResponseSchema, type ApiErrorCode } from "@travelmind/contracts";
 import { randomUUID } from "node:crypto";
+import { PlaceNotFoundError } from "../../modules/places/application/place-not-found.error.js";
+import { PlacesRequestError } from "../../modules/places/places-provider.js";
 import { TripNotFoundError } from "../../modules/trips/application/trip-not-found.error.js";
 import {
   RequestValidationError,
@@ -52,10 +54,39 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    if (exception instanceof TripNotFoundError) {
+    if (
+      exception instanceof TripNotFoundError ||
+      exception instanceof PlaceNotFoundError
+    ) {
       response
         .status(HttpStatus.NOT_FOUND)
         .json(errorBody("NOT_FOUND", exception.message, []));
+      return;
+    }
+
+    if (exception instanceof PlacesRequestError) {
+      if (exception.reason === "rate-limited") {
+        response
+          .status(HttpStatus.TOO_MANY_REQUESTS)
+          .json(
+            errorBody(
+              "PROVIDER_RATE_LIMITED",
+              "The places provider rate limit was hit.",
+              [],
+            ),
+          );
+        return;
+      }
+
+      response
+        .status(HttpStatus.BAD_GATEWAY)
+        .json(
+          errorBody(
+            "PROVIDER_UNAVAILABLE",
+            "The places provider is unavailable.",
+            [],
+          ),
+        );
       return;
     }
 

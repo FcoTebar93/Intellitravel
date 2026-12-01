@@ -19,6 +19,21 @@ export {
 } from "./health.js";
 export type { HealthResponse } from "./health.js";
 export {
+  placeCategorySchema,
+  placeIdSchema,
+  placeProviderSchema,
+  placeSchema,
+  placeSearchQuerySchema,
+  placeSearchResponseSchema,
+} from "./place.js";
+export type {
+  Place,
+  PlaceCategory,
+  PlaceProviderName,
+  PlaceSearchQuery,
+  PlaceSearchResponse,
+} from "./place.js";
+export {
   createTripRequestSchema,
   paceSchema,
   transportModeSchema,

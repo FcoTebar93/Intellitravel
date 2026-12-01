@@ -3,6 +3,7 @@ import { z } from "zod";
 const providerModeSchema = z.enum(["mock", "gemini"]);
 const llmProviderSchema = z.enum(["mock", "gemini"]);
 const geocodingProviderSchema = z.enum(["mock", "nominatim"]);
+const placesProviderSchema = z.enum(["mock", "overpass"]);
 
 const envSchema = z
   .object({
@@ -14,6 +15,7 @@ const envSchema = z
     GEMINI_API_KEY: z.string().default(""),
     GEMINI_MODEL: z.string().trim().default(""),
     GEOCODING_PROVIDER: geocodingProviderSchema.default("mock"),
+    PLACES_PROVIDER: placesProviderSchema.default("mock"),
     OSM_APP_USER_AGENT: z.string().trim().default(""),
   })
   .superRefine((value, context) => {
@@ -35,7 +37,10 @@ const envSchema = z
       }
     }
 
-    if (value.GEOCODING_PROVIDER !== "nominatim") {
+    const needsOsmAgent =
+      value.GEOCODING_PROVIDER === "nominatim" ||
+      value.PLACES_PROVIDER === "overpass";
+    if (!needsOsmAgent) {
       return;
     }
 
@@ -44,7 +49,7 @@ const envSchema = z
         code: "custom",
         path: ["OSM_APP_USER_AGENT"],
         message:
-          "Required when GEOCODING_PROVIDER is nominatim. Use App/version (contact: you@example.com).",
+          "Required when Nominatim or Overpass is enabled. Use App/version (contact: you@example.com).",
       });
     }
   })

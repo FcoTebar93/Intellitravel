@@ -1,0 +1,97 @@
+import { z } from "zod";
+
+export const placeProviderSchema = z.enum(["mock", "osm"]);
+
+export const placeCategorySchema = z.enum([
+  "museum",
+  "restaurant",
+  "nightlife",
+  "park",
+  "temple",
+  "viewpoint",
+  "other",
+]);
+
+export const placeSchema = z.object({
+  id: z.uuid(),
+  provider: placeProviderSchema,
+  providerPlaceId: z.string().min(1).max(80),
+  name: z.string().min(1).max(200),
+  category: placeCategorySchema,
+  tags: z.array(z.string().min(1).max(80)).max(24),
+  latitude: z.number().gte(-90).lte(90),
+  longitude: z.number().gte(-180).lte(180),
+  address: z.string().min(1).max(300).nullable(),
+  website: z.url().nullable(),
+  wikipediaUrl: z.url().nullable(),
+  sourceUrl: z.url().nullable(),
+  attribution: z.string().min(1).max(300),
+  lastFetchedAt: z.iso.datetime(),
+});
+
+export const placeSearchQuerySchema = z.object({
+  lat: z.coerce.number().gte(-90).lte(90),
+  lon: z.coerce.number().gte(-180).lte(180),
+  radiusMeters: z.coerce
+    .number()
+    .int()
+    .min(200)
+    .max(2500)
+    .optional()
+    .default(1200),
+  categories: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .transform((value, context) => {
+      const parts = value
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0);
+      if (parts.length === 0) {
+        context.addIssue({
+          code: "custom",
+          message: "At least one category is required.",
+        });
+        return z.NEVER;
+      }
+      if (parts.length > 6) {
+        context.addIssue({
+          code: "custom",
+          message: "At most 6 categories are allowed.",
+        });
+        return z.NEVER;
+      }
+
+      const categories: PlaceCategory[] = [];
+      for (const part of parts) {
+        const parsed = placeCategorySchema.safeParse(part);
+        if (!parsed.success) {
+          context.addIssue({
+            code: "custom",
+            message: `Unknown category: ${part}`,
+          });
+          return z.NEVER;
+        }
+        if (!categories.includes(parsed.data)) {
+          categories.push(parsed.data);
+        }
+      }
+      return categories;
+    }),
+  limit: z.coerce.number().int().min(1).max(40).optional().default(20),
+});
+
+export const placeSearchResponseSchema = z.object({
+  places: z.array(placeSchema),
+  provider: z.enum(["mock", "overpass"]),
+});
+
+export const placeIdSchema = z.uuid({ error: "Place id must be a UUID." });
+
+export type PlaceProviderName = z.infer<typeof placeProviderSchema>;
+export type PlaceCategory = z.infer<typeof placeCategorySchema>;
+export type Place = z.infer<typeof placeSchema>;
+export type PlaceSearchQuery = z.infer<typeof placeSearchQuerySchema>;
+export type PlaceSearchResponse = z.infer<typeof placeSearchResponseSchema>;

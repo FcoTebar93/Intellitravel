@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import {
+  placeSchema,
+  placeSearchQuerySchema,
+  placeSearchResponseSchema,
+} from "./place.js";
+
+const place = {
+  id: "6b9f1c0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
+  provider: "mock" as const,
+  providerPlaceId: "node:1",
+  name: "Museo de ejemplo",
+  category: "museum" as const,
+  tags: ["tourism=museum"],
+  latitude: 39.47,
+  longitude: -0.37,
+  address: null,
+  website: null,
+  wikipediaUrl: null,
+  sourceUrl: "https://www.openstreetmap.org/node/1",
+  attribution: "Datos © OpenStreetMap contributors, ODbL.",
+  lastFetchedAt: "2026-01-01T00:00:00.000Z",
+};
+
+describe("place contracts", () => {
+  it("accepts a normalized place", () => {
+    expect(placeSchema.parse(place).name).toBe("Museo de ejemplo");
+  });
+
+  it("parses search query categories", () => {
+    const parsed = placeSearchQuerySchema.parse({
+      lat: "40.4",
+      lon: "-3.7",
+      categories: "museum, restaurant, museum",
+      limit: "10",
+    });
+    expect(parsed).toMatchObject({
+      lat: 40.4,
+      lon: -3.7,
+      categories: ["museum", "restaurant"],
+      limit: 10,
+      radiusMeters: 1200,
+    });
+  });
+
+  it("rejects unknown categories", () => {
+    expect(() =>
+      placeSearchQuerySchema.parse({
+        lat: 40.4,
+        lon: -3.7,
+        categories: "spa",
+      }),
+    ).toThrow(/Unknown category/);
+  });
+
+  it("accepts a search response", () => {
+    expect(
+      placeSearchResponseSchema.parse({
+        places: [place],
+        provider: "mock",
+      }).places,
+    ).toHaveLength(1);
+  });
+});
