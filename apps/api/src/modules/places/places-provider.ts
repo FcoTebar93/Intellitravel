@@ -45,16 +45,52 @@ export class MockPlacesProvider implements PlacesProvider {
   }
 }
 
+type AttemptFailure = "rate-limited" | "unavailable" | "malformed";
+
+const attemptsPerEndpoint = 2;
+/** Wait after the 1st and 2nd failed attempt on an endpoint. */
+const backoffMs: readonly number[] = [1000, 2000];
+
+function defaultSleep(milliseconds: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+/**
+ * rate-limited only when every attempt got 429; malformed only when every
+ * attempt returned an unusable payload; any mix is reported as unavailable.
+ */
+function finalReason(failures: readonly AttemptFailure[]): AttemptFailure {
+  if (
+    failures.length > 0 &&
+    failures.every((kind) => kind === "rate-limited")
+  ) {
+    return "rate-limited";
+  }
+  if (failures.length > 0 && failures.every((kind) => kind === "malformed")) {
+    return "malformed";
+  }
+  return "unavailable";
+}
+
 export class OverpassPlacesProvider implements PlacesProvider {
   readonly provider = "overpass" as const;
   private readonly cache = new Map<string, Place[]>();
+  private readonly sleep: (milliseconds: number) => Promise<void>;
   private gate: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
 
   constructor(
-    private readonly settings: { userAgent: string },
+    private readonly settings: { userAgent: string; endpoints: string[] },
     private readonly fetchImpl: typeof fetch,
-  ) {}
+    timing: { sleep?: (milliseconds: number) => Promise<void> } = {},
+  ) {
+    if (settings.endpoints.length === 0) {
+      throw new Error("At least one Overpass endpoint is required.");
+    }
+    this.sleep = timing.sleep ?? defaultSleep;
+  }
 
   async search(query: PlaceSearchQuery): Promise<PlacesSearchResult> {
     const filters = filtersForCategories(query.categories);
@@ -85,39 +121,71 @@ export class OverpassPlacesProvider implements PlacesProvider {
   ): Promise<Place[]> {
     await this.waitForSlot();
     const ql = buildOverpassQuery(query, filters);
+    const failures: AttemptFailure[] = [];
+    const lastEndpoint = this.settings.endpoints.length - 1;
+
+    for (const [endpointIndex, endpoint] of this.settings.endpoints.entries()) {
+      for (let attempt = 0; attempt < attemptsPerEndpoint; attempt += 1) {
+        const outcome = await this.attempt(endpoint, ql, query);
+        if (outcome.kind === "ok") {
+          return outcome.places;
+        }
+
+        failures.push(outcome.kind);
+        // Another attempt on the same server cannot fix a bad payload.
+        if (outcome.kind === "malformed") {
+          break;
+        }
+
+        const isLastAttempt =
+          endpointIndex === lastEndpoint && attempt === attemptsPerEndpoint - 1;
+        if (!isLastAttempt) {
+          await this.sleep(
+            backoffMs[attempt] ?? backoffMs[backoffMs.length - 1] ?? 0,
+          );
+        }
+      }
+    }
+
+    throw new PlacesRequestError(finalReason(failures));
+  }
+
+  private async attempt(
+    endpoint: string,
+    ql: string,
+    query: PlaceSearchQuery,
+  ): Promise<{ kind: "ok"; places: Place[] } | { kind: AttemptFailure }> {
     let response: Response;
     try {
-      response = await this.fetchImpl(
-        "https://overpass-api.de/api/interpreter",
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
-            "user-agent": this.settings.userAgent,
-          },
-          body: `data=${encodeURIComponent(ql)}`,
-          signal: AbortSignal.timeout(25_000),
+      response = await this.fetchImpl(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "user-agent": this.settings.userAgent,
         },
-      );
+        body: `data=${encodeURIComponent(ql)}`,
+        signal: AbortSignal.timeout(25_000),
+      });
     } catch {
-      throw new PlacesRequestError("unavailable");
+      return { kind: "unavailable" };
     }
 
     if (response.status === 429) {
-      throw new PlacesRequestError("rate-limited");
+      return { kind: "rate-limited" };
     }
     if (!response.ok) {
-      throw new PlacesRequestError("unavailable");
+      return { kind: "unavailable" };
     }
 
-    let body: unknown;
     try {
-      body = await response.json();
+      const body: unknown = await response.json();
+      return {
+        kind: "ok",
+        places: normalizeOverpassPlaces(body, query.categories, query.limit),
+      };
     } catch {
-      throw new PlacesRequestError("malformed");
+      return { kind: "malformed" };
     }
-
-    return normalizeOverpassPlaces(body, query.categories, query.limit);
   }
 
   private waitForSlot(): Promise<void> {

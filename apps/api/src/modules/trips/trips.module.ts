@@ -12,5 +12,6 @@ import { TripsController } from "./presentation/trips.controller.js";
     GetTrip,
     { provide: TRIPS_REPOSITORY, useClass: DrizzleTripsRepository },
   ],
+  exports: [GetTrip],
 })
 export class TripsModule {}

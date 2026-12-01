@@ -73,6 +73,42 @@ describe("readEnv", () => {
     ).toThrow(/OSM_APP_USER_AGENT/);
   });
 
+  it("uses the default Overpass mirrors when OVERPASS_ENDPOINTS is empty", () => {
+    expect(readEnv(base).overpassEndpoints).toEqual([
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/interpreter",
+      "https://overpass.openstreetmap.fr/api/interpreter",
+    ]);
+    expect(
+      readEnv({ ...base, OVERPASS_ENDPOINTS: " , " }).overpassEndpoints,
+    ).toHaveLength(3);
+  });
+
+  it("parses OVERPASS_ENDPOINTS trimming blanks", () => {
+    const env = readEnv({
+      ...base,
+      OVERPASS_ENDPOINTS:
+        " https://a.example.com/api/interpreter , ,https://b.example.com/api/interpreter ",
+    });
+
+    expect(env.overpassEndpoints).toEqual([
+      "https://a.example.com/api/interpreter",
+      "https://b.example.com/api/interpreter",
+    ]);
+  });
+
+  it("rejects non-https or malformed Overpass endpoints", () => {
+    expect(() =>
+      readEnv({
+        ...base,
+        OVERPASS_ENDPOINTS: "http://overpass.example.com/api/interpreter",
+      }),
+    ).toThrow(/OVERPASS_ENDPOINTS/);
+    expect(() => readEnv({ ...base, OVERPASS_ENDPOINTS: "not a url" })).toThrow(
+      /OVERPASS_ENDPOINTS/,
+    );
+  });
+
   it("exposes MAP_STYLE_URL through mapStyleUrl", () => {
     const env = readEnv({
       ...base,

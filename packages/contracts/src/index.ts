@@ -19,6 +19,27 @@ export {
 } from "./health.js";
 export type { HealthResponse } from "./health.js";
 export { categoriesFromInterests } from "./interest-categories.js";
+export {
+  generateItineraryRequestSchema,
+  itineraryDaySchema,
+  itineraryProposalSchema,
+  itinerarySchema,
+  itineraryStatusSchema,
+  itineraryStopProposalSchema,
+  itineraryStopSchema,
+  modeEstimateSchema,
+  routeSegmentSchema,
+} from "./itinerary.js";
+export type {
+  GenerateItineraryRequest,
+  Itinerary,
+  ItineraryDay,
+  ItineraryProposal,
+  ItineraryStop,
+  ItineraryStopProposal,
+  ModeEstimate,
+  RouteSegment,
+} from "./itinerary.js";
 export { mapConfigSchema } from "./map.js";
 export type { MapConfig } from "./map.js";
 export {
@@ -38,11 +59,20 @@ export type {
 } from "./place.js";
 export {
   routeGeometrySchema,
+  routeRequestSchema,
+  routeResponseSchema,
   routeWaypointSchema,
+  travelModeSchema,
   walkingRouteRequestSchema,
   walkingRouteResponseSchema,
 } from "./route.js";
-export type { WalkingRouteRequest, WalkingRouteResponse } from "./route.js";
+export type {
+  RouteRequest,
+  RouteResponse,
+  TravelMode,
+  WalkingRouteRequest,
+  WalkingRouteResponse,
+} from "./route.js";
 export {
   createTripRequestSchema,
   paceSchema,

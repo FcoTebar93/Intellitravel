@@ -1,6 +1,16 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Outlet, useNavigate, useParams } from "react-router";
-import { tripIdSchema, type Trip } from "@travelmind/contracts";
+import { tripIdSchema, type Itinerary, type Trip } from "@travelmind/contracts";
+import {
+  generateFailureMessage,
+  generateProgressLabel,
+} from "../itinerary/generate-progress.js";
+import {
+  formatModeEstimates,
+  segmentBeforeStop,
+} from "../itinerary/itinerary-view.js";
+import { useCurrentItinerary } from "../itinerary/use-current-itinerary.js";
+import { useGenerateItinerary } from "../itinerary/use-generate-itinerary.js";
 import { HealthStatus } from "../health/HealthStatus.js";
 import { toHealthView } from "../health/health-view.js";
 import { useHealth } from "../health/use-health.js";
@@ -36,6 +46,8 @@ export function WorkspacePage() {
   const trip = useTrip(tripId);
   const tripIdIsValid = tripIdSchema.safeParse(tripId).success;
   const createTrip = useCreateTrip();
+  const itinerary = useCurrentItinerary(trip.data ? tripId : undefined);
+  const generateItinerary = useGenerateItinerary();
   const health = useHealth();
   const healthView = toHealthView(
     health.isPending ? "pending" : health.isError ? "error" : "success",
@@ -108,7 +120,7 @@ export function WorkspacePage() {
         onSuccess: (created) => {
           push(
             "assistant",
-            "Viaje guardado. El itinerario todavía no tiene paradas ni ruta.",
+            "Viaje guardado. Ya puedes generar el itinerario desde el panel de itinerario.",
           );
           setDraft(emptyDraft);
           void navigate(`/trips/${created.id}`);
@@ -220,9 +232,25 @@ export function WorkspacePage() {
             trip={trip.data}
             pending={trip.isLoading}
             failed={trip.isError || (tripId !== undefined && !tripIdIsValid)}
+            itinerary={itinerary.data}
+            itineraryPending={itinerary.isLoading}
+            itineraryFailed={itinerary.isError}
+            generating={generateItinerary.isPending}
+            generateFailed={generateItinerary.isError}
+            generateErrorCode={
+              generateItinerary.error instanceof TripApiError
+                ? generateItinerary.error.body.error.code
+                : undefined
+            }
+            onGenerate={() => {
+              if (trip.data) {
+                generateItinerary.mutate({ tripId: trip.data.id });
+              }
+            }}
           />
           <MapPanel
             trip={trip.data}
+            itinerary={itinerary.data ?? null}
             draftDestination={draft.destinationQuery}
           />
         </div>
@@ -378,11 +406,45 @@ function ItineraryPanel({
   trip,
   pending,
   failed,
+  itinerary,
+  itineraryPending,
+  itineraryFailed,
+  generating,
+  generateFailed,
+  generateErrorCode,
+  onGenerate,
 }: {
   trip: Trip | undefined;
   pending: boolean;
   failed: boolean;
+  itinerary: Itinerary | null | undefined;
+  itineraryPending: boolean;
+  itineraryFailed: boolean;
+  generating: boolean;
+  generateFailed: boolean;
+  generateErrorCode: string | undefined;
+  onGenerate: () => void;
 }) {
+  const [progressLabel, setProgressLabel] = useState(
+    generateProgressLabel(0),
+  );
+
+  useEffect(() => {
+    if (!generating) {
+      setProgressLabel(generateProgressLabel(0));
+      return;
+    }
+
+    const startedAt = Date.now();
+    setProgressLabel(generateProgressLabel(0));
+    const timer = window.setInterval(() => {
+      setProgressLabel(generateProgressLabel(Date.now() - startedAt));
+    }, 1_000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [generating]);
+
   return (
     <section className="flex min-h-80 flex-col rounded-3xl bg-white p-4 shadow-xl">
       <h2 className="text-sm font-medium text-stone-500">Itinerario</h2>
@@ -407,28 +469,116 @@ function ItineraryPanel({
               {trip.interests.join(", ")}
             </p>
           </div>
-          <ol className="flex flex-col gap-3">
-            {Array.from({ length: trip.durationDays }, (_, index) => (
-              <li key={index} className="rounded-2xl bg-stone-50 p-3">
-                <p className="font-medium">Día {index + 1}</p>
-                <p className="text-sm text-stone-500">
-                  Sin paradas. Hará falta un proveedor de lugares para
-                  proponerlas.
-                </p>
-              </li>
-            ))}
-          </ol>
+          <button
+            type="button"
+            className="self-start rounded-full bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50"
+            disabled={generating}
+            onClick={onGenerate}
+          >
+            {generating ? progressLabel : "Generar itinerario"}
+          </button>
+          {generating ? (
+            <p className="text-sm text-stone-600" role="status">
+              {progressLabel} Puede tardar si Overpass o Gemini van lentos.
+            </p>
+          ) : null}
+          {generateFailed && !generating ? (
+            <p className="text-sm text-red-700" role="alert">
+              {generateFailureMessage(generateErrorCode)}
+            </p>
+          ) : null}
+          {itineraryPending ? (
+            <p className="text-sm text-stone-600" role="status">
+              Cargando el itinerario…
+            </p>
+          ) : null}
+          {itineraryFailed ? (
+            <p className="text-sm text-red-700" role="alert">
+              No se ha podido cargar el itinerario.
+            </p>
+          ) : null}
+          {!itineraryPending && !itineraryFailed && itinerary === null ? (
+            <p className="text-sm leading-6 text-stone-600">
+              Todavía no hay itinerario para este viaje. Pulsa «Generar
+              itinerario» para proponer paradas y rutas.
+            </p>
+          ) : null}
+          {itinerary ? <ItineraryDays itinerary={itinerary} /> : null}
         </div>
       ) : null}
     </section>
   );
 }
 
+function ItineraryDays({ itinerary }: { itinerary: Itinerary }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm leading-6 text-stone-700">
+        {itinerary.planningSummary}
+      </p>
+      {itinerary.warnings.length > 0 ? (
+        <ul
+          className="rounded-2xl bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+          aria-label="Avisos del itinerario"
+        >
+          {itinerary.warnings.map((warning, index) => (
+            <li key={`${index}-${warning}`}>{warning}</li>
+          ))}
+        </ul>
+      ) : null}
+      <ol className="flex flex-col gap-3">
+        {itinerary.days.map((day) => (
+          <li key={day.id} className="rounded-2xl bg-stone-50 p-3">
+            <p className="font-medium">
+              Día {day.dayNumber} · {day.title}
+            </p>
+            {day.notes.length > 0 ? (
+              <p className="text-sm text-stone-500">{day.notes}</p>
+            ) : null}
+            {day.stops.length === 0 ? (
+              <p className="mt-2 text-sm text-stone-500">Sin paradas.</p>
+            ) : (
+              <ol className="mt-2 flex flex-col gap-2">
+                {day.stops.map((stop) => {
+                  const segment = segmentBeforeStop(day, stop);
+                  return (
+                    <li key={stop.id} className="flex flex-col gap-2">
+                      {segment ? (
+                        <p className="text-xs text-teal-800">
+                          {formatModeEstimates(segment.estimates)}
+                          {segment.isEstimate ? " (estimado)" : ""}
+                        </p>
+                      ) : null}
+                      <div className="rounded-xl bg-white p-2 shadow-sm">
+                        <p className="text-sm font-medium">
+                          {stop.position}. {stop.place.name}
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          Visita: {stop.estimatedVisitMinutes} min
+                        </p>
+                        <p className="mt-1 text-sm text-stone-700">
+                          {stop.reason}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function MapPanel({
   trip,
+  itinerary,
   draftDestination,
 }: {
   trip: Trip | undefined;
+  itinerary: Itinerary | null;
   draftDestination: string | null;
 }) {
   const mapConfig = useMapConfig();
@@ -454,6 +604,7 @@ function MapPanel({
           styleUrl={styleUrl}
           trip={trip}
           places={places.data?.places ?? []}
+          itinerary={itinerary}
         />
       ) : null}
       <article className="absolute top-4 right-4 left-4 z-20 max-w-sm rounded-2xl bg-white/95 p-4 shadow-lg sm:left-auto">

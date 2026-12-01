@@ -4,6 +4,7 @@ import { DatabaseModule } from "./infrastructure/database/database.module.js";
 import { AssistantModule } from "./modules/assistant/assistant.module.js";
 import { GeocodingModule } from "./modules/geocoding/geocoding.module.js";
 import { HealthModule } from "./modules/health/health.module.js";
+import { ItinerariesModule } from "./modules/itineraries/itineraries.module.js";
 import { MapModule } from "./modules/map/map.module.js";
 import { PlacesModule } from "./modules/places/places.module.js";
 import { RoutingModule } from "./modules/routing/routing.module.js";
@@ -12,17 +13,22 @@ import { TripsModule } from "./modules/trips/trips.module.js";
 @Module({})
 export class AppModule {
   static forRoot(env: AppEnv): DynamicModule {
+    const places = PlacesModule.forRoot(env);
+    const routing = RoutingModule.forRoot(env);
+    const assistant = AssistantModule.forRoot(env);
+
     return {
       module: AppModule,
       imports: [
         DatabaseModule.forRoot(env.DATABASE_URL),
         GeocodingModule.forRoot(env),
-        PlacesModule.forRoot(env),
-        RoutingModule.forRoot(env),
+        places,
+        routing,
         MapModule.forRoot(env),
         HealthModule,
         TripsModule,
-        AssistantModule.forRoot(env),
+        assistant,
+        ItinerariesModule.forRoot([places, routing, assistant]),
       ],
     };
   }

@@ -27,6 +27,7 @@ export class AssistantModule {
         },
         ReplyToTraveler,
       ],
+      exports: [LANGUAGE_MODEL],
     };
   }
 }

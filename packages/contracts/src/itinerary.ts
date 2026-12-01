@@ -1,0 +1,102 @@
+import { z } from "zod";
+import { placeCategorySchema, placeProviderSchema } from "./place.js";
+import { routeGeometrySchema } from "./route.js";
+
+export const itineraryStatusSchema = z.enum(["draft", "ready", "stale"]);
+export const itineraryCreatedBySchema = z.enum(["assistant", "user"]);
+export const openingStatusSchema = z.enum([
+  "unknown",
+  "reported_open",
+  "reported_closed",
+]);
+
+export const modeEstimateSchema = z.object({
+  distanceMeters: z.number().nonnegative().nullable(),
+  durationSeconds: z.number().nonnegative().nullable(),
+  available: z.boolean(),
+});
+
+export const stopPlaceSnapshotSchema = z.object({
+  id: z.uuid(),
+  provider: placeProviderSchema,
+  providerPlaceId: z.string().min(1),
+  name: z.string().min(1),
+  category: placeCategorySchema,
+  latitude: z.number().gte(-90).lte(90),
+  longitude: z.number().gte(-180).lte(180),
+  sourceUrl: z.url().nullable(),
+});
+
+export const itineraryStopSchema = z.object({
+  id: z.uuid(),
+  placeId: z.uuid(),
+  position: z.number().int().min(1).max(8),
+  estimatedVisitMinutes: z.number().int().min(15).max(240),
+  reason: z.string().min(1).max(300),
+  openingStatus: openingStatusSchema,
+  place: stopPlaceSnapshotSchema,
+});
+
+export const routeSegmentSchema = z.object({
+  id: z.uuid(),
+  fromStopId: z.uuid().nullable(),
+  toStopId: z.uuid(),
+  estimates: z.object({
+    walking: modeEstimateSchema,
+    cycling: modeEstimateSchema,
+    driving: modeEstimateSchema,
+  }),
+  geometry: routeGeometrySchema.nullable(),
+  provider: z.enum(["mock", "osrm"]),
+  calculatedAt: z.iso.datetime(),
+  isEstimate: z.boolean(),
+});
+
+export const itineraryDaySchema = z.object({
+  id: z.uuid(),
+  dayNumber: z.number().int().min(1).max(7),
+  title: z.string().min(1).max(120),
+  notes: z.string().max(500),
+  stops: z.array(itineraryStopSchema).max(8),
+  segments: z.array(routeSegmentSchema).max(8),
+});
+
+export const itinerarySchema = z.object({
+  id: z.uuid(),
+  tripId: z.uuid(),
+  status: itineraryStatusSchema,
+  revisionNumber: z.number().int().min(1),
+  planningSummary: z.string().min(1).max(500),
+  createdBy: itineraryCreatedBySchema,
+  days: z.array(itineraryDaySchema).min(1).max(7),
+  warnings: z.array(z.string().min(1).max(300)).max(20),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const generateItineraryRequestSchema = z.object({
+  additionalInstructions: z.string().trim().max(500).optional().default(""),
+});
+
+/** Structured stop selection returned by a language model. Never trusted as-is. */
+export const itineraryStopProposalSchema = z.object({
+  placeId: z.uuid(),
+  dayNumber: z.number().int().min(1).max(7),
+  reason: z.string().min(1).max(300),
+});
+
+export const itineraryProposalSchema = z.object({
+  planningSummary: z.string().min(1).max(500),
+  stops: z.array(itineraryStopProposalSchema).min(1).max(56),
+});
+
+export type ItineraryStopProposal = z.infer<typeof itineraryStopProposalSchema>;
+export type ItineraryProposal = z.infer<typeof itineraryProposalSchema>;
+export type ModeEstimate = z.infer<typeof modeEstimateSchema>;
+export type ItineraryStop = z.infer<typeof itineraryStopSchema>;
+export type RouteSegment = z.infer<typeof routeSegmentSchema>;
+export type ItineraryDay = z.infer<typeof itineraryDaySchema>;
+export type Itinerary = z.infer<typeof itinerarySchema>;
+export type GenerateItineraryRequest = z.infer<
+  typeof generateItineraryRequestSchema
+>;

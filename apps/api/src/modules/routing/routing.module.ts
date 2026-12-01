@@ -28,6 +28,7 @@ export class RoutingModule {
         },
         PlanWalkingRoute,
       ],
+      exports: [ROUTING_PROVIDER],
     };
   }
 }

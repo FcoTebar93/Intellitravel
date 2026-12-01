@@ -6,6 +6,30 @@ const geocodingProviderSchema = z.enum(["mock", "nominatim"]);
 const placesProviderSchema = z.enum(["mock", "overpass"]);
 const routingProviderSchema = z.enum(["mock", "osrm"]);
 
+export const defaultOverpassEndpoints: readonly string[] = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.openstreetmap.fr/api/interpreter",
+];
+
+function parseEndpointList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+function isHttpsUrl(value: string): boolean {
+  if (!z.url().safeParse(value).success) {
+    return false;
+  }
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 const envSchema = z
   .object({
     PORT: z.coerce.number().int().positive().default(3000),
@@ -20,8 +44,20 @@ const envSchema = z
     ROUTING_PROVIDER: routingProviderSchema.default("mock"),
     MAP_STYLE_URL: z.string().trim().default(""),
     OSM_APP_USER_AGENT: z.string().trim().default(""),
+    OVERPASS_ENDPOINTS: z.string().trim().default(""),
   })
   .superRefine((value, context) => {
+    for (const endpoint of parseEndpointList(value.OVERPASS_ENDPOINTS)) {
+      if (!isHttpsUrl(endpoint)) {
+        context.addIssue({
+          code: "custom",
+          path: ["OVERPASS_ENDPOINTS"],
+          message: "Each endpoint must be a valid https URL.",
+        });
+        break;
+      }
+    }
+
     if (languageModelOf(value) === "gemini") {
       if (value.GEMINI_API_KEY.trim().length === 0) {
         context.addIssue({
@@ -72,6 +108,7 @@ const envSchema = z
     ...value,
     languageModel: languageModelOf(value),
     mapStyleUrl: value.MAP_STYLE_URL.length > 0 ? value.MAP_STYLE_URL : null,
+    overpassEndpoints: overpassEndpointsOf(value.OVERPASS_ENDPOINTS),
   }));
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -86,6 +123,11 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   }
 
   return parsed.data;
+}
+
+function overpassEndpointsOf(raw: string): string[] {
+  const endpoints = parseEndpointList(raw);
+  return endpoints.length > 0 ? endpoints : [...defaultOverpassEndpoints];
 }
 
 function languageModelOf(value: {

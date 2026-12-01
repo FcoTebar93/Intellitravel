@@ -32,7 +32,10 @@ export class PlacesModule {
           useFactory: (): PlacesProvider =>
             env.PLACES_PROVIDER === "overpass"
               ? new OverpassPlacesProvider(
-                  { userAgent: env.OSM_APP_USER_AGENT },
+                  {
+                    userAgent: env.OSM_APP_USER_AGENT,
+                    endpoints: env.overpassEndpoints,
+                  },
                   fetch,
                 )
               : new MockPlacesProvider(),
@@ -40,6 +43,7 @@ export class PlacesModule {
         SearchPlaces,
         GetPlace,
       ],
+      exports: [SearchPlaces],
     };
   }
 }

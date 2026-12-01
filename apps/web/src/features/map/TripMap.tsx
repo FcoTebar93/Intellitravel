@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LngLatBounds,
   Map as MapLibreMap,
@@ -7,7 +7,18 @@ import {
   type GeoJSONSource,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Place, Trip, WalkingRouteResponse } from "@travelmind/contracts";
+import type {
+  Itinerary,
+  Place,
+  Trip,
+  WalkingRouteResponse,
+} from "@travelmind/contracts";
+import {
+  collectStopMarkers,
+  collectWalkingLines,
+  placeProviderKey,
+  type RouteLine,
+} from "../itinerary/itinerary-view.js";
 import { planWalkingRoute } from "./map-api.js";
 import { ensureMapLibreWorker } from "./maplibre-setup.js";
 
@@ -15,9 +26,15 @@ type TripMapProps = {
   styleUrl: string;
   trip: Trip;
   places: Place[];
+  itinerary?: Itinerary | null;
 };
 
-export function TripMap({ styleUrl, trip, places }: TripMapProps) {
+export function TripMap({
+  styleUrl,
+  trip,
+  places,
+  itinerary = null,
+}: TripMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
@@ -25,6 +42,11 @@ export function TripMap({ styleUrl, trip, places }: TripMapProps) {
   const [routeNote, setRouteNote] = useState<string | null>(null);
   const lat = trip.destinationLat!;
   const lon = trip.destinationLon!;
+  const itineraryLines = useMemo(
+    () => collectWalkingLines(itinerary),
+    [itinerary],
+  );
+  const stopMarkers = useMemo(() => collectStopMarkers(itinerary), [itinerary]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -107,7 +129,11 @@ export function TripMap({ styleUrl, trip, places }: TripMapProps) {
       new Marker({ element: destination }).setLngLat([lon, lat]).addTo(map),
     );
 
+    const stopKeys = new Set(stopMarkers.map((stop) => stop.providerKey));
     for (const place of places) {
+      if (stopKeys.has(placeProviderKey(place))) {
+        continue;
+      }
       const el = document.createElement("button");
       el.type = "button";
       el.className =
@@ -121,12 +147,46 @@ export function TripMap({ styleUrl, trip, places }: TripMapProps) {
       );
     }
 
+    for (const stop of stopMarkers) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className =
+        "flex h-7 w-7 items-center justify-center rounded-full bg-teal-700 text-xs font-semibold text-white ring-4 ring-white shadow-lg";
+      el.textContent = String(stop.position);
+      el.title = `Día ${stop.dayNumber}, parada ${stop.position}: ${stop.name}`;
+      el.setAttribute(
+        "aria-label",
+        `Día ${stop.dayNumber}, parada ${stop.position}: ${stop.name}`,
+      );
+      markersRef.current.push(
+        new Marker({ element: el })
+          .setLngLat([stop.longitude, stop.latitude])
+          .addTo(map),
+      );
+    }
+
     const bounds = new LngLatBounds([lon, lat], [lon, lat]);
     for (const place of places) {
       bounds.extend([place.longitude, place.latitude]);
     }
+    for (const stop of stopMarkers) {
+      bounds.extend([stop.longitude, stop.latitude]);
+    }
+    for (const line of itineraryLines) {
+      for (const [lineLon, lineLat] of line.coordinates) {
+        bounds.extend([lineLon, lineLat]);
+      }
+    }
     map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 600 });
-  }, [places, trip.destinationName, trip.destinationQuery, lat, lon]);
+  }, [
+    places,
+    stopMarkers,
+    itineraryLines,
+    trip.destinationName,
+    trip.destinationQuery,
+    lat,
+    lon,
+  ]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -135,6 +195,26 @@ export function TripMap({ styleUrl, trip, places }: TripMapProps) {
     }
 
     let cancelled = false;
+
+    if (itineraryLines.length > 0) {
+      const drawItinerary = (): void => {
+        applyLines(map, itineraryLines);
+        setRouteNote(
+          "Ruta peatonal del itinerario (estimación del proveedor de rutas).",
+        );
+      };
+
+      if (map.isStyleLoaded()) {
+        drawItinerary();
+      } else {
+        map.once("load", drawItinerary);
+      }
+
+      return () => {
+        map.off("load", drawItinerary);
+      };
+    }
+
     const waypoints = [
       { latitude: lat, longitude: lon },
       ...places.slice(0, 3).map((place) => ({
@@ -185,7 +265,7 @@ export function TripMap({ styleUrl, trip, places }: TripMapProps) {
       cancelled = true;
       map.off("load", onReady);
     };
-  }, [places, lat, lon]);
+  }, [places, itineraryLines, lat, lon]);
 
   return (
     <div className="absolute inset-0">
@@ -216,10 +296,25 @@ function applyRoute(map: MapLibreMap, route: WalkingRouteResponse): void {
     return;
   }
 
+  setRouteGeometry(map, route.geometry);
+}
+
+function applyLines(map: MapLibreMap, lines: RouteLine[]): void {
+  setRouteGeometry(map, {
+    type: "MultiLineString",
+    coordinates: lines.map((line) => line.coordinates),
+  });
+}
+
+function setRouteGeometry(
+  map: MapLibreMap,
+  geometry:
+    RouteLine | { type: "MultiLineString"; coordinates: [number, number][][] },
+): void {
   const data = {
     type: "Feature" as const,
     properties: {},
-    geometry: route.geometry,
+    geometry,
   };
 
   const existing = map.getSource("walking-route");

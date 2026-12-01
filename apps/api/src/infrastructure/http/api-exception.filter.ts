@@ -7,6 +7,10 @@ import {
 } from "@nestjs/common";
 import { healthResponseSchema, type ApiErrorCode } from "@travelmind/contracts";
 import { randomUUID } from "node:crypto";
+import {
+  ItineraryNotFoundError,
+  ItineraryValidationFailedError,
+} from "../../modules/itineraries/application/itinerary-errors.js";
 import { PlaceNotFoundError } from "../../modules/places/application/place-not-found.error.js";
 import { PlacesRequestError } from "../../modules/places/places-provider.js";
 import { RoutingRequestError } from "../../modules/routing/routing-provider.js";
@@ -55,9 +59,23 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
+    if (exception instanceof ItineraryValidationFailedError) {
+      response
+        .status(HttpStatus.UNPROCESSABLE_ENTITY)
+        .json(
+          errorBody(
+            "ITINERARY_VALIDATION_FAILED",
+            exception.message,
+            exception.details,
+          ),
+        );
+      return;
+    }
+
     if (
       exception instanceof TripNotFoundError ||
-      exception instanceof PlaceNotFoundError
+      exception instanceof PlaceNotFoundError ||
+      exception instanceof ItineraryNotFoundError
     ) {
       response
         .status(HttpStatus.NOT_FOUND)

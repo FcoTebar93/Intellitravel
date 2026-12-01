@@ -40,9 +40,33 @@ describe("MockPlacesProvider", () => {
 });
 
 describe("OverpassPlacesProvider", () => {
+  const endpoints = [
+    "https://one.example.com/api/interpreter",
+    "https://two.example.com/api/interpreter",
+  ];
   const settings = {
     userAgent: "TravelMind/0.1 (contact: test@example.com)",
+    endpoints,
   };
+  const museumQuery = {
+    lat: 40.4,
+    lon: -3.7,
+    radiusMeters: 1200,
+    categories: ["museum" as const],
+    limit: 5,
+  };
+  const museumBody = JSON.stringify({
+    elements: [
+      {
+        type: "node",
+        id: 5,
+        lat: 40.4,
+        lon: -3.7,
+        tags: { name: "Museo Mirror", tourism: "museum" },
+      },
+    ],
+  });
+  const noWait = () => Promise.resolve();
 
   it("normalizes named OSM elements and deduplicates", () => {
     const places = normalizeOverpassPlaces(
@@ -107,19 +131,126 @@ describe("OverpassPlacesProvider", () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValue(new Response("slow", { status: 429 }));
-    const provider = new OverpassPlacesProvider(settings, fetchImpl);
+    const provider = new OverpassPlacesProvider(settings, fetchImpl, {
+      sleep: noWait,
+    });
 
     await expect(
-      provider.search({
-        lat: 40.4,
-        lon: -3.7,
-        radiusMeters: 1200,
-        categories: ["museum"],
-        limit: 5,
-      }),
+      provider.search({ ...museumQuery, categories: ["museum"] }),
     ).rejects.toMatchObject({
       reason: "rate-limited",
     } satisfies Partial<PlacesRequestError>);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("falls back to the next mirror when the first answers 502", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(new Response(museumBody, { status: 200 }));
+    const sleep = vi.fn<(milliseconds: number) => Promise<void>>(noWait);
+    const provider = new OverpassPlacesProvider(settings, fetchImpl, { sleep });
+
+    const result = await provider.search({
+      ...museumQuery,
+      categories: ["museum"],
+    });
+
+    expect(result.places.map((place) => place.name)).toEqual(["Museo Mirror"]);
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      endpoints[0],
+      endpoints[0],
+      endpoints[1],
+    ]);
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([1000, 2000]);
+  });
+
+  it("retries once on the same endpoint before succeeding", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce(new Response(museumBody, { status: 200 }));
+    const provider = new OverpassPlacesProvider(settings, fetchImpl, {
+      sleep: noWait,
+    });
+
+    const result = await provider.search({
+      ...museumQuery,
+      categories: ["museum"],
+    });
+
+    expect(result.places).toHaveLength(1);
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      endpoints[0],
+      endpoints[0],
+    ]);
+  });
+
+  it("reports unavailable when every mirror fails", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("down", { status: 503 }));
+    const provider = new OverpassPlacesProvider(settings, fetchImpl, {
+      sleep: noWait,
+    });
+
+    await expect(
+      provider.search({ ...museumQuery, categories: ["museum"] }),
+    ).rejects.toMatchObject({
+      reason: "unavailable",
+    } satisfies Partial<PlacesRequestError>);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("prefers unavailable over rate-limited when failures are mixed", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("slow", { status: 429 }))
+      .mockResolvedValueOnce(new Response("slow", { status: 429 }))
+      .mockResolvedValue(new Response("down", { status: 502 }));
+    const provider = new OverpassPlacesProvider(settings, fetchImpl, {
+      sleep: noWait,
+    });
+
+    await expect(
+      provider.search({ ...museumQuery, categories: ["museum"] }),
+    ).rejects.toMatchObject({
+      reason: "unavailable",
+    } satisfies Partial<PlacesRequestError>);
+  });
+
+  it("does not cache failed searches", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("down", { status: 503 }))
+      .mockResolvedValueOnce(new Response("down", { status: 503 }))
+      .mockResolvedValueOnce(new Response("down", { status: 503 }))
+      .mockResolvedValueOnce(new Response("down", { status: 503 }))
+      .mockResolvedValue(new Response(museumBody, { status: 200 }));
+    const provider = new OverpassPlacesProvider(settings, fetchImpl, {
+      sleep: noWait,
+    });
+
+    await expect(
+      provider.search({ ...museumQuery, categories: ["museum"] }),
+    ).rejects.toBeInstanceOf(PlacesRequestError);
+    // The 2 s gate between external searches is real, hence the longer timeout.
+    const second = await provider.search({
+      ...museumQuery,
+      categories: ["museum"],
+    });
+    expect(second.places).toHaveLength(1);
+  }, 10_000);
+
+  it("requires at least one endpoint", () => {
+    expect(
+      () =>
+        new OverpassPlacesProvider(
+          { userAgent: settings.userAgent, endpoints: [] },
+          vi.fn<typeof fetch>(),
+        ),
+    ).toThrow(/endpoint/i);
   });
 
   it("caches repeated searches", async () => {
@@ -139,7 +270,9 @@ describe("OverpassPlacesProvider", () => {
         { status: 200 },
       ),
     );
-    const provider = new OverpassPlacesProvider(settings, fetchImpl);
+    const provider = new OverpassPlacesProvider(settings, fetchImpl, {
+      sleep: noWait,
+    });
     const query = {
       lat: 40.4,
       lon: -3.7,
