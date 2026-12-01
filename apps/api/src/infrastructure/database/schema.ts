@@ -234,7 +234,10 @@ export const routeSegments = pgTable(
       .references(() => itineraryStops.id, { onDelete: "cascade" }),
     estimates: jsonb("estimates").$type<RouteSegment["estimates"]>().notNull(),
     geometry: jsonb("geometry").$type<RouteSegment["geometry"]>(),
-    provider: text("provider", { enum: ["mock", "osrm"] }).notNull(),
+    transitSummary: text("transit_summary"),
+    provider: text("provider", {
+      enum: ["mock", "osrm", "valhalla"],
+    }).notNull(),
     calculatedAt: timestamp("calculated_at", {
       withTimezone: true,
       mode: "date",
@@ -245,7 +248,7 @@ export const routeSegments = pgTable(
     index("route_segments_day_id_idx").on(table.dayId),
     check(
       "route_segments_provider",
-      sql`${table.provider} in ('mock', 'osrm')`,
+      sql`${table.provider} in ('mock', 'osrm', 'valhalla')`,
     ),
   ],
 );

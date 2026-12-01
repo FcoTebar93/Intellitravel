@@ -235,6 +235,8 @@ describe("GenerateItinerary", () => {
         expect(segment.estimates.walking.available).toBe(true);
         expect(segment.estimates.cycling.available).toBe(true);
         expect(segment.estimates.driving.available).toBe(true);
+        expect(segment.estimates.transit.available).toBe(true);
+        expect(segment.transitSummary).toEqual(expect.any(String));
         expect(segment.estimates.driving.durationSeconds ?? 0).toBeLessThan(
           segment.estimates.walking.durationSeconds ?? 0,
         );
@@ -266,6 +268,7 @@ describe("GenerateItinerary", () => {
     expect(calls.map((call) => call.mode).sort()).toEqual([
       "cycling",
       "driving",
+      "transit",
       "walking",
     ]);
     for (const call of calls) {
@@ -295,6 +298,27 @@ describe("GenerateItinerary", () => {
     }
     expect(result.warnings).toContain(
       "cycling estimates were unavailable for 2 segment(s).",
+    );
+  });
+
+  it("marks transit as unavailable without a summary when it fails", async () => {
+    const { useCase } = setup({
+      trip: buildTrip({ durationDays: 1 }),
+      places: museums(3),
+      routing: new ModeFailingRouting("transit"),
+    });
+
+    const result = await useCase.execute("id", noInstructions);
+
+    const segments = result.days.flatMap((day) => day.segments);
+    expect(segments).toHaveLength(2);
+    for (const segment of segments) {
+      expect(segment.estimates.transit.available).toBe(false);
+      expect(segment.transitSummary).toBeNull();
+      expect(segment.estimates.walking.available).toBe(true);
+    }
+    expect(result.warnings).toContain(
+      "transit estimates were unavailable for 2 segment(s).",
     );
   });
 

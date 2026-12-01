@@ -24,6 +24,7 @@ import { LANGUAGE_MODEL } from "../../assistant/reply-to-traveler.js";
 import { GetCurrentItinerary } from "../../itineraries/application/get-current-itinerary.js";
 import { ItineraryNotFoundError } from "../../itineraries/application/itinerary-errors.js";
 import { GetPlace } from "../../places/application/get-place.js";
+import { GetPlaceDetails } from "../../places/application/get-place-details.js";
 import { PlaceNotFoundError } from "../../places/application/place-not-found.error.js";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { PlacesRequestError } from "../../places/places-provider.js";
@@ -81,6 +82,8 @@ export class HandleTripMessage {
     @Inject(CONVERSATION_REPOSITORY)
     private readonly conversation: ConversationRepository,
     @Inject(LANGUAGE_MODEL) private readonly model: LanguageModel,
+    @Inject(GetPlaceDetails)
+    private readonly getPlaceDetails: GetPlaceDetails,
   ) {}
 
   async execute(
@@ -246,8 +249,15 @@ export class HandleTripMessage {
       };
     }
 
-    const { facts, sources } = resolution.place;
-    const placeFacts = buildPlaceFacts(facts);
+    const { sources } = resolution.place;
+    // Optional Wikipedia text; a failed lookup just leaves the OSM facts.
+    const enrichment = await this.getPlaceDetails.enrich(
+      resolution.place.facts,
+    );
+    const placeFacts = buildPlaceFacts({
+      ...resolution.place.facts,
+      wikipediaExtract: enrichment?.extract ?? null,
+    });
     if (this.model.provider === "mock") {
       return {
         reply: await this.model.explainPlace({

@@ -19,6 +19,7 @@ import {
   placeProviderKey,
   type RouteLine,
 } from "../itinerary/itinerary-view.js";
+import { resolveSelectablePlace } from "../places/place-selection.js";
 import { planWalkingRoute } from "./map-api.js";
 import { ensureMapLibreWorker } from "./maplibre-setup.js";
 
@@ -27,18 +28,75 @@ type TripMapProps = {
   trip: Trip;
   places: Place[];
   itinerary?: Itinerary | null;
+  selectedPlaceId?: string | null;
+  onSelectPlace?: (place: Place | null) => void;
 };
+
+type MarkerKind = "place" | "stop";
+
+const markerClasses: Record<
+  MarkerKind,
+  { base: string; idle: string; selected: string }
+> = {
+  place: {
+    base: "h-3.5 w-3.5 cursor-pointer rounded-full bg-amber-600 shadow transition-transform",
+    idle: "ring-2 ring-white",
+    selected: "z-10 scale-150 ring-4 ring-stone-900",
+  },
+  stop: {
+    base: "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-teal-700 text-xs font-semibold text-white shadow-lg transition-transform",
+    idle: "ring-4 ring-white",
+    selected: "z-10 scale-125 ring-4 ring-stone-900",
+  },
+};
+
+function splitClasses(value: string): string[] {
+  return value.split(" ").filter((token) => token.length > 0);
+}
+
+/** Uses classList so MapLibre's own `maplibregl-marker` classes survive. */
+function styleMarker(
+  element: HTMLElement,
+  kind: MarkerKind,
+  selected: boolean,
+): void {
+  const classes = markerClasses[kind];
+  element.classList.add(...splitClasses(classes.base));
+  element.classList.remove(
+    ...splitClasses(selected ? classes.idle : classes.selected),
+  );
+  element.classList.add(
+    ...splitClasses(selected ? classes.selected : classes.idle),
+  );
+  element.setAttribute("aria-pressed", String(selected));
+}
 
 export function TripMap({
   styleUrl,
   trip,
   places,
   itinerary = null,
+  selectedPlaceId = null,
+  onSelectPlace,
 }: TripMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
+  const markerElementsRef = useRef(
+    new Map<string, { element: HTMLElement; kind: MarkerKind }>(),
+  );
+  const selectedIdRef = useRef<string | null>(selectedPlaceId);
+  const onSelectRef = useRef(onSelectPlace);
+  const placesRef = useRef(places);
+  const itineraryRef = useRef(itinerary);
+  useEffect(() => {
+    selectedIdRef.current = selectedPlaceId;
+    onSelectRef.current = onSelectPlace;
+    placesRef.current = places;
+    itineraryRef.current = itinerary;
+  }, [selectedPlaceId, onSelectPlace, places, itinerary]);
   const [error, setError] = useState<string | null>(null);
+  const [styleLoading, setStyleLoading] = useState(true);
   const [routeNote, setRouteNote] = useState<string | null>(null);
   const lat = trip.destinationLat!;
   const lon = trip.destinationLon!;
@@ -56,6 +114,7 @@ export function TripMap({
 
     ensureMapLibreWorker();
     setError(null);
+    setStyleLoading(true);
 
     const map = new MapLibreMap({
       container,
@@ -97,6 +156,7 @@ export function TripMap({
     });
     map.on("load", () => {
       setError(null);
+      setStyleLoading(false);
     });
     mapRef.current = map;
 
@@ -120,6 +180,29 @@ export function TripMap({
       marker.remove();
     }
     markersRef.current = [];
+    markerElementsRef.current.clear();
+
+    const addSelectableMarker = (
+      kind: MarkerKind,
+      placeId: string,
+      element: HTMLButtonElement,
+      position: [number, number],
+    ): void => {
+      styleMarker(element, kind, selectedIdRef.current === placeId);
+      element.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const selected = resolveSelectablePlace(
+          placeId,
+          placesRef.current,
+          itineraryRef.current,
+        );
+        onSelectRef.current?.(selected);
+      });
+      markerElementsRef.current.set(placeId, { element, kind });
+      markersRef.current.push(
+        new Marker({ element }).setLngLat(position).addTo(map),
+      );
+    };
 
     const destination = document.createElement("div");
     destination.className =
@@ -136,33 +219,27 @@ export function TripMap({
       }
       const el = document.createElement("button");
       el.type = "button";
-      el.className =
-        "h-3.5 w-3.5 rounded-full bg-amber-600 ring-2 ring-white shadow";
       el.title = `${place.name} (${place.category})`;
       el.setAttribute("aria-label", place.name);
-      markersRef.current.push(
-        new Marker({ element: el })
-          .setLngLat([place.longitude, place.latitude])
-          .addTo(map),
-      );
+      addSelectableMarker("place", place.id, el, [
+        place.longitude,
+        place.latitude,
+      ]);
     }
 
     for (const stop of stopMarkers) {
       const el = document.createElement("button");
       el.type = "button";
-      el.className =
-        "flex h-7 w-7 items-center justify-center rounded-full bg-teal-700 text-xs font-semibold text-white ring-4 ring-white shadow-lg";
       el.textContent = String(stop.position);
       el.title = `Día ${stop.dayNumber}, parada ${stop.position}: ${stop.name}`;
       el.setAttribute(
         "aria-label",
         `Día ${stop.dayNumber}, parada ${stop.position}: ${stop.name}`,
       );
-      markersRef.current.push(
-        new Marker({ element: el })
-          .setLngLat([stop.longitude, stop.latitude])
-          .addTo(map),
-      );
+      addSelectableMarker("stop", stop.placeId, el, [
+        stop.longitude,
+        stop.latitude,
+      ]);
     }
 
     const bounds = new LngLatBounds([lon, lat], [lon, lat]);
@@ -187,6 +264,12 @@ export function TripMap({
     lat,
     lon,
   ]);
+
+  useEffect(() => {
+    for (const [placeId, { element, kind }] of markerElementsRef.current) {
+      styleMarker(element, kind, placeId === selectedPlaceId);
+    }
+  }, [selectedPlaceId, places, stopMarkers]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -278,7 +361,15 @@ export function TripMap({
           {error}
         </p>
       ) : null}
-      {!error && routeNote ? (
+      {!error && styleLoading ? (
+        <p
+          className="absolute right-3 bottom-3 left-3 rounded-xl bg-white/95 px-3 py-2 text-sm text-stone-700"
+          role="status"
+        >
+          Cargando el mapa…
+        </p>
+      ) : null}
+      {!error && !styleLoading && routeNote ? (
         <p
           className="absolute right-3 bottom-3 left-3 rounded-xl bg-white/95 px-3 py-2 text-sm text-stone-700"
           role="status"

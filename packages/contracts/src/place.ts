@@ -90,8 +90,22 @@ export const placeSearchResponseSchema = z.object({
 
 export const placeIdSchema = z.uuid({ error: "Place id must be a UUID." });
 
+/** Optional text from an external source (e.g. Wikipedia): untrusted data. */
+export const placeEnrichmentSchema = z.object({
+  extract: z.string().max(2000).nullable(),
+  sourceUrl: z.url().nullable(),
+  sourceLabel: z.string().min(1).max(80),
+  fetchedAt: z.iso.datetime().nullable(),
+});
+
+export const placeDetailsSchema = placeSchema.extend({
+  enrichment: placeEnrichmentSchema.nullable(),
+});
+
 export type PlaceProviderName = z.infer<typeof placeProviderSchema>;
 export type PlaceCategory = z.infer<typeof placeCategorySchema>;
 export type Place = z.infer<typeof placeSchema>;
+export type PlaceEnrichment = z.infer<typeof placeEnrichmentSchema>;
+export type PlaceDetails = z.infer<typeof placeDetailsSchema>;
 export type PlaceSearchQuery = z.infer<typeof placeSearchQuerySchema>;
 export type PlaceSearchResponse = z.infer<typeof placeSearchResponseSchema>;

@@ -23,6 +23,7 @@ const modeLabels = [
   ["walking", "A pie"],
   ["cycling", "Bici"],
   ["driving", "Coche"],
+  ["transit", "Transporte"],
 ] as const;
 
 const notAvailable = "N/D";
@@ -38,7 +39,7 @@ function formatEstimate(estimate: ModeEstimate): string {
     : notAvailable;
 }
 
-/** Ej.: "A pie 12 min · Bici 4 min · Coche N/D". */
+/** Ej.: "A pie 12 min · Bici 4 min · Coche N/D · Transporte 20 min". */
 export function formatModeEstimates(
   estimates: RouteSegment["estimates"],
 ): string {

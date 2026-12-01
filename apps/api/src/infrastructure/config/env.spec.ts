@@ -109,6 +109,49 @@ describe("readEnv", () => {
     );
   });
 
+  it("defaults VALHALLA_BASE_URL and keeps routing on mock", () => {
+    const env = readEnv(base);
+
+    expect(env.ROUTING_PROVIDER).toBe("mock");
+    expect(env.VALHALLA_BASE_URL).toBe("https://valhalla.bwnkl.de");
+  });
+
+  it("accepts valhalla and trims the base URL", () => {
+    const env = readEnv({
+      ...base,
+      ROUTING_PROVIDER: "valhalla",
+      VALHALLA_BASE_URL: "  https://valhalla.example.com/// ",
+      OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: you@example.com)",
+    });
+
+    expect(env.ROUTING_PROVIDER).toBe("valhalla");
+    expect(env.VALHALLA_BASE_URL).toBe("https://valhalla.example.com");
+  });
+
+  it("requires a contact user-agent for valhalla", () => {
+    expect(() => readEnv({ ...base, ROUTING_PROVIDER: "valhalla" })).toThrow(
+      /OSM_APP_USER_AGENT/,
+    );
+  });
+
+  it("rejects a non-https or malformed VALHALLA_BASE_URL for valhalla", () => {
+    const valhalla = {
+      ...base,
+      ROUTING_PROVIDER: "valhalla",
+      OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: you@example.com)",
+    };
+
+    expect(() =>
+      readEnv({
+        ...valhalla,
+        VALHALLA_BASE_URL: "http://valhalla.example.com",
+      }),
+    ).toThrow(/VALHALLA_BASE_URL/);
+    expect(() =>
+      readEnv({ ...valhalla, VALHALLA_BASE_URL: "not a url" }),
+    ).toThrow(/VALHALLA_BASE_URL/);
+  });
+
   it("exposes MAP_STYLE_URL through mapStyleUrl", () => {
     const env = readEnv({
       ...base,

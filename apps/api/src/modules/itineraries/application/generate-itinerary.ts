@@ -61,7 +61,12 @@ const fallbackCategories: PlaceCategory[] = [
   "restaurant",
   "viewpoint",
 ];
-const travelModes: readonly TravelMode[] = ["walking", "cycling", "driving"];
+const travelModes: readonly TravelMode[] = [
+  "walking",
+  "cycling",
+  "driving",
+  "transit",
+];
 const maxWarnings = 20;
 
 interface Candidate extends GeoPoint {
@@ -349,6 +354,7 @@ export class GenerateItinerary {
       walking: unavailable(),
       cycling: unavailable(),
       driving: unavailable(),
+      transit: unavailable(),
     };
     travelModes.forEach((mode, index) => {
       const estimate = toEstimate(responses[index] ?? null);
@@ -366,6 +372,7 @@ export class GenerateItinerary {
       fromStopId: from.id,
       toStopId: to.id,
       estimates,
+      transitSummary: transitSummaryOf(responses, estimates.transit),
       geometry: responses[0]?.geometry ?? null,
       provider: this.routing.provider,
       calculatedAt: new Date().toISOString(),
@@ -510,6 +517,18 @@ function toEstimate(response: RouteResponse | null): ModeEstimate {
     durationSeconds: response.durationSeconds,
     available: true,
   };
+}
+
+function transitSummaryOf(
+  responses: ReadonlyArray<RouteResponse | null>,
+  transit: ModeEstimate,
+): string | null {
+  if (!transit.available) {
+    return null;
+  }
+
+  const index = travelModes.indexOf("transit");
+  return responses[index]?.transitSummary ?? null;
 }
 
 function unavailable(): ModeEstimate {

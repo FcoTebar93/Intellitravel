@@ -5,6 +5,7 @@ import { RoutingController } from "./presentation/routing.controller.js";
 import {
   MockRoutingProvider,
   OsrmRoutingProvider,
+  ValhallaRoutingProvider,
   type RoutingProvider,
 } from "./routing-provider.js";
 import { ROUTING_PROVIDER } from "./routing.tokens.js";
@@ -18,13 +19,25 @@ export class RoutingModule {
       providers: [
         {
           provide: ROUTING_PROVIDER,
-          useFactory: (): RoutingProvider =>
-            env.ROUTING_PROVIDER === "osrm"
-              ? new OsrmRoutingProvider(
+          useFactory: (): RoutingProvider => {
+            switch (env.ROUTING_PROVIDER) {
+              case "osrm":
+                return new OsrmRoutingProvider(
                   { userAgent: env.OSM_APP_USER_AGENT },
                   fetch,
-                )
-              : new MockRoutingProvider(),
+                );
+              case "valhalla":
+                return new ValhallaRoutingProvider(
+                  {
+                    baseUrl: env.VALHALLA_BASE_URL,
+                    userAgent: env.OSM_APP_USER_AGENT,
+                  },
+                  fetch,
+                );
+              case "mock":
+                return new MockRoutingProvider();
+            }
+          },
         },
         PlanWalkingRoute,
       ],

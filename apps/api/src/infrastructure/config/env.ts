@@ -4,7 +4,15 @@ const providerModeSchema = z.enum(["mock", "gemini"]);
 const llmProviderSchema = z.enum(["mock", "gemini"]);
 const geocodingProviderSchema = z.enum(["mock", "nominatim"]);
 const placesProviderSchema = z.enum(["mock", "overpass"]);
-const routingProviderSchema = z.enum(["mock", "osrm"]);
+const wikipediaProviderSchema = z.enum(["mock", "mediawiki"]);
+const routingProviderSchema = z.enum(["mock", "osrm", "valhalla"]);
+
+export const defaultValhallaBaseUrl = "https://valhalla.bwnkl.de";
+
+function normalizeBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  return trimmed.length > 0 ? trimmed : defaultValhallaBaseUrl;
+}
 
 export const defaultOverpassEndpoints: readonly string[] = [
   "https://overpass-api.de/api/interpreter",
@@ -41,7 +49,12 @@ const envSchema = z
     GEMINI_MODEL: z.string().trim().default(""),
     GEOCODING_PROVIDER: geocodingProviderSchema.default("mock"),
     PLACES_PROVIDER: placesProviderSchema.default("mock"),
+    WIKIPEDIA_PROVIDER: wikipediaProviderSchema.default("mock"),
     ROUTING_PROVIDER: routingProviderSchema.default("mock"),
+    VALHALLA_BASE_URL: z
+      .string()
+      .default(defaultValhallaBaseUrl)
+      .transform(normalizeBaseUrl),
     MAP_STYLE_URL: z.string().trim().default(""),
     OSM_APP_USER_AGENT: z.string().trim().default(""),
     OVERPASS_ENDPOINTS: z.string().trim().default(""),
@@ -87,10 +100,22 @@ const envSchema = z
       }
     }
 
+    if (
+      value.ROUTING_PROVIDER === "valhalla" &&
+      !isHttpsUrl(value.VALHALLA_BASE_URL)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["VALHALLA_BASE_URL"],
+        message: "Must be a valid https URL when ROUTING_PROVIDER=valhalla.",
+      });
+    }
+
     const needsOsmAgent =
       value.GEOCODING_PROVIDER === "nominatim" ||
       value.PLACES_PROVIDER === "overpass" ||
-      value.ROUTING_PROVIDER === "osrm";
+      value.ROUTING_PROVIDER === "osrm" ||
+      value.ROUTING_PROVIDER === "valhalla";
     if (!needsOsmAgent) {
       return;
     }
@@ -100,7 +125,7 @@ const envSchema = z
         code: "custom",
         path: ["OSM_APP_USER_AGENT"],
         message:
-          "Required when Nominatim, Overpass or OSRM is enabled. Use App/version (contact: you@example.com).",
+          "Required when Nominatim, Overpass, OSRM or Valhalla is enabled. Use App/version (contact: you@example.com).",
       });
     }
   })

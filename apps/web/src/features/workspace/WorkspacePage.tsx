@@ -1,6 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Outlet, useNavigate, useParams } from "react-router";
-import { tripIdSchema, type Itinerary, type Trip } from "@travelmind/contracts";
+import {
+  tripIdSchema,
+  type Itinerary,
+  type Place,
+  type Trip,
+} from "@travelmind/contracts";
 import {
   generateFailureMessage,
   generateProgressLabel,
@@ -19,8 +24,11 @@ import { useCreateTrip } from "../trips/use-create-trip.js";
 import { useTrip } from "../trips/use-trip.js";
 import { TripMap } from "../map/TripMap.js";
 import { useMapConfig } from "../map/use-map-config.js";
+import { PlaceDetailPanel } from "../places/PlaceDetailPanel.js";
+import { askAboutPlaceText } from "../places/place-selection.js";
 import { useTripPlaces } from "../places/use-trip-places.js";
 import { emptyDraft, type TripDraft } from "./travel-conversation.js";
+import { toTripLoadView, type TripLoadView } from "./workspace-view.js";
 import { askAssistant } from "./assistant-api.js";
 import { postTripMessage } from "./trip-message-api.js";
 import type { AssistantSource } from "@travelmind/contracts";
@@ -48,6 +56,12 @@ export function WorkspacePage() {
   const navigate = useNavigate();
   const trip = useTrip(tripId);
   const tripIdIsValid = tripIdSchema.safeParse(tripId).success;
+  const tripLoad = toTripLoadView({
+    tripId,
+    tripIdIsValid,
+    isLoading: trip.isLoading,
+    isError: trip.isError,
+  });
   const createTrip = useCreateTrip();
   const itinerary = useCurrentItinerary(trip.data ? tripId : undefined);
   const generateItinerary = useGenerateItinerary();
@@ -65,6 +79,24 @@ export function WorkspacePage() {
   const [searchText, setSearchText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
+  // La selección pertenece a un viaje: al cambiar de viaje deja de mostrarse.
+  const [selection, setSelection] = useState<{
+    tripId: string;
+    place: Place;
+  } | null>(null);
+  const currentTripId = trip.data?.id;
+  const selectedPlace =
+    selection !== null && selection.tripId === currentTripId
+      ? selection.place
+      : null;
+
+  function setSelectedPlace(place: Place | null): void {
+    setSelection(
+      place !== null && currentTripId !== undefined
+        ? { tripId: currentTripId, place }
+        : null,
+    );
+  }
 
   function push(
     role: ChatMessage["role"],
@@ -83,6 +115,7 @@ export function WorkspacePage() {
   }
 
   function resetConversation(): void {
+    setSelectedPlace(null);
     setDraft(emptyDraft);
     setNotice(null);
     setPanel("chat");
@@ -92,7 +125,7 @@ export function WorkspacePage() {
     void navigate("/");
   }
 
-  async function send(text: string): Promise<void> {
+  async function send(text: string, placeId?: string): Promise<void> {
     const trimmed = text.trim();
     if (trimmed.length === 0 || createTrip.isPending || replying) {
       return;
@@ -107,11 +140,17 @@ export function WorkspacePage() {
 
     try {
       if (trip.data) {
-        if (/^(nuevo viaje|otro viaje|empezar de nuevo)\b/i.test(trimmed)) {
+        if (
+          placeId === undefined &&
+          /^(nuevo viaje|otro viaje|empezar de nuevo)\b/i.test(trimmed)
+        ) {
           resetConversation();
           return;
         }
-        const turn = await postTripMessage(trip.data.id, { text: trimmed });
+        const turn = await postTripMessage(trip.data.id, {
+          text: trimmed,
+          ...(placeId === undefined ? {} : { placeId }),
+        });
         push("assistant", turn.reply, turn.sources);
         return;
       }
@@ -232,6 +271,7 @@ export function WorkspacePage() {
                 messages={messages}
                 value={chatText}
                 pending={createTrip.isPending || replying}
+                tripLoad={tripLoad}
                 onChange={setChatText}
                 onSubmit={() => {
                   void send(chatText);
@@ -246,8 +286,7 @@ export function WorkspacePage() {
           </section>
           <ItineraryPanel
             trip={trip.data}
-            pending={trip.isLoading}
-            failed={trip.isError || (tripId !== undefined && !tripIdIsValid)}
+            tripLoad={tripLoad}
             itinerary={itinerary.data}
             itineraryPending={itinerary.isLoading}
             itineraryFailed={itinerary.isError}
@@ -268,6 +307,12 @@ export function WorkspacePage() {
             trip={trip.data}
             itinerary={itinerary.data ?? null}
             draftDestination={draft.destinationQuery}
+            selectedPlace={selectedPlace}
+            asking={createTrip.isPending || replying}
+            onSelectPlace={setSelectedPlace}
+            onAskAboutPlace={(place) => {
+              void send(askAboutPlaceText(place.name), place.id);
+            }}
           />
         </div>
       </div>
@@ -305,12 +350,14 @@ function ChatPanel({
   messages,
   value,
   pending,
+  tripLoad,
   onChange,
   onSubmit,
 }: {
   messages: ChatMessage[];
   value: string;
   pending: boolean;
+  tripLoad: TripLoadView;
   onChange: (value: string) => void;
   onSubmit: () => void;
 }) {
@@ -350,6 +397,21 @@ function ChatPanel({
           </li>
         ))}
       </ol>
+      {tripLoad.kind === "loading" ? (
+        <p className="mt-2 text-sm text-stone-600" role="status">
+          {tripLoad.message}
+        </p>
+      ) : null}
+      {tripLoad.kind === "invalid-id" || tripLoad.kind === "not-found" ? (
+        <p className="mt-2 text-sm text-red-700" role="alert">
+          {tripLoad.message}
+        </p>
+      ) : null}
+      {pending ? (
+        <p className="mt-2 text-sm text-stone-600" role="status">
+          El asistente está respondiendo…
+        </p>
+      ) : null}
       <form
         className="mt-3 flex items-end gap-2 rounded-2xl border border-stone-200 p-2"
         onSubmit={(event) => {
@@ -440,8 +502,7 @@ function SearchPanel({
 
 function ItineraryPanel({
   trip,
-  pending,
-  failed,
+  tripLoad,
   itinerary,
   itineraryPending,
   itineraryFailed,
@@ -451,8 +512,7 @@ function ItineraryPanel({
   onGenerate,
 }: {
   trip: Trip | undefined;
-  pending: boolean;
-  failed: boolean;
+  tripLoad: TripLoadView;
   itinerary: Itinerary | null | undefined;
   itineraryPending: boolean;
   itineraryFailed: boolean;
@@ -483,9 +543,17 @@ function ItineraryPanel({
   return (
     <section className="flex min-h-80 flex-col rounded-3xl bg-white p-4 shadow-xl">
       <h2 className="text-sm font-medium text-stone-500">Itinerario</h2>
-      {pending ? <p role="status">Cargando el viaje…</p> : null}
-      {failed ? <p role="alert">No se ha encontrado el viaje.</p> : null}
-      {!trip && !pending && !failed ? (
+      {tripLoad.kind === "loading" ? (
+        <p className="mt-3 text-sm text-stone-600" role="status">
+          {tripLoad.message}
+        </p>
+      ) : null}
+      {tripLoad.kind === "invalid-id" || tripLoad.kind === "not-found" ? (
+        <p className="mt-3 text-sm text-red-700" role="alert">
+          {tripLoad.message}
+        </p>
+      ) : null}
+      {!trip && tripLoad.kind === "none" ? (
         <p className="mt-6 text-sm leading-6 text-stone-600">
           Todavía no hay un itinerario. Búscalo con la lupa o pídeselo al
           asistente.
@@ -532,7 +600,10 @@ function ItineraryPanel({
               No se ha podido cargar el itinerario.
             </p>
           ) : null}
-          {!itineraryPending && !itineraryFailed && itinerary === null ? (
+          {!itineraryPending &&
+          !itineraryFailed &&
+          !generating &&
+          itinerary === null ? (
             <p className="text-sm leading-6 text-stone-600">
               Todavía no hay itinerario para este viaje. Pulsa «Generar
               itinerario» para proponer paradas y rutas.
@@ -611,10 +682,18 @@ function MapPanel({
   trip,
   itinerary,
   draftDestination,
+  selectedPlace,
+  asking,
+  onSelectPlace,
+  onAskAboutPlace,
 }: {
   trip: Trip | undefined;
   itinerary: Itinerary | null;
   draftDestination: string | null;
+  selectedPlace: Place | null;
+  asking: boolean;
+  onSelectPlace: (place: Place | null) => void;
+  onAskAboutPlace: (place: Place) => void;
 }) {
   const mapConfig = useMapConfig();
   const places = useTripPlaces(trip);
@@ -640,41 +719,102 @@ function MapPanel({
           trip={trip}
           places={places.data?.places ?? []}
           itinerary={itinerary}
+          selectedPlaceId={selectedPlace?.id ?? null}
+          onSelectPlace={onSelectPlace}
         />
       ) : null}
-      <article className="absolute top-4 right-4 left-4 z-20 max-w-sm rounded-2xl bg-white/95 p-4 shadow-lg sm:left-auto">
-        <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
-          Destino
-        </p>
-        <h2 className="mt-1 text-lg font-semibold">{title}</h2>
-        {mapConfig.isError ? (
-          <p className="mt-2 text-sm leading-6 text-red-700" role="alert">
-            No se ha podido cargar la configuración del mapa.
+      <div className="absolute top-4 right-4 left-4 z-20 flex max-w-sm flex-col gap-3 sm:left-auto">
+        <article className="rounded-2xl bg-white/95 p-4 shadow-lg">
+          <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
+            Destino
           </p>
+          <h2 className="mt-1 text-lg font-semibold">{title}</h2>
+          {mapConfig.isError ? (
+            <p className="mt-2 text-sm leading-6 text-red-700" role="alert">
+              No se ha podido cargar la configuración del mapa.
+            </p>
+          ) : null}
+          {!mapConfig.isError && geocoded && !styleUrl ? (
+            <p className="mt-2 text-sm leading-6 text-stone-600">
+              Falta `MAP_STYLE_URL` en el servidor para mostrar las teselas.
+            </p>
+          ) : null}
+          {mapConfig.isPending ? (
+            <p className="mt-2 text-sm leading-6 text-stone-600" role="status">
+              Cargando la configuración del mapa…
+            </p>
+          ) : null}
+          {!mapConfig.isError && geocoded && styleUrl ? (
+            <p className="mt-2 text-sm leading-6 text-stone-600">
+              Punto geocodificado: {lat.toFixed(5)}, {lon.toFixed(5)}.{" "}
+              {mapConfig.data?.attribution}
+            </p>
+          ) : null}
+          {!mapConfig.isError && geocoded && styleUrl ? (
+            <PlacesNote
+              loading={places.isLoading}
+              failed={places.isError}
+              count={places.data?.places.length ?? null}
+            />
+          ) : null}
+          {!mapConfig.isError && !mapConfig.isPending && !geocoded ? (
+            <p className="mt-2 text-sm leading-6 text-stone-600">
+              {trip
+                ? "Este viaje no tiene un destino geocodificado, así que no hay punto que mostrar en el mapa."
+                : "El mapa mostrará el punto cuando el destino esté geocodificado."}
+            </p>
+          ) : null}
+        </article>
+        {selectedPlace ? (
+          <PlaceDetailPanel
+            key={selectedPlace.id}
+            place={selectedPlace}
+            asking={asking}
+            onAsk={() => {
+              onAskAboutPlace(selectedPlace);
+            }}
+            onClose={() => {
+              onSelectPlace(null);
+            }}
+          />
         ) : null}
-        {!mapConfig.isError && geocoded && !styleUrl ? (
-          <p className="mt-2 text-sm leading-6 text-stone-600">
-            Falta `MAP_STYLE_URL` en el servidor para mostrar las teselas.
-          </p>
-        ) : null}
-        {!mapConfig.isError && geocoded && styleUrl ? (
-          <p className="mt-2 text-sm leading-6 text-stone-600">
-            Punto geocodificado: {lat.toFixed(5)}, {lon.toFixed(5)}.{" "}
-            {places.isPending
-              ? "Buscando lugares…"
-              : places.isError
-                ? "No se han podido cargar lugares."
-                : `${places.data?.places.length ?? 0} lugares cercanos.`}{" "}
-            {mapConfig.data?.attribution}
-          </p>
-        ) : null}
-        {!mapConfig.isError && !geocoded ? (
-          <p className="mt-2 text-sm leading-6 text-stone-600">
-            El mapa mostrará el punto cuando el destino esté geocodificado.
-          </p>
-        ) : null}
-      </article>
+      </div>
     </section>
+  );
+}
+
+function PlacesNote({
+  loading,
+  failed,
+  count,
+}: {
+  loading: boolean;
+  failed: boolean;
+  count: number | null;
+}) {
+  if (loading) {
+    return (
+      <p className="mt-1 text-sm leading-6 text-stone-600" role="status">
+        Buscando lugares cercanos…
+      </p>
+    );
+  }
+  if (failed) {
+    return (
+      <p className="mt-1 text-sm leading-6 text-red-700" role="alert">
+        No se han podido cargar los lugares cercanos.
+      </p>
+    );
+  }
+  if (count === null) {
+    return null;
+  }
+  return (
+    <p className="mt-1 text-sm leading-6 text-stone-600">
+      {count === 0
+        ? "No hay lugares cercanos para los intereses de este viaje."
+        : `${count} lugares cercanos.`}
+    </p>
   );
 }
 

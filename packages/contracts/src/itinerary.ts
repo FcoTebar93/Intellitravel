@@ -45,9 +45,16 @@ export const routeSegmentSchema = z.object({
     walking: modeEstimateSchema,
     cycling: modeEstimateSchema,
     driving: modeEstimateSchema,
+    transit: modeEstimateSchema.default({
+      distanceMeters: null,
+      durationSeconds: null,
+      available: false,
+    }),
   }),
+  /** Optional short summary when transit was calculated (bus/rail/transfers). */
+  transitSummary: z.string().max(200).nullable().default(null),
   geometry: routeGeometrySchema.nullable(),
-  provider: z.enum(["mock", "osrm"]),
+  provider: z.enum(["mock", "osrm", "valhalla"]),
   calculatedAt: z.iso.datetime(),
   isEstimate: z.boolean(),
 });

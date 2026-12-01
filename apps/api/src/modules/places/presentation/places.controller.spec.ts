@@ -2,6 +2,7 @@ import { HttpStatus } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import {
   apiErrorBodySchema,
+  placeDetailsSchema,
   placeSchema,
   placeSearchResponseSchema,
 } from "@travelmind/contracts";
@@ -14,7 +15,13 @@ import { SearchPlaces } from "../application/search-places.js";
 import { PlaceCatalog } from "../place-catalog.js";
 import { mockPlaces } from "../fixtures.js";
 import { MockPlacesProvider } from "../places-provider.js";
-import { PLACE_CATALOG, PLACES_PROVIDER } from "../places.tokens.js";
+import {
+  PLACE_CATALOG,
+  PLACES_PROVIDER,
+  WIKIPEDIA_PROVIDER,
+} from "../places.tokens.js";
+import { MockWikipediaProvider } from "../wikipedia-provider.js";
+import { GetPlaceDetails } from "../application/get-place-details.js";
 import { PlacesController } from "./places.controller.js";
 
 describe("places HTTP", () => {
@@ -28,6 +35,8 @@ describe("places HTTP", () => {
       providers: [
         SearchPlaces,
         GetPlace,
+        GetPlaceDetails,
+        { provide: WIKIPEDIA_PROVIDER, useClass: MockWikipediaProvider },
         { provide: PLACE_CATALOG, useValue: catalog },
         { provide: PLACES_PROVIDER, useClass: MockPlacesProvider },
       ],
@@ -71,6 +80,42 @@ describe("places HTTP", () => {
 
     expect(response.status).toBe(HttpStatus.OK);
     expect(placeSchema.parse(response.body).id).toBe(place.id);
+  });
+
+  it("returns details with a Wikipedia extract for a linked fixture", async () => {
+    const place = mockPlaces.find((item) => item.name === "Kiyomizu-dera")!;
+    const response = await send((server) =>
+      request(server).get(`/api/v1/places/${place.id}/details`),
+    );
+
+    expect(response.status).toBe(HttpStatus.OK);
+    const body = placeDetailsSchema.parse(response.body);
+    expect(body.id).toBe(place.id);
+    expect(body.enrichment).toMatchObject({
+      sourceLabel: "Wikipedia",
+      sourceUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+    });
+    expect(body.enrichment?.extract).toContain("Kiyomizu-dera");
+  });
+
+  it("returns details without enrichment when there is no Wikipedia link", async () => {
+    const place = mockPlaces.find((item) => item.wikipediaUrl === null)!;
+    const response = await send((server) =>
+      request(server).get(`/api/v1/places/${place.id}/details`),
+    );
+
+    expect(response.status).toBe(HttpStatus.OK);
+    expect(placeDetailsSchema.parse(response.body).enrichment).toBeNull();
+  });
+
+  it("returns not found for details of an unknown place id", async () => {
+    const response = await send((server) =>
+      request(server).get(
+        "/api/v1/places/6b9f1c0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f/details",
+      ),
+    );
+
+    expect(response.status).toBe(HttpStatus.NOT_FOUND);
   });
 
   it("returns not found for an unknown place id", async () => {

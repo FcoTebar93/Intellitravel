@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  placeDetailsSchema,
+  placeEnrichmentSchema,
   placeSchema,
   placeSearchQuerySchema,
   placeSearchResponseSchema,
@@ -51,6 +53,24 @@ describe("place contracts", () => {
         categories: "spa",
       }),
     ).toThrow(/Unknown category/);
+  });
+
+  it("accepts place details with and without enrichment", () => {
+    expect(
+      placeDetailsSchema.parse({ ...place, enrichment: null }).enrichment,
+    ).toBeNull();
+    const enrichment = {
+      extract: "Texto",
+      sourceUrl: "https://es.wikipedia.org/wiki/Valencia",
+      sourceLabel: "Wikipedia",
+      fetchedAt: "2026-01-01T00:00:00.000Z",
+    };
+    expect(
+      placeDetailsSchema.parse({ ...place, enrichment }).enrichment?.extract,
+    ).toBe("Texto");
+    expect(() =>
+      placeEnrichmentSchema.parse({ ...enrichment, extract: "x".repeat(2001) }),
+    ).toThrow();
   });
 
   it("accepts a search response", () => {

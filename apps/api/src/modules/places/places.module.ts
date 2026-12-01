@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import type { AppEnv } from "../../infrastructure/config/env.js";
 import { GetPlace } from "./application/get-place.js";
+import { GetPlaceDetails } from "./application/get-place-details.js";
 import { SearchPlaces } from "./application/search-places.js";
 import { PlaceCatalog } from "./place-catalog.js";
 import { mockPlaces } from "./fixtures.js";
@@ -9,8 +10,18 @@ import {
   OverpassPlacesProvider,
   type PlacesProvider,
 } from "./places-provider.js";
-import { PLACE_CATALOG, PLACES_PROVIDER } from "./places.tokens.js";
+import {
+  PLACE_CATALOG,
+  PLACES_PROVIDER,
+  WIKIPEDIA_PROVIDER,
+} from "./places.tokens.js";
 import { PlacesController } from "./presentation/places.controller.js";
+import {
+  defaultWikipediaUserAgent,
+  MediawikiWikipediaProvider,
+  MockWikipediaProvider,
+  type WikipediaProvider,
+} from "./wikipedia-provider.js";
 
 @Module({})
 export class PlacesModule {
@@ -40,10 +51,26 @@ export class PlacesModule {
                 )
               : new MockPlacesProvider(),
         },
+        {
+          provide: WIKIPEDIA_PROVIDER,
+          useFactory: (): WikipediaProvider =>
+            env.WIKIPEDIA_PROVIDER === "mediawiki"
+              ? new MediawikiWikipediaProvider(
+                  {
+                    userAgent:
+                      env.OSM_APP_USER_AGENT.length > 0
+                        ? env.OSM_APP_USER_AGENT
+                        : defaultWikipediaUserAgent,
+                  },
+                  fetch,
+                )
+              : new MockWikipediaProvider(),
+        },
         SearchPlaces,
         GetPlace,
+        GetPlaceDetails,
       ],
-      exports: [SearchPlaces, GetPlace],
+      exports: [SearchPlaces, GetPlace, GetPlaceDetails],
     };
   }
 }

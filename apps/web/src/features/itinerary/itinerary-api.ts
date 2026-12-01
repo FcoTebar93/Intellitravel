@@ -61,5 +61,11 @@ async function requestItinerary(
     throw new TripApiError(apiErrorBodySchema.parse(json));
   }
 
-  return itinerarySchema.parse(json);
+  const parsed = itinerarySchema.safeParse(json);
+  if (!parsed.success) {
+    throw new Error(
+      "La API devolvió un itinerario con formato inesperado. Reinicia la API tras actualizar el código.",
+    );
+  }
+  return parsed.data;
 }

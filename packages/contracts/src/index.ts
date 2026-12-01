@@ -64,6 +64,8 @@ export { mapConfigSchema } from "./map.js";
 export type { MapConfig } from "./map.js";
 export {
   placeCategorySchema,
+  placeDetailsSchema,
+  placeEnrichmentSchema,
   placeIdSchema,
   placeProviderSchema,
   placeSchema,
@@ -73,12 +75,15 @@ export {
 export type {
   Place,
   PlaceCategory,
+  PlaceDetails,
+  PlaceEnrichment,
   PlaceProviderName,
   PlaceSearchQuery,
   PlaceSearchResponse,
 } from "./place.js";
 export {
   routeGeometrySchema,
+  routeProviderSchema,
   routeRequestSchema,
   routeResponseSchema,
   routeWaypointSchema,

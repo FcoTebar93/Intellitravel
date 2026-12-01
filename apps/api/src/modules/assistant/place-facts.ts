@@ -70,7 +70,11 @@ export interface PlaceFactsSource {
   attribution: string | null;
   sourceUrl: string | null;
   wikipediaUrl: string | null;
+  /** Optional Wikipedia summary: untrusted text, sanitized when rendered. */
+  wikipediaExtract?: string | null;
 }
+
+const maxExtractFactLength = 1200;
 
 export function buildPlaceFacts(place: PlaceFactsSource): string {
   const lines = [
@@ -94,6 +98,16 @@ export function buildPlaceFacts(place: PlaceFactsSource): string {
   }
   if (place.wikipediaUrl) {
     lines.push(`Wikipedia: ${sanitizeFactText(place.wikipediaUrl, 300)}`);
+  }
+  if (place.wikipediaExtract) {
+    const extract = sanitizeFactText(
+      place.wikipediaExtract,
+      maxExtractFactLength,
+    );
+    // Text that tries to give orders is dropped, never passed on.
+    if (extract.length > 0 && !containsInjection(extract)) {
+      lines.push(`Extracto de Wikipedia: ${extract}`);
+    }
   }
 
   return lines.join("\n");
@@ -150,6 +164,10 @@ export function summarizePlaceFacts(placeFacts: string): string {
   const attribution = safe("Atribución");
   if (attribution !== null) {
     parts.push(`Datos: ${attribution}`);
+  }
+  const extract = safe("Extracto de Wikipedia");
+  if (extract !== null) {
+    parts.push(`Wikipedia: ${extract}`);
   }
   parts.push(summaryDisclaimer);
 

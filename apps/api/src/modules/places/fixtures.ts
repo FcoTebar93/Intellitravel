@@ -46,7 +46,7 @@ export const mockPlaces: Place[] = [
     longitude: 135.785,
     address: "Kyoto, Japan",
     website: null,
-    wikipediaUrl: null,
+    wikipediaUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
   }),
   fixture("node:1003", {
     name: "Nishiki Market Restaurant",
@@ -66,7 +66,8 @@ export const mockPlaces: Place[] = [
     longitude: -0.3695,
     address: "Valencia, España",
     website: null,
-    wikipediaUrl: null,
+    wikipediaUrl:
+      "https://es.wikipedia.org/wiki/Museo_de_Bellas_Artes_de_Valencia",
   }),
   fixture("node:2002", {
     name: "Central Bar Valencia",

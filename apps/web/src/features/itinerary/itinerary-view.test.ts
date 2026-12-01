@@ -10,6 +10,12 @@ const available = (durationSeconds: number) => ({
   available: true,
 });
 
+const notAvailable = {
+  distanceMeters: null,
+  durationSeconds: null,
+  available: false,
+};
+
 describe("formatDurationMinutes", () => {
   it("redondea a minutos y no muestra 0 para duraciones positivas", () => {
     expect(formatDurationMinutes(720)).toBe("12 min");
@@ -19,27 +25,25 @@ describe("formatDurationMinutes", () => {
 });
 
 describe("formatModeEstimates", () => {
-  it("muestra los tres modos disponibles", () => {
+  it("muestra los cuatro modos disponibles", () => {
     expect(
       formatModeEstimates({
         walking: available(720),
         cycling: available(240),
         driving: available(120),
+        transit: available(1200),
       }),
-    ).toBe("A pie 12 min · Bici 4 min · Coche 2 min");
+    ).toBe("A pie 12 min · Bici 4 min · Coche 2 min · Transporte 20 min");
   });
 
   it("marca como N/D los modos no disponibles o sin duración", () => {
     expect(
       formatModeEstimates({
         walking: available(720),
-        cycling: {
-          distanceMeters: null,
-          durationSeconds: null,
-          available: false,
-        },
+        cycling: notAvailable,
         driving: { distanceMeters: 5, durationSeconds: null, available: true },
+        transit: notAvailable,
       }),
-    ).toBe("A pie 12 min · Bici N/D · Coche N/D");
+    ).toBe("A pie 12 min · Bici N/D · Coche N/D · Transporte N/D");
   });
 });

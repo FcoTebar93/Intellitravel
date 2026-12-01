@@ -140,6 +140,7 @@ export class DrizzleItinerariesRepository implements ItinerariesRepository {
           fromStopId: segment.fromStopId,
           toStopId: segment.toStopId,
           estimates: segment.estimates,
+          transitSummary: segment.transitSummary,
           geometry: segment.geometry,
           provider: segment.provider,
           calculatedAt: new Date(segment.calculatedAt),
@@ -255,7 +256,16 @@ async function loadRevision(
         id: segment.id,
         fromStopId: segment.fromStopId,
         toStopId: segment.toStopId,
-        estimates: segment.estimates,
+        // Segments saved before transit support have no transit estimate.
+        estimates: {
+          ...segment.estimates,
+          transit: segment.estimates.transit ?? {
+            distanceMeters: null,
+            durationSeconds: null,
+            available: false,
+          },
+        },
+        transitSummary: segment.transitSummary,
         geometry: segment.geometry,
         provider: segment.provider,
         calculatedAt: segment.calculatedAt.toISOString(),
