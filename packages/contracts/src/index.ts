@@ -18,6 +18,9 @@ export {
   healthStatusSchema,
 } from "./health.js";
 export type { HealthResponse } from "./health.js";
+export { categoriesFromInterests } from "./interest-categories.js";
+export { mapConfigSchema } from "./map.js";
+export type { MapConfig } from "./map.js";
 export {
   placeCategorySchema,
   placeIdSchema,
@@ -33,6 +36,13 @@ export type {
   PlaceSearchQuery,
   PlaceSearchResponse,
 } from "./place.js";
+export {
+  routeGeometrySchema,
+  routeWaypointSchema,
+  walkingRouteRequestSchema,
+  walkingRouteResponseSchema,
+} from "./route.js";
+export type { WalkingRouteRequest, WalkingRouteResponse } from "./route.js";
 export {
   createTripRequestSchema,
   paceSchema,

@@ -9,6 +9,7 @@ import { healthResponseSchema, type ApiErrorCode } from "@travelmind/contracts";
 import { randomUUID } from "node:crypto";
 import { PlaceNotFoundError } from "../../modules/places/application/place-not-found.error.js";
 import { PlacesRequestError } from "../../modules/places/places-provider.js";
+import { RoutingRequestError } from "../../modules/routing/routing-provider.js";
 import { TripNotFoundError } from "../../modules/trips/application/trip-not-found.error.js";
 import {
   RequestValidationError,
@@ -64,14 +65,17 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    if (exception instanceof PlacesRequestError) {
+    if (
+      exception instanceof PlacesRequestError ||
+      exception instanceof RoutingRequestError
+    ) {
       if (exception.reason === "rate-limited") {
         response
           .status(HttpStatus.TOO_MANY_REQUESTS)
           .json(
             errorBody(
               "PROVIDER_RATE_LIMITED",
-              "The places provider rate limit was hit.",
+              "An external provider rate limit was hit.",
               [],
             ),
           );
@@ -83,7 +87,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         .json(
           errorBody(
             "PROVIDER_UNAVAILABLE",
-            "The places provider is unavailable.",
+            "An external provider is unavailable.",
             [],
           ),
         );

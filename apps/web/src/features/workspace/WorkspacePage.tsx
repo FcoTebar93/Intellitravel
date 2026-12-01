@@ -7,6 +7,9 @@ import { useHealth } from "../health/use-health.js";
 import { TripApiError } from "../trips/trip-api.js";
 import { useCreateTrip } from "../trips/use-create-trip.js";
 import { useTrip } from "../trips/use-trip.js";
+import { TripMap } from "../map/TripMap.js";
+import { useMapConfig } from "../map/use-map-config.js";
+import { useTripPlaces } from "../places/use-trip-places.js";
 import { emptyDraft, type TripDraft } from "./travel-conversation.js";
 import { askAssistant } from "./assistant-api.js";
 
@@ -428,6 +431,8 @@ function MapPanel({
   trip: Trip | undefined;
   draftDestination: string | null;
 }) {
+  const mapConfig = useMapConfig();
+  const places = useTripPlaces(trip);
   const title =
     trip?.destinationName ??
     trip?.destinationQuery ??
@@ -436,6 +441,7 @@ function MapPanel({
   const lat = trip?.destinationLat ?? null;
   const lon = trip?.destinationLon ?? null;
   const geocoded = lat !== null && lon !== null;
+  const styleUrl = mapConfig.data?.styleUrl ?? null;
 
   return (
     <section
@@ -443,10 +449,11 @@ function MapPanel({
       aria-label="Mapa"
     >
       <div className="absolute inset-0 map-stage" />
-      {geocoded ? (
-        <div
-          className="absolute top-1/2 left-1/2 z-10 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-700 shadow-lg ring-4 ring-white"
-          aria-hidden="true"
+      {geocoded && styleUrl && trip ? (
+        <TripMap
+          styleUrl={styleUrl}
+          trip={trip}
+          places={places.data?.places ?? []}
         />
       ) : null}
       <article className="absolute top-4 right-4 left-4 z-20 max-w-sm rounded-2xl bg-white/95 p-4 shadow-lg sm:left-auto">
@@ -454,17 +461,32 @@ function MapPanel({
           Destino
         </p>
         <h2 className="mt-1 text-lg font-semibold">{title}</h2>
-        {geocoded ? (
-          <p className="mt-2 text-sm leading-6 text-stone-600">
-            Punto geocodificado: {lat.toFixed(5)}, {lon.toFixed(5)}. Datos ©
-            OpenStreetMap. Todavía no hay una ruta calculada.
+        {mapConfig.isError ? (
+          <p className="mt-2 text-sm leading-6 text-red-700" role="alert">
+            No se ha podido cargar la configuración del mapa.
           </p>
-        ) : (
+        ) : null}
+        {!mapConfig.isError && geocoded && !styleUrl ? (
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            El mapa mostrará el punto cuando el destino esté geocodificado. No
-            hay una ruta calculada.
+            Falta `MAP_STYLE_URL` en el servidor para mostrar las teselas.
           </p>
-        )}
+        ) : null}
+        {!mapConfig.isError && geocoded && styleUrl ? (
+          <p className="mt-2 text-sm leading-6 text-stone-600">
+            Punto geocodificado: {lat.toFixed(5)}, {lon.toFixed(5)}.{" "}
+            {places.isPending
+              ? "Buscando lugares…"
+              : places.isError
+                ? "No se han podido cargar lugares."
+                : `${places.data?.places.length ?? 0} lugares cercanos.`}{" "}
+            {mapConfig.data?.attribution}
+          </p>
+        ) : null}
+        {!mapConfig.isError && !geocoded ? (
+          <p className="mt-2 text-sm leading-6 text-stone-600">
+            El mapa mostrará el punto cuando el destino esté geocodificado.
+          </p>
+        ) : null}
       </article>
     </section>
   );

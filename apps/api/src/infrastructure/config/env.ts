@@ -4,6 +4,7 @@ const providerModeSchema = z.enum(["mock", "gemini"]);
 const llmProviderSchema = z.enum(["mock", "gemini"]);
 const geocodingProviderSchema = z.enum(["mock", "nominatim"]);
 const placesProviderSchema = z.enum(["mock", "overpass"]);
+const routingProviderSchema = z.enum(["mock", "osrm"]);
 
 const envSchema = z
   .object({
@@ -16,6 +17,8 @@ const envSchema = z
     GEMINI_MODEL: z.string().trim().default(""),
     GEOCODING_PROVIDER: geocodingProviderSchema.default("mock"),
     PLACES_PROVIDER: placesProviderSchema.default("mock"),
+    ROUTING_PROVIDER: routingProviderSchema.default("mock"),
+    MAP_STYLE_URL: z.string().trim().default(""),
     OSM_APP_USER_AGENT: z.string().trim().default(""),
   })
   .superRefine((value, context) => {
@@ -37,9 +40,21 @@ const envSchema = z
       }
     }
 
+    if (value.MAP_STYLE_URL.length > 0) {
+      const parsed = z.url().safeParse(value.MAP_STYLE_URL);
+      if (!parsed.success) {
+        context.addIssue({
+          code: "custom",
+          path: ["MAP_STYLE_URL"],
+          message: "Must be a valid URL when set.",
+        });
+      }
+    }
+
     const needsOsmAgent =
       value.GEOCODING_PROVIDER === "nominatim" ||
-      value.PLACES_PROVIDER === "overpass";
+      value.PLACES_PROVIDER === "overpass" ||
+      value.ROUTING_PROVIDER === "osrm";
     if (!needsOsmAgent) {
       return;
     }
@@ -49,13 +64,14 @@ const envSchema = z
         code: "custom",
         path: ["OSM_APP_USER_AGENT"],
         message:
-          "Required when Nominatim or Overpass is enabled. Use App/version (contact: you@example.com).",
+          "Required when Nominatim, Overpass or OSRM is enabled. Use App/version (contact: you@example.com).",
       });
     }
   })
   .transform((value) => ({
     ...value,
     languageModel: languageModelOf(value),
+    mapStyleUrl: value.MAP_STYLE_URL.length > 0 ? value.MAP_STYLE_URL : null,
   }));
 
 export type AppEnv = z.infer<typeof envSchema>;

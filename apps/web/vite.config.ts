@@ -9,4 +9,8 @@ export default defineConfig({
   envDir: workspaceRoot,
   envPrefix: "VITE_",
   plugins: [react(), tailwindcss()],
+  // MapLibre v6 ships a module worker; prebundling it breaks the worker URL in dev.
+  optimizeDeps: {
+    exclude: ["maplibre-gl"],
+  },
 });

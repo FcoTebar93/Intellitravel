@@ -72,4 +72,12 @@ describe("readEnv", () => {
       }),
     ).toThrow(/OSM_APP_USER_AGENT/);
   });
+
+  it("exposes MAP_STYLE_URL through mapStyleUrl", () => {
+    const env = readEnv({
+      ...base,
+      MAP_STYLE_URL: "https://example.com/style.json",
+    });
+    expect(env.mapStyleUrl).toBe("https://example.com/style.json");
+  });
 });
