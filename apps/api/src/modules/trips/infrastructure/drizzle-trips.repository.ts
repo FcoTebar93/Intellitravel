@@ -1,24 +1,26 @@
 import { Inject, Injectable } from "@nestjs/common";
-import {
-  tripSchema,
-  type CreateTripRequest,
-  type Trip,
-} from "@travelmind/contracts";
+import { tripSchema, type Trip } from "@travelmind/contracts";
 import { eq } from "drizzle-orm";
 import { DRIZZLE } from "../../../infrastructure/database/database.module.js";
 import type { Database } from "../../../infrastructure/database/database.js";
 import { trips } from "../../../infrastructure/database/schema.js";
-import type { TripsRepository } from "../application/trips.repository.js";
+import type {
+  NewTrip,
+  TripsRepository,
+} from "../application/trips.repository.js";
 
 @Injectable()
 export class DrizzleTripsRepository implements TripsRepository {
   constructor(@Inject(DRIZZLE) private readonly database: Database) {}
 
-  async create(input: CreateTripRequest): Promise<Trip> {
+  async create(input: NewTrip): Promise<Trip> {
     const rows = await this.database
       .insert(trips)
       .values({
         destinationQuery: input.destinationQuery,
+        destinationName: input.destinationName,
+        destinationLat: input.destinationLat,
+        destinationLon: input.destinationLon,
         durationDays: input.durationDays,
         interests: input.interests,
         freeTextPreferences: input.freeTextPreferences,

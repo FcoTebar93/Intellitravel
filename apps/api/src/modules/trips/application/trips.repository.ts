@@ -1,7 +1,13 @@
 import type { CreateTripRequest, Trip } from "@travelmind/contracts";
 
+export type NewTrip = CreateTripRequest & {
+  destinationName: string | null;
+  destinationLat: number | null;
+  destinationLon: number | null;
+};
+
 export interface TripsRepository {
-  create(input: CreateTripRequest): Promise<Trip>;
+  create(input: NewTrip): Promise<Trip>;
   findById(id: string): Promise<Trip | null>;
 }
 

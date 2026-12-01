@@ -219,7 +219,8 @@ export function WorkspacePage() {
             failed={trip.isError || (tripId !== undefined && !tripIdIsValid)}
           />
           <MapPanel
-            destination={trip.data?.destinationQuery ?? draft.destinationQuery}
+            trip={trip.data}
+            draftDestination={draft.destinationQuery}
           />
         </div>
       </div>
@@ -393,7 +394,9 @@ function ItineraryPanel({
       {trip ? (
         <div className="mt-3 flex flex-col gap-4 overflow-auto">
           <div>
-            <p className="text-xl font-semibold">{trip.destinationQuery}</p>
+            <p className="text-xl font-semibold">
+              {trip.destinationName ?? trip.destinationQuery}
+            </p>
             <p className="text-sm text-stone-600">
               {trip.durationDays} días · {paceLabel[trip.pace]} · A pie
             </p>
@@ -418,24 +421,50 @@ function ItineraryPanel({
   );
 }
 
-function MapPanel({ destination }: { destination: string | null }) {
+function MapPanel({
+  trip,
+  draftDestination,
+}: {
+  trip: Trip | undefined;
+  draftDestination: string | null;
+}) {
+  const title =
+    trip?.destinationName ??
+    trip?.destinationQuery ??
+    draftDestination ??
+    "Sin destino";
+  const lat = trip?.destinationLat ?? null;
+  const lon = trip?.destinationLon ?? null;
+  const geocoded = lat !== null && lon !== null;
+
   return (
     <section
       className="relative min-h-80 overflow-hidden rounded-3xl border border-white/70 shadow-xl"
       aria-label="Mapa"
     >
       <div className="absolute inset-0 map-stage" />
-      <article className="absolute top-4 right-4 left-4 max-w-sm rounded-2xl bg-white/95 p-4 shadow-lg sm:left-auto">
+      {geocoded ? (
+        <div
+          className="absolute top-1/2 left-1/2 z-10 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-700 shadow-lg ring-4 ring-white"
+          aria-hidden="true"
+        />
+      ) : null}
+      <article className="absolute top-4 right-4 left-4 z-20 max-w-sm rounded-2xl bg-white/95 p-4 shadow-lg sm:left-auto">
         <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
           Destino
         </p>
-        <h2 className="mt-1 text-lg font-semibold">
-          {destination ?? "Sin destino"}
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-stone-600">
-          El mapa mostrará el punto cuando el destino esté geocodificado. No hay
-          una ruta calculada.
-        </p>
+        <h2 className="mt-1 text-lg font-semibold">{title}</h2>
+        {geocoded ? (
+          <p className="mt-2 text-sm leading-6 text-stone-600">
+            Punto geocodificado: {lat.toFixed(5)}, {lon.toFixed(5)}. Datos ©
+            OpenStreetMap. Todavía no hay una ruta calculada.
+          </p>
+        ) : (
+          <p className="mt-2 text-sm leading-6 text-stone-600">
+            El mapa mostrará el punto cuando el destino esté geocodificado. No
+            hay una ruta calculada.
+          </p>
+        )}
       </article>
     </section>
   );

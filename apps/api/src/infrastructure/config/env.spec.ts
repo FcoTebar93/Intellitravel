@@ -43,4 +43,24 @@ describe("readEnv", () => {
       }),
     ).toThrow(/GEMINI_API_KEY/);
   });
+
+  it("accepts nominatim with a contact user-agent", () => {
+    const env = readEnv({
+      ...base,
+      GEOCODING_PROVIDER: "nominatim",
+      OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: you@example.com)",
+    });
+
+    expect(env.GEOCODING_PROVIDER).toBe("nominatim");
+  });
+
+  it("rejects nominatim with the placeholder user-agent", () => {
+    expect(() =>
+      readEnv({
+        ...base,
+        GEOCODING_PROVIDER: "nominatim",
+        OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: replace-with-your-email)",
+      }),
+    ).toThrow(/OSM_APP_USER_AGENT/);
+  });
 });

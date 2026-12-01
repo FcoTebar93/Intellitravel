@@ -5,6 +5,8 @@ import type { Server } from "node:http";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiExceptionFilter } from "../../../infrastructure/http/api-exception.filter.js";
+import { MockGeocodingProvider } from "../../geocoding/geocoding-provider.js";
+import { GEOCODING_PROVIDER } from "../../geocoding/geocoding.module.js";
 import { CreateTrip } from "../application/create-trip.js";
 import { GetTrip } from "../application/get-trip.js";
 import {
@@ -57,6 +59,7 @@ describe("trips HTTP", () => {
         CreateTrip,
         GetTrip,
         { provide: TRIPS_REPOSITORY, useValue: trips },
+        { provide: GEOCODING_PROVIDER, useClass: MockGeocodingProvider },
       ],
     }).compile();
     const app = moduleRef.createNestApplication();
@@ -80,7 +83,12 @@ describe("trips HTTP", () => {
 
     expect(response.status).toBe(HttpStatus.CREATED);
     expect(response.body).toEqual(trip);
-    expect(trips.create).toHaveBeenCalledWith(requestBody);
+    expect(trips.create).toHaveBeenCalledWith({
+      ...requestBody,
+      destinationName: null,
+      destinationLat: null,
+      destinationLon: null,
+    });
   });
 
   it("returns a stable validation error for an invalid duration", async () => {

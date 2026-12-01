@@ -13,6 +13,7 @@ import type { Database } from "../../infrastructure/database/database.js";
 import { DatabaseModule } from "../../infrastructure/database/database.module.js";
 import { trips } from "../../infrastructure/database/schema.js";
 import { ApiExceptionFilter } from "../../infrastructure/http/api-exception.filter.js";
+import { GeocodingModule } from "../geocoding/geocoding.module.js";
 import { TripsModule } from "./trips.module.js";
 
 const migrationsFolder = fileURLToPath(
@@ -83,7 +84,22 @@ describe("trip persistence", () => {
 
 async function createApp(connectionString: string) {
   const moduleRef = await Test.createTestingModule({
-    imports: [DatabaseModule.forRoot(connectionString), TripsModule],
+    imports: [
+      DatabaseModule.forRoot(connectionString),
+      GeocodingModule.forRoot({
+        PORT: 3000,
+        DATABASE_URL: connectionString,
+        WEB_ORIGIN: "http://localhost:5173",
+        PROVIDER_MODE: "mock",
+        LLM_PROVIDER: "mock",
+        GEMINI_API_KEY: "",
+        GEMINI_MODEL: "",
+        GEOCODING_PROVIDER: "mock",
+        OSM_APP_USER_AGENT: "",
+        languageModel: "mock",
+      }),
+      TripsModule,
+    ],
   }).compile();
   const nestApp = moduleRef.createNestApplication();
   nestApp.useGlobalFilters(new ApiExceptionFilter());

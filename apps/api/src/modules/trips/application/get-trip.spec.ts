@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CreateTripRequest, Trip } from "@travelmind/contracts";
+import type { Trip } from "@travelmind/contracts";
 import { GetTrip } from "./get-trip.js";
 import { TripNotFoundError } from "./trip-not-found.error.js";
-import type { TripsRepository } from "./trips.repository.js";
+import type { NewTrip, TripsRepository } from "./trips.repository.js";
 
 const trip: Trip = {
   id: "6b9f1c0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
@@ -22,7 +22,7 @@ const trip: Trip = {
 describe("GetTrip", () => {
   it("returns the stored trip", async () => {
     const repository: TripsRepository = {
-      create: vi.fn<(input: CreateTripRequest) => Promise<Trip>>(),
+      create: vi.fn<(input: NewTrip) => Promise<Trip>>(),
       findById: vi.fn<(id: string) => Promise<Trip | null>>(async () => trip),
     };
 
@@ -33,7 +33,7 @@ describe("GetTrip", () => {
 
   it("fails when the trip does not exist", async () => {
     const repository: TripsRepository = {
-      create: vi.fn<(input: CreateTripRequest) => Promise<Trip>>(),
+      create: vi.fn<(input: NewTrip) => Promise<Trip>>(),
       findById: vi.fn<(id: string) => Promise<Trip | null>>(async () => null),
     };
 

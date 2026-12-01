@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const providerModeSchema = z.enum(["mock", "gemini"]);
 const llmProviderSchema = z.enum(["mock", "gemini"]);
+const geocodingProviderSchema = z.enum(["mock", "nominatim"]);
 
 const envSchema = z
   .object({
@@ -12,25 +13,38 @@ const envSchema = z
     LLM_PROVIDER: llmProviderSchema.default("mock"),
     GEMINI_API_KEY: z.string().default(""),
     GEMINI_MODEL: z.string().trim().default(""),
+    GEOCODING_PROVIDER: geocodingProviderSchema.default("mock"),
+    OSM_APP_USER_AGENT: z.string().trim().default(""),
   })
   .superRefine((value, context) => {
-    if (languageModelOf(value) !== "gemini") {
+    if (languageModelOf(value) === "gemini") {
+      if (value.GEMINI_API_KEY.trim().length === 0) {
+        context.addIssue({
+          code: "custom",
+          path: ["GEMINI_API_KEY"],
+          message: "Required when the language model is gemini.",
+        });
+      }
+
+      if (!/^[\w.-]+$/.test(value.GEMINI_MODEL)) {
+        context.addIssue({
+          code: "custom",
+          path: ["GEMINI_MODEL"],
+          message: "Required when the language model is gemini.",
+        });
+      }
+    }
+
+    if (value.GEOCODING_PROVIDER !== "nominatim") {
       return;
     }
 
-    if (value.GEMINI_API_KEY.trim().length === 0) {
+    if (!isValidOsmUserAgent(value.OSM_APP_USER_AGENT)) {
       context.addIssue({
         code: "custom",
-        path: ["GEMINI_API_KEY"],
-        message: "Required when the language model is gemini.",
-      });
-    }
-
-    if (!/^[\w.-]+$/.test(value.GEMINI_MODEL)) {
-      context.addIssue({
-        code: "custom",
-        path: ["GEMINI_MODEL"],
-        message: "Required when the language model is gemini.",
+        path: ["OSM_APP_USER_AGENT"],
+        message:
+          "Required when GEOCODING_PROVIDER is nominatim. Use App/version (contact: you@example.com).",
       });
     }
   })
@@ -62,4 +76,16 @@ function languageModelOf(value: {
   }
 
   return "mock";
+}
+
+function isValidOsmUserAgent(value: string): boolean {
+  if (value.length === 0) {
+    return false;
+  }
+
+  if (/replace-with-your-email/i.test(value)) {
+    return false;
+  }
+
+  return /^.+\s+\(contact:\s*\S+@\S+\)$/i.test(value);
 }
