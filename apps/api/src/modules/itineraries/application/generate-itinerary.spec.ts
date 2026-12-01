@@ -119,6 +119,9 @@ function modelProposing(
   return {
     provider: "gemini",
     generateReply: () => Promise.resolve(""),
+    classifyIntent: () =>
+      Promise.resolve({ intent: "unknown", placeNameHint: null }),
+    explainPlace: () => Promise.resolve(""),
     proposeItinerary: propose,
   };
 }

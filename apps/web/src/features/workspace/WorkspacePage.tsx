@@ -22,11 +22,14 @@ import { useMapConfig } from "../map/use-map-config.js";
 import { useTripPlaces } from "../places/use-trip-places.js";
 import { emptyDraft, type TripDraft } from "./travel-conversation.js";
 import { askAssistant } from "./assistant-api.js";
+import { postTripMessage } from "./trip-message-api.js";
+import type { AssistantSource } from "@travelmind/contracts";
 
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
+  sources?: AssistantSource[];
 }
 
 type Panel = "chat" | "search";
@@ -63,10 +66,19 @@ export function WorkspacePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
 
-  function push(role: ChatMessage["role"], text: string): void {
+  function push(
+    role: ChatMessage["role"],
+    text: string,
+    sources?: AssistantSource[],
+  ): void {
     setMessages((current) => [
       ...current,
-      { id: crypto.randomUUID(), role, text },
+      {
+        id: crypto.randomUUID(),
+        role,
+        text,
+        ...(sources && sources.length > 0 ? { sources } : {}),
+      },
     ]);
   }
 
@@ -94,16 +106,20 @@ export function WorkspacePage() {
     setReplying(true);
 
     try {
+      if (trip.data) {
+        if (/^(nuevo viaje|otro viaje|empezar de nuevo)\b/i.test(trimmed)) {
+          resetConversation();
+          return;
+        }
+        const turn = await postTripMessage(trip.data.id, { text: trimmed });
+        push("assistant", turn.reply, turn.sources);
+        return;
+      }
+
       const turn = await askAssistant({
         text: trimmed,
         draft,
-        trip: trip.data
-          ? {
-              destinationQuery: trip.data.destinationQuery,
-              durationDays: trip.data.durationDays,
-              interests: trip.data.interests,
-            }
-          : null,
+        trip: null,
       });
       if (turn.reset) {
         resetConversation();
@@ -120,7 +136,7 @@ export function WorkspacePage() {
         onSuccess: (created) => {
           push(
             "assistant",
-            "Viaje guardado. Ya puedes generar el itinerario desde el panel de itinerario.",
+            "Viaje guardado. Ya puedes generar el itinerario o preguntarme por un lugar del plan.",
           );
           setDraft(emptyDraft);
           void navigate(`/trips/${created.id}`);
@@ -310,7 +326,27 @@ function ChatPanel({
             key={message.id}
             className={`max-w-[95%] rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "ml-auto bg-stone-900 text-white" : "bg-stone-100 text-stone-800"}`}
           >
-            {message.text}
+            <p>{message.text}</p>
+            {message.sources && message.sources.length > 0 ? (
+              <ul className="mt-2 space-y-1 border-t border-stone-200/80 pt-2 text-xs text-stone-600">
+                {message.sources.map((source) => (
+                  <li key={`${source.label}-${source.url ?? "none"}`}>
+                    {source.url ? (
+                      <a
+                        href={source.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline underline-offset-2"
+                      >
+                        {source.label}
+                      </a>
+                    ) : (
+                      source.label
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </li>
         ))}
       </ol>
@@ -425,25 +461,24 @@ function ItineraryPanel({
   generateErrorCode: string | undefined;
   onGenerate: () => void;
 }) {
-  const [progressLabel, setProgressLabel] = useState(
-    generateProgressLabel(0),
-  );
+  const [elapsedMs, setElapsedMs] = useState(0);
 
   useEffect(() => {
     if (!generating) {
-      setProgressLabel(generateProgressLabel(0));
       return;
     }
-
     const startedAt = Date.now();
-    setProgressLabel(generateProgressLabel(0));
     const timer = window.setInterval(() => {
-      setProgressLabel(generateProgressLabel(Date.now() - startedAt));
+      setElapsedMs(Date.now() - startedAt);
     }, 1_000);
     return () => {
       window.clearInterval(timer);
     };
   }, [generating]);
+
+  const progressLabel = generating
+    ? generateProgressLabel(elapsedMs)
+    : "Generar itinerario";
 
   return (
     <section className="flex min-h-80 flex-col rounded-3xl bg-white p-4 shadow-xl">
@@ -475,7 +510,7 @@ function ItineraryPanel({
             disabled={generating}
             onClick={onGenerate}
           >
-            {generating ? progressLabel : "Generar itinerario"}
+            {progressLabel}
           </button>
           {generating ? (
             <p className="text-sm text-stone-600" role="status">

@@ -43,7 +43,7 @@ export class PlacesModule {
         SearchPlaces,
         GetPlace,
       ],
-      exports: [SearchPlaces],
+      exports: [SearchPlaces, GetPlace],
     };
   }
 }

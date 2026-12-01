@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import type { AppEnv } from "./infrastructure/config/env.js";
 import { DatabaseModule } from "./infrastructure/database/database.module.js";
 import { AssistantModule } from "./modules/assistant/assistant.module.js";
+import { ConversationsModule } from "./modules/conversations/conversations.module.js";
 import { GeocodingModule } from "./modules/geocoding/geocoding.module.js";
 import { HealthModule } from "./modules/health/health.module.js";
 import { ItinerariesModule } from "./modules/itineraries/itineraries.module.js";
@@ -16,6 +17,7 @@ export class AppModule {
     const places = PlacesModule.forRoot(env);
     const routing = RoutingModule.forRoot(env);
     const assistant = AssistantModule.forRoot(env);
+    const itineraries = ItinerariesModule.forRoot([places, routing, assistant]);
 
     return {
       module: AppModule,
@@ -28,7 +30,8 @@ export class AppModule {
         HealthModule,
         TripsModule,
         assistant,
-        ItinerariesModule.forRoot([places, routing, assistant]),
+        itineraries,
+        ConversationsModule.forRoot([places, assistant, itineraries]),
       ],
     };
   }

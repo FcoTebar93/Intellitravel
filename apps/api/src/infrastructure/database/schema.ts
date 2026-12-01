@@ -1,4 +1,7 @@
-import type { RouteSegment } from "@travelmind/contracts";
+import type {
+  ConversationMessageMetadata,
+  RouteSegment,
+} from "@travelmind/contracts";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -243,6 +246,35 @@ export const routeSegments = pgTable(
     check(
       "route_segments_provider",
       sql`${table.provider} in ('mock', 'osrm')`,
+    ),
+  ],
+);
+
+export const conversationMessages = pgTable(
+  "conversation_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant", "tool"] }).notNull(),
+    content: text("content").notNull(),
+    metadata: jsonb("metadata")
+      .$type<ConversationMessageMetadata>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("conversation_messages_trip_created_idx").on(
+      table.tripId,
+      table.createdAt,
+    ),
+    check(
+      "conversation_messages_role",
+      sql`${table.role} in ('user', 'assistant', 'tool')`,
     ),
   ],
 );

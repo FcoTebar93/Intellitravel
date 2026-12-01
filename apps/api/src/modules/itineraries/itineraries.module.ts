@@ -26,6 +26,7 @@ export class ItinerariesModule {
           useClass: DrizzleItinerariesRepository,
         },
       ],
+      exports: [GetCurrentItinerary],
     };
   }
 }

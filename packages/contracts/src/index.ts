@@ -10,6 +10,26 @@ export type {
   AssistantTurnResponse,
   LlmProviderName,
 } from "./assistant.js";
+export {
+  assistantIntentSchema,
+  assistantSourceSchema,
+  conversationMessageMetadataSchema,
+  conversationMessageRoleSchema,
+  conversationMessageSchema,
+  intentClassificationSchema,
+  postTripMessageRequestSchema,
+  postTripMessageResponseSchema,
+} from "./conversation.js";
+export type {
+  AssistantIntent,
+  AssistantSource,
+  ConversationMessage,
+  ConversationMessageMetadata,
+  ConversationMessageRole,
+  IntentClassification,
+  PostTripMessageRequest,
+  PostTripMessageResponse,
+} from "./conversation.js";
 export { apiErrorBodySchema, apiErrorCodeSchema } from "./api-error.js";
 export type { ApiErrorBody, ApiErrorCode } from "./api-error.js";
 export {
