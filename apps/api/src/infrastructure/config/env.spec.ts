@@ -159,4 +159,18 @@ describe("readEnv", () => {
     });
     expect(env.mapStyleUrl).toBe("https://example.com/style.json");
   });
+
+  it("requires a Google Maps key when any Google adapter is selected", () => {
+    expect(() =>
+      readEnv({ ...base, PLACES_PROVIDER: "google" }),
+    ).toThrow(/GOOGLE_MAPS_API_KEY/);
+    const env = readEnv({
+      ...base,
+      GEOCODING_PROVIDER: "google",
+      PLACES_PROVIDER: "google",
+      ROUTING_PROVIDER: "google",
+      GOOGLE_MAPS_API_KEY: "test-key",
+    });
+    expect(env.GOOGLE_MAPS_API_KEY).toBe("test-key");
+  });
 });

@@ -28,7 +28,12 @@ export const routeGeometrySchema = z.object({
   coordinates: z.array(z.tuple([z.number(), z.number()])).min(2),
 });
 
-export const routeProviderSchema = z.enum(["mock", "osrm", "valhalla"]);
+export const routeProviderSchema = z.enum([
+  "mock",
+  "osrm",
+  "valhalla",
+  "google",
+]);
 
 export const routeResponseSchema = z.object({
   provider: routeProviderSchema,
@@ -43,7 +48,7 @@ export const routeResponseSchema = z.object({
 
 /** @deprecated Prefer routeResponseSchema */
 export const walkingRouteResponseSchema = z.object({
-  provider: z.enum(["mock", "osrm", "valhalla"]),
+  provider: routeProviderSchema,
   distanceMeters: z.number().nonnegative().nullable(),
   durationSeconds: z.number().nonnegative().nullable(),
   geometry: routeGeometrySchema.nullable(),

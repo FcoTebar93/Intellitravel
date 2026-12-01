@@ -5,7 +5,7 @@ export type GeocodeHit = {
 };
 
 export interface GeocodingProvider {
-  readonly provider: "mock" | "nominatim";
+  readonly provider: "mock" | "nominatim" | "google";
   geocode(query: string): Promise<GeocodeHit | null>;
 }
 

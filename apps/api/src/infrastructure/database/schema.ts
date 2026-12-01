@@ -56,7 +56,7 @@ export const places = pgTable(
   "places",
   {
     id: uuid("id").primaryKey(),
-    provider: text("provider", { enum: ["mock", "osm"] }).notNull(),
+    provider: text("provider", { enum: ["mock", "osm", "google"] }).notNull(),
     providerPlaceId: text("provider_place_id").notNull(),
     name: text("name").notNull(),
     category: text("category", {
@@ -85,7 +85,7 @@ export const places = pgTable(
       table.provider,
       table.providerPlaceId,
     ),
-    check("places_provider", sql`${table.provider} in ('mock', 'osm')`),
+    check("places_provider", sql`${table.provider} in ('mock', 'osm', 'google')`),
     check("places_lat_range", sql`${table.latitude} between -90 and 90`),
     check("places_lon_range", sql`${table.longitude} between -180 and 180`),
   ],
@@ -196,7 +196,7 @@ export const itineraryStops = pgTable(
     }).notNull(),
     latitude: doublePrecision("lat").notNull(),
     longitude: doublePrecision("lon").notNull(),
-    provider: text("provider", { enum: ["mock", "osm"] }).notNull(),
+    provider: text("provider", { enum: ["mock", "osm", "google"] }).notNull(),
     providerPlaceId: text("provider_place_id").notNull(),
     sourceUrl: text("source_url"),
   },
@@ -236,7 +236,7 @@ export const routeSegments = pgTable(
     geometry: jsonb("geometry").$type<RouteSegment["geometry"]>(),
     transitSummary: text("transit_summary"),
     provider: text("provider", {
-      enum: ["mock", "osrm", "valhalla"],
+      enum: ["mock", "osrm", "valhalla", "google"],
     }).notNull(),
     calculatedAt: timestamp("calculated_at", {
       withTimezone: true,
@@ -248,7 +248,7 @@ export const routeSegments = pgTable(
     index("route_segments_day_id_idx").on(table.dayId),
     check(
       "route_segments_provider",
-      sql`${table.provider} in ('mock', 'osrm', 'valhalla')`,
+      sql`${table.provider} in ('mock', 'osrm', 'valhalla', 'google')`,
     ),
   ],
 );

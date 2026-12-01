@@ -28,6 +28,7 @@ import {
   type LanguageModel,
   type ProposeItineraryInput,
 } from "../../assistant/language-model.js";
+import type { GeocodingProvider } from "../../geocoding/geocoding-provider.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import type { TripsRepository } from "../../trips/application/trips.repository.js";
 import { buildPlace, buildTrip, testCenter } from "../itineraries.testing.js";
@@ -98,11 +99,16 @@ function setup(options: {
   const trips: TripsRepository = {
     create: vi.fn(),
     findById: vi.fn(() => Promise.resolve(trip)),
+    rememberDestination: vi.fn(async () => trip),
+  };
+  const geocoding: GeocodingProvider = {
+    provider: "mock",
+    geocode: vi.fn(async () => null),
   };
   const repository = new InMemoryItineraries();
   const routing = options.routing ?? new MockRoutingProvider();
   const useCase = new GenerateItinerary(
-    new GetTrip(trips),
+    new GetTrip(trips, geocoding),
     new SearchPlaces(placesProvider, new PlaceCatalog()),
     routing,
     repository,

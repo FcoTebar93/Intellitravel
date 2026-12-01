@@ -43,6 +43,7 @@ describe("trips HTTP", () => {
   const trips: TripsRepository = {
     create: vi.fn<TripsRepository["create"]>(),
     findById: vi.fn<TripsRepository["findById"]>(),
+    rememberDestination: vi.fn<TripsRepository["rememberDestination"]>(),
   };
 
   beforeEach(() => {

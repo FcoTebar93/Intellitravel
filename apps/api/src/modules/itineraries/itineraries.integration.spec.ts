@@ -202,6 +202,7 @@ async function createApp(connectionString: string) {
     MAP_STYLE_URL: "",
     OSM_APP_USER_AGENT: "",
     OVERPASS_ENDPOINTS: "",
+    GOOGLE_MAPS_API_KEY: "",
     languageModel: "mock",
     mapStyleUrl: null,
     overpassEndpoints: [],

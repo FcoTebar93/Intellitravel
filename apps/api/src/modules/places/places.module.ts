@@ -6,6 +6,9 @@ import { SearchPlaces } from "./application/search-places.js";
 import { PlaceCatalog } from "./place-catalog.js";
 import { mockPlaces } from "./fixtures.js";
 import {
+  GooglePlacesProvider,
+} from "./google-places-provider.js";
+import {
   MockPlacesProvider,
   OverpassPlacesProvider,
   type PlacesProvider,
@@ -40,16 +43,25 @@ export class PlacesModule {
         },
         {
           provide: PLACES_PROVIDER,
-          useFactory: (): PlacesProvider =>
-            env.PLACES_PROVIDER === "overpass"
-              ? new OverpassPlacesProvider(
+          useFactory: (): PlacesProvider => {
+            switch (env.PLACES_PROVIDER) {
+              case "overpass":
+                return new OverpassPlacesProvider(
                   {
                     userAgent: env.OSM_APP_USER_AGENT,
                     endpoints: env.overpassEndpoints,
                   },
                   fetch,
-                )
-              : new MockPlacesProvider(),
+                );
+              case "google":
+                return new GooglePlacesProvider(
+                  { apiKey: env.GOOGLE_MAPS_API_KEY },
+                  fetch,
+                );
+              case "mock":
+                return new MockPlacesProvider();
+            }
+          },
         },
         {
           provide: WIKIPEDIA_PROVIDER,

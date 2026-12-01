@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { placeCategorySchema, placeProviderSchema } from "./place.js";
-import { routeGeometrySchema } from "./route.js";
+import { routeGeometrySchema, routeProviderSchema } from "./route.js";
 
 export const itineraryStatusSchema = z.enum(["draft", "ready", "stale"]);
 export const itineraryCreatedBySchema = z.enum(["assistant", "user"]);
@@ -54,7 +54,7 @@ export const routeSegmentSchema = z.object({
   /** Optional short summary when transit was calculated (bus/rail/transfers). */
   transitSummary: z.string().max(200).nullable().default(null),
   geometry: routeGeometrySchema.nullable(),
-  provider: z.enum(["mock", "osrm", "valhalla"]),
+  provider: routeProviderSchema,
   calculatedAt: z.iso.datetime(),
   isEstimate: z.boolean(),
 });

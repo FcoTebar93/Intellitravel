@@ -37,6 +37,7 @@ import {
   type PlacesProvider,
   type PlacesSearchResult,
 } from "../../places/places-provider.js";
+import type { GeocodingProvider } from "../../geocoding/geocoding-provider.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import { TripNotFoundError } from "../../trips/application/trip-not-found.error.js";
 import { MockRoutingProvider } from "../../routing/routing-provider.js";
@@ -140,6 +141,11 @@ function setup(
   const trips: TripsRepository = {
     create: vi.fn(),
     findById: vi.fn(() => Promise.resolve(trip)),
+    rememberDestination: vi.fn(async () => trip),
+  };
+  const geocoding: GeocodingProvider = {
+    provider: "mock",
+    geocode: vi.fn(async () => null),
   };
   const catalog = new PlaceCatalog();
   catalog.remember(options.catalog ?? []);
@@ -152,7 +158,7 @@ function setup(
       : Promise.resolve({ places: result, provider: "mock" });
   });
   const placesProvider: PlacesProvider = { provider: "mock", search };
-  const getTrip = new GetTrip(trips);
+  const getTrip = new GetTrip(trips, geocoding);
   const itineraries = options.itineraryPlaces;
   const itinerariesRepository: ItinerariesRepository = {
     saveRevision: vi.fn((input: NewItineraryRevision) =>

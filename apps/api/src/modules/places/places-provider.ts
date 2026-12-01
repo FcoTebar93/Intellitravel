@@ -9,11 +9,11 @@ import { osmSourceUrl, stablePlaceId } from "./place-id.js";
 
 export type PlacesSearchResult = {
   places: Place[];
-  provider: "mock" | "overpass";
+  provider: "mock" | "overpass" | "google";
 };
 
 export interface PlacesProvider {
-  readonly provider: "mock" | "overpass";
+  readonly provider: "mock" | "overpass" | "google";
   search(query: PlaceSearchQuery): Promise<PlacesSearchResult>;
 }
 

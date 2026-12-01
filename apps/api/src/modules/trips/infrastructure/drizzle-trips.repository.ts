@@ -36,6 +36,28 @@ export class DrizzleTripsRepository implements TripsRepository {
     return toTrip(row);
   }
 
+  async rememberDestination(
+    id: string,
+    destination: {
+      destinationName: string;
+      destinationLat: number;
+      destinationLon: number;
+    },
+  ): Promise<Trip | null> {
+    const rows = await this.database
+      .update(trips)
+      .set({
+        destinationName: destination.destinationName,
+        destinationLat: destination.destinationLat,
+        destinationLon: destination.destinationLon,
+        updatedAt: new Date(),
+      })
+      .where(eq(trips.id, id))
+      .returning();
+    const row = rows[0];
+    return row ? toTrip(row) : null;
+  }
+
   async findById(id: string): Promise<Trip | null> {
     const rows = await this.database
       .select()

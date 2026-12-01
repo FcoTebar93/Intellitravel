@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 export function stablePlaceId(
-  provider: "mock" | "osm",
+  provider: "mock" | "osm" | "google",
   providerPlaceId: string,
 ): string {
   const digest = createHash("sha1")

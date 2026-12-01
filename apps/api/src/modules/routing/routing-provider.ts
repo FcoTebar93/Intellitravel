@@ -7,7 +7,7 @@ import type {
 } from "@travelmind/contracts";
 
 export interface RoutingProvider {
-  readonly provider: "mock" | "osrm" | "valhalla";
+  readonly provider: "mock" | "osrm" | "valhalla" | "google";
   route(input: RouteRequest): Promise<RouteResponse>;
   /** @deprecated Prefer route({ mode: "walking", ... }) */
   routeWalking(input: WalkingRouteRequest): Promise<WalkingRouteResponse>;

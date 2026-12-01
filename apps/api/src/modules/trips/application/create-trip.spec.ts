@@ -36,6 +36,7 @@ describe("CreateTrip", () => {
     const trips: TripsRepository = {
       create: vi.fn().mockResolvedValue(saved),
       findById: vi.fn(),
+      rememberDestination: vi.fn(),
     };
     const geocoding: GeocodingProvider = {
       provider: "nominatim",
@@ -66,6 +67,7 @@ describe("CreateTrip", () => {
         destinationLon: null,
       }),
       findById: vi.fn(),
+      rememberDestination: vi.fn(),
     };
     const geocoding: GeocodingProvider = {
       provider: "nominatim",

@@ -1,5 +1,6 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import type { AppEnv } from "../../infrastructure/config/env.js";
+import { GoogleGeocodingProvider } from "./google-geocoding-provider.js";
 import {
   MockGeocodingProvider,
   NominatimGeocodingProvider,
@@ -17,13 +18,22 @@ export class GeocodingModule {
       providers: [
         {
           provide: GEOCODING_PROVIDER,
-          useFactory: (): GeocodingProvider =>
-            env.GEOCODING_PROVIDER === "nominatim"
-              ? new NominatimGeocodingProvider(
+          useFactory: (): GeocodingProvider => {
+            switch (env.GEOCODING_PROVIDER) {
+              case "nominatim":
+                return new NominatimGeocodingProvider(
                   { userAgent: env.OSM_APP_USER_AGENT },
                   fetch,
-                )
-              : new MockGeocodingProvider(),
+                );
+              case "google":
+                return new GoogleGeocodingProvider(
+                  { apiKey: env.GOOGLE_MAPS_API_KEY },
+                  fetch,
+                );
+              case "mock":
+                return new MockGeocodingProvider();
+            }
+          },
         },
       ],
       exports: [GEOCODING_PROVIDER],

@@ -2,10 +2,10 @@ import { z } from "zod";
 
 const providerModeSchema = z.enum(["mock", "gemini"]);
 const llmProviderSchema = z.enum(["mock", "gemini"]);
-const geocodingProviderSchema = z.enum(["mock", "nominatim"]);
-const placesProviderSchema = z.enum(["mock", "overpass"]);
+const geocodingProviderSchema = z.enum(["mock", "nominatim", "google"]);
+const placesProviderSchema = z.enum(["mock", "overpass", "google"]);
 const wikipediaProviderSchema = z.enum(["mock", "mediawiki"]);
-const routingProviderSchema = z.enum(["mock", "osrm", "valhalla"]);
+const routingProviderSchema = z.enum(["mock", "osrm", "valhalla", "google"]);
 
 export const defaultValhallaBaseUrl = "https://valhalla.bwnkl.de";
 
@@ -58,6 +58,7 @@ const envSchema = z
     MAP_STYLE_URL: z.string().trim().default(""),
     OSM_APP_USER_AGENT: z.string().trim().default(""),
     OVERPASS_ENDPOINTS: z.string().trim().default(""),
+    GOOGLE_MAPS_API_KEY: z.string().default(""),
   })
   .superRefine((value, context) => {
     for (const endpoint of parseEndpointList(value.OVERPASS_ENDPOINTS)) {
@@ -108,6 +109,19 @@ const envSchema = z
         code: "custom",
         path: ["VALHALLA_BASE_URL"],
         message: "Must be a valid https URL when ROUTING_PROVIDER=valhalla.",
+      });
+    }
+
+    const needsGoogleKey =
+      value.GEOCODING_PROVIDER === "google" ||
+      value.PLACES_PROVIDER === "google" ||
+      value.ROUTING_PROVIDER === "google";
+    if (needsGoogleKey && value.GOOGLE_MAPS_API_KEY.trim().length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["GOOGLE_MAPS_API_KEY"],
+        message:
+          "Required when geocoding, places or routing uses Google Maps Platform.",
       });
     }
 
