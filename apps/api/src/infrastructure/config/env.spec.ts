@@ -44,6 +44,26 @@ describe("readEnv", () => {
     ).toThrow(/GEMINI_API_KEY/);
   });
 
+  it("accepts groq from LLM_PROVIDER when the key is set", () => {
+    const env = readEnv({
+      ...base,
+      LLM_PROVIDER: "groq",
+      GROQ_API_KEY: "gsk-test",
+    });
+
+    expect(env.languageModel).toBe("groq");
+    expect(env.GROQ_MODEL).toBe("openai/gpt-oss-20b");
+  });
+
+  it("rejects groq without a key", () => {
+    expect(() =>
+      readEnv({
+        ...base,
+        LLM_PROVIDER: "groq",
+      }),
+    ).toThrow(/GROQ_API_KEY/);
+  });
+
   it("accepts nominatim with a contact user-agent", () => {
     const env = readEnv({
       ...base,

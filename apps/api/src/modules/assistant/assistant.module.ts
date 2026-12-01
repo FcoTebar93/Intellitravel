@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import type { AppEnv } from "../../infrastructure/config/env.js";
 import { AssistantController } from "./assistant.controller.js";
+import { GroqLanguageModel } from "./groq-language-model.js";
 import {
   GeminiLanguageModel,
   MockLanguageModel,
@@ -17,13 +18,22 @@ export class AssistantModule {
       providers: [
         {
           provide: LANGUAGE_MODEL,
-          useFactory: (): LanguageModel =>
-            env.languageModel === "gemini"
-              ? new GeminiLanguageModel(
+          useFactory: (): LanguageModel => {
+            switch (env.languageModel) {
+              case "gemini":
+                return new GeminiLanguageModel(
                   { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL },
                   fetch,
-                )
-              : new MockLanguageModel(),
+                );
+              case "groq":
+                return new GroqLanguageModel(
+                  { apiKey: env.GROQ_API_KEY, model: env.GROQ_MODEL },
+                  fetch,
+                );
+              case "mock":
+                return new MockLanguageModel();
+            }
+          },
         },
         ReplyToTraveler,
       ],

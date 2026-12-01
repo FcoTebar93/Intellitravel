@@ -12,7 +12,7 @@ import {
   type Trip,
 } from "@travelmind/contracts";
 import {
-  GeminiRequestError,
+  LanguageModelRequestError,
   type LanguageModel,
 } from "../../assistant/language-model.js";
 import { LANGUAGE_MODEL } from "../../assistant/reply-to-traveler.js";
@@ -227,7 +227,9 @@ export class GenerateItinerary {
       });
     } catch (error) {
       const reason =
-        error instanceof GeminiRequestError ? error.reason : "unavailable";
+        error instanceof LanguageModelRequestError
+          ? error.reason
+          : "unavailable";
       Logger.warn(
         `Itinerary proposal failed: ${reason}`,
         GenerateItinerary.name,

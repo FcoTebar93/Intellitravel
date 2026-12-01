@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-const providerModeSchema = z.enum(["mock", "gemini"]);
-const llmProviderSchema = z.enum(["mock", "gemini"]);
+const providerModeSchema = z.enum(["mock", "gemini", "groq"]);
+const llmProviderSchema = z.enum(["mock", "gemini", "groq"]);
+export const defaultGroqModel = "openai/gpt-oss-20b";
 const geocodingProviderSchema = z.enum(["mock", "nominatim", "google"]);
 const placesProviderSchema = z.enum(["mock", "overpass", "google"]);
 const wikipediaProviderSchema = z.enum(["mock", "mediawiki"]);
@@ -47,6 +48,8 @@ const envSchema = z
     LLM_PROVIDER: llmProviderSchema.default("mock"),
     GEMINI_API_KEY: z.string().default(""),
     GEMINI_MODEL: z.string().trim().default(""),
+    GROQ_API_KEY: z.string().default(""),
+    GROQ_MODEL: z.string().trim().default(defaultGroqModel),
     GEOCODING_PROVIDER: geocodingProviderSchema.default("mock"),
     PLACES_PROVIDER: placesProviderSchema.default("mock"),
     WIKIPEDIA_PROVIDER: wikipediaProviderSchema.default("mock"),
@@ -72,7 +75,8 @@ const envSchema = z
       }
     }
 
-    if (languageModelOf(value) === "gemini") {
+    const languageModel = languageModelOf(value);
+    if (languageModel === "gemini") {
       if (value.GEMINI_API_KEY.trim().length === 0) {
         context.addIssue({
           code: "custom",
@@ -86,6 +90,24 @@ const envSchema = z
           code: "custom",
           path: ["GEMINI_MODEL"],
           message: "Required when the language model is gemini.",
+        });
+      }
+    }
+
+    if (languageModel === "groq") {
+      if (value.GROQ_API_KEY.trim().length === 0) {
+        context.addIssue({
+          code: "custom",
+          path: ["GROQ_API_KEY"],
+          message: "Required when the language model is groq.",
+        });
+      }
+
+      if (!/^[\w./-]+$/.test(value.GROQ_MODEL)) {
+        context.addIssue({
+          code: "custom",
+          path: ["GROQ_MODEL"],
+          message: "Required when the language model is groq.",
         });
       }
     }
@@ -170,10 +192,13 @@ function overpassEndpointsOf(raw: string): string[] {
 }
 
 function languageModelOf(value: {
-  PROVIDER_MODE: "mock" | "gemini";
-  LLM_PROVIDER: "mock" | "gemini";
-}): "mock" | "gemini" {
-  if (value.PROVIDER_MODE === "gemini" || value.LLM_PROVIDER === "gemini") {
+  PROVIDER_MODE: "mock" | "gemini" | "groq";
+  LLM_PROVIDER: "mock" | "gemini" | "groq";
+}): "mock" | "gemini" | "groq" {
+  if (value.LLM_PROVIDER === "groq" || value.PROVIDER_MODE === "groq") {
+    return "groq";
+  }
+  if (value.LLM_PROVIDER === "gemini" || value.PROVIDER_MODE === "gemini") {
     return "gemini";
   }
 

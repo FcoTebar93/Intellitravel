@@ -213,6 +213,8 @@ async function createApp(connectionString: string) {
     LLM_PROVIDER: "mock",
     GEMINI_API_KEY: "",
     GEMINI_MODEL: "",
+    GROQ_API_KEY: "",
+    GROQ_MODEL: "openai/gpt-oss-20b",
     GEOCODING_PROVIDER: "mock",
     PLACES_PROVIDER: "mock",
     WIKIPEDIA_PROVIDER: "mock",

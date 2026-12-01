@@ -8,7 +8,10 @@ import {
   type LlmProviderName,
   type TripDraft,
 } from "@travelmind/contracts";
-import { GeminiRequestError, type LanguageModel } from "./language-model.js";
+import {
+  LanguageModelRequestError,
+  type LanguageModel,
+} from "./language-model.js";
 
 export const LANGUAGE_MODEL = Symbol("LANGUAGE_MODEL");
 
@@ -56,17 +59,26 @@ export class ReplyToTraveler {
 
     try {
       const reply = await this.model.generateReply(facts, travelerText);
-      return this.response(reply, draft, createTrip, reset, "gemini", true);
+      return this.response(
+        reply,
+        draft,
+        createTrip,
+        reset,
+        this.model.provider,
+        true,
+      );
     } catch (error) {
       const reason =
-        error instanceof GeminiRequestError ? error.reason : "unavailable";
-      console.error(`Gemini reply failed: ${reason}`);
+        error instanceof LanguageModelRequestError
+          ? error.reason
+          : "unavailable";
+      console.error(`Language model reply failed: ${reason}`);
       return this.response(
         `${facts} El modelo de lenguaje no ha respondido.`,
         draft,
         createTrip,
         reset,
-        "gemini",
+        this.model.provider,
         false,
       );
     }

@@ -10,7 +10,7 @@ import type {
   Trip,
 } from "@travelmind/contracts";
 import {
-  GeminiRequestError,
+  LanguageModelRequestError,
   type LanguageModel,
 } from "../../assistant/language-model.js";
 import { classifyIntentByRules } from "../../assistant/intent-rules.js";
@@ -545,6 +545,6 @@ function namesMatch(candidate: string, wanted: string): boolean {
 
 function logModelFailure(stage: string, error: unknown): void {
   const reason =
-    error instanceof GeminiRequestError ? error.reason : "unavailable";
-  console.error(`Gemini ${stage} failed: ${reason}`);
+    error instanceof LanguageModelRequestError ? error.reason : "unavailable";
+  console.error(`Language model ${stage} failed: ${reason}`);
 }

@@ -16,6 +16,8 @@ export const mockProviderEnv: Record<string, string> = {
   ROUTING_PROVIDER: "mock",
   GEMINI_API_KEY: "",
   GEMINI_MODEL: "",
+  GROQ_API_KEY: "",
+  GROQ_MODEL: "openai/gpt-oss-20b",
   MAP_STYLE_URL: "",
   OVERPASS_ENDPOINTS: "",
 };

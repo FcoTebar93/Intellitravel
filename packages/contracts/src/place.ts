@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const placeProviderSchema = z.enum(["mock", "osm"]);
+export const placeProviderSchema = z.enum(["mock", "osm", "google"]);
 
 export const placeCategorySchema = z.enum([
   "museum",
@@ -15,7 +15,7 @@ export const placeCategorySchema = z.enum([
 export const placeSchema = z.object({
   id: z.uuid(),
   provider: placeProviderSchema,
-  providerPlaceId: z.string().min(1).max(80),
+  providerPlaceId: z.string().min(1).max(255),
   name: z.string().min(1).max(200),
   category: placeCategorySchema,
   tags: z.array(z.string().min(1).max(80)).max(24),
@@ -85,7 +85,7 @@ export const placeSearchQuerySchema = z.object({
 
 export const placeSearchResponseSchema = z.object({
   places: z.array(placeSchema),
-  provider: z.enum(["mock", "overpass"]),
+  provider: z.enum(["mock", "overpass", "google"]),
 });
 
 export const placeIdSchema = z.uuid({ error: "Place id must be a UUID." });

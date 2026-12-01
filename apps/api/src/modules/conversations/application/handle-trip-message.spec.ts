@@ -643,10 +643,10 @@ describe("HandleTripMessage", () => {
           "El modelo de lenguaje no ha respondido.",
         );
         expect(spy).toHaveBeenCalledWith(
-          "Gemini classification failed: malformed",
+          "Language model classification failed: malformed",
         );
         expect(spy).toHaveBeenCalledWith(
-          "Gemini place explanation failed: rate-limited",
+          "Language model place explanation failed: rate-limited",
         );
       } finally {
         spy.mockRestore();

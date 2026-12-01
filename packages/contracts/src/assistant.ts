@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createTripRequestSchema } from "./trip.js";
 
-export const llmProviderSchema = z.enum(["mock", "gemini"]);
+export const llmProviderSchema = z.enum(["mock", "gemini", "groq"]);
 
 export const tripDraftSchema = z.object({
   destinationQuery: z.string().nullable(),
