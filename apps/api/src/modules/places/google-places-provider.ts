@@ -12,7 +12,7 @@ import {
 
 const nearbyUrl = "https://places.googleapis.com/v1/places:searchNearby";
 const fieldMask =
-  "places.id,places.displayName,places.formattedAddress,places.location,places.types";
+  "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.websiteUri";
 const googleAttribution = "Datos de Google Maps Platform.";
 const maxNearbyResults = 20;
 
@@ -82,6 +82,8 @@ export class GooglePlacesProvider implements PlacesProvider {
           includedTypes,
           maxResultCount: Math.min(query.limit, maxNearbyResults),
           languageCode: "es",
+          // Prefer well-known places over the nearest pin to the geocode.
+          rankPreference: "POPULARITY",
           locationRestriction: {
             circle: {
               center: { latitude: query.lat, longitude: query.lon },
@@ -178,6 +180,7 @@ function readPlace(entry: unknown, fetchedAt: string): Place | null {
     formattedAddress?: unknown;
     location?: { latitude?: unknown; longitude?: unknown };
     types?: unknown;
+    websiteUri?: unknown;
   };
   const providerPlaceId = typeof record.id === "string" ? record.id.trim() : "";
   const name =
@@ -207,6 +210,12 @@ function readPlace(entry: unknown, fetchedAt: string): Place | null {
     typeof record.formattedAddress === "string"
       ? record.formattedAddress.trim().slice(0, 300)
       : "";
+  const websiteRaw =
+    typeof record.websiteUri === "string" ? record.websiteUri.trim() : "";
+  const website =
+    websiteRaw.length > 0 && /^https?:\/\//i.test(websiteRaw)
+      ? websiteRaw.slice(0, 500)
+      : null;
 
   return {
     id: stablePlaceId("google", providerPlaceId),
@@ -218,7 +227,7 @@ function readPlace(entry: unknown, fetchedAt: string): Place | null {
     latitude,
     longitude,
     address: address.length > 0 ? address : null,
-    website: null,
+    website,
     wikipediaUrl: null,
     sourceUrl: googleMapsUrl(providerPlaceId),
     attribution: googleAttribution,

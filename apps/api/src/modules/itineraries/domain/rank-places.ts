@@ -9,6 +9,11 @@ export interface RankingCriteria {
   /** Free text terms matched against names and tags only. */
   extraTerms?: readonly string[];
   center: GeoPoint | null;
+  /**
+   * When true, earlier entries in `places` (provider popularity order) get a
+   * soft boost so Google POPULARITY / Overpass order is not discarded.
+   */
+  useProviderOrder?: boolean;
 }
 
 export interface RankedPlace {
@@ -20,7 +25,19 @@ export interface RankedPlace {
 const maxCategoryScore = 10;
 const termScore = 3;
 const maxTermScore = 9;
-const maxDistancePenalty = 2.5;
+/** Tiny distance tie-break only; recognition beats proximity to the geocode. */
+const maxDistanceTieBreak = 0.25;
+const wikipediaBoost = 4;
+const websiteBoost = 1.5;
+const wikidataBoost = 2;
+const landmarkNameBoost = 3;
+const touristAttractionBoost = 1;
+/** Soft boost for earlier provider results (e.g. Google POPULARITY). */
+const maxProviderOrderBoost = 5;
+const providerOrderStep = 0.25;
+
+const landmarkNamePattern =
+  /\b(national|nacional|nacionala|kokuritsu|metropolitan|cathedral|catedral|palace|palacio|castle|castillo|basilica|bas[ií]lica|unesco|imperial|royal|reale?|templo mayor|acropolis|colosseum|louvre|prado|uffizi)\b/i;
 
 export function rankPlacesByInterests(
   places: readonly Place[],
@@ -33,7 +50,7 @@ export function rankPlacesByInterests(
   }));
   const extraTerms = (criteria.extraTerms ?? []).flatMap(tokenize);
 
-  const ranked = places.map((place): RankedPlace => {
+  const ranked = places.map((place, index): RankedPlace => {
     const haystack = normalize(`${place.name} ${place.tags.join(" ")}`);
     const categoryIndex = criteria.categories.indexOf(place.category);
     let score =
@@ -49,10 +66,15 @@ export function rankPlacesByInterests(
       }
     }
     score += Math.min(maxTermScore, matchedTerms.size * termScore);
+    score += recognitionScore(place, haystack);
+
+    if (criteria.useProviderOrder) {
+      score += Math.max(0, maxProviderOrderBoost - index * providerOrderStep);
+    }
 
     if (criteria.center) {
       const kilometers = haversineMeters(criteria.center, place) / 1000;
-      score -= Math.min(maxDistancePenalty, kilometers * 0.5);
+      score -= Math.min(maxDistanceTieBreak, kilometers * 0.01);
     }
 
     const matched = interestTerms.find(
@@ -74,6 +96,32 @@ export function rankPlacesByInterests(
       left.place.name.localeCompare(right.place.name, "en") ||
       left.place.id.localeCompare(right.place.id, "en"),
   );
+}
+
+/** Signals that a place is a known landmark, not merely the closest pin. */
+export function recognitionScore(place: Place, haystack?: string): number {
+  const text = haystack ?? normalize(`${place.name} ${place.tags.join(" ")}`);
+  let score = 0;
+  if (place.wikipediaUrl) {
+    score += wikipediaBoost;
+  }
+  if (place.website) {
+    score += websiteBoost;
+  }
+  if (place.tags.some((tag) => /^wikidata=/i.test(tag))) {
+    score += wikidataBoost;
+  }
+  if (landmarkNamePattern.test(place.name) || landmarkNamePattern.test(text)) {
+    score += landmarkNameBoost;
+  }
+  if (
+    place.tags.some((tag) =>
+      /tourist_attraction|heritage|landmark/i.test(tag),
+    )
+  ) {
+    score += touristAttractionBoost;
+  }
+  return score;
 }
 
 function normalize(text: string): string {

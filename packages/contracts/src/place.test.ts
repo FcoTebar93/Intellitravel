@@ -57,7 +57,11 @@ describe("place contracts", () => {
 
   it("accepts place details with and without enrichment", () => {
     expect(
-      placeDetailsSchema.parse({ ...place, enrichment: null }).enrichment,
+      placeDetailsSchema.parse({
+        ...place,
+        enrichment: null,
+        officialSite: null,
+      }).enrichment,
     ).toBeNull();
     const enrichment = {
       extract: "Texto",
@@ -66,7 +70,11 @@ describe("place contracts", () => {
       fetchedAt: "2026-01-01T00:00:00.000Z",
     };
     expect(
-      placeDetailsSchema.parse({ ...place, enrichment }).enrichment?.extract,
+      placeDetailsSchema.parse({
+        ...place,
+        enrichment,
+        officialSite: null,
+      }).enrichment?.extract,
     ).toBe("Texto");
     expect(() =>
       placeEnrichmentSchema.parse({ ...enrichment, extract: "x".repeat(2001) }),

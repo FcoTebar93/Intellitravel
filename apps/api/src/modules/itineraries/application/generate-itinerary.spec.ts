@@ -193,7 +193,7 @@ describe("GenerateItinerary", () => {
         lat: testCenter.latitude,
         lon: testCenter.longitude,
         categories: ["museum", "temple"],
-        radiusMeters: 2500,
+        radiusMeters: 10_000,
         limit: 40,
       }),
     );

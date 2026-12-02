@@ -33,6 +33,7 @@ describe("GooglePlacesProvider", () => {
           formattedAddress: "Kioto, Japón",
           location: { latitude: 34.99, longitude: 135.77 },
           types: ["museum", "point_of_interest"],
+          websiteUri: "https://www.kyohaku.go.jp/",
         },
         { id: "missing" },
       ],
@@ -47,6 +48,7 @@ describe("GooglePlacesProvider", () => {
       category: "museum",
       latitude: 34.99,
       longitude: 135.77,
+      website: "https://www.kyohaku.go.jp/",
       attribution: "Datos de Google Maps Platform.",
       sourceUrl:
         "https://www.google.com/maps/search/?api=1&query_place_id=ChIJkyoto",
@@ -89,8 +91,9 @@ describe("GooglePlacesProvider", () => {
     const headers = new Headers(init?.headers);
     expect(headers.get("X-Goog-Api-Key")).toBe("test-key");
     expect(headers.get("X-Goog-FieldMask")).toBe(
-      "places.id,places.displayName,places.formattedAddress,places.location,places.types",
+      "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.websiteUri",
     );
     expect(String(init?.body)).toContain("\"includedTypes\":[\"park\"]");
+    expect(String(init?.body)).toContain("\"rankPreference\":\"POPULARITY\"");
   });
 });

@@ -42,7 +42,8 @@ import {
   type ItinerariesRepository,
 } from "./itineraries.repository.js";
 
-const searchRadiusMeters = 2500;
+/** Wide enough for major city landmarks; ranking prefers recognition over nearness. */
+const searchRadiusMeters = 10_000;
 const searchLimit = 40;
 const maxSearchCategories = 6;
 const fallbackCategories: PlaceCategory[] = [
@@ -113,7 +114,10 @@ export class GenerateItinerary {
       interests: trip.interests,
       categories,
       extraTerms: [trip.freeTextPreferences, request.additionalInstructions],
-      center,
+      // Selection ignores geocode proximity; walking order still uses `center`.
+      center: null,
+      // Keep Google POPULARITY / provider order as a recognition signal.
+      useProviderOrder: true,
     });
     const perDay = stopsPerDayForPace(trip.pace);
 
@@ -348,7 +352,10 @@ function validateProposal(
   };
 }
 
-/** Deterministic path: top-ranked places, ordered by proximity, split by day. */
+/**
+ * Deterministic path: top-ranked places by interest/recognition, then ordered
+ * for walking (nearest neighbor), then split by day.
+ */
 function rankedPlan(
   ranked: readonly RankedPlace[],
   trip: Trip,
@@ -383,7 +390,7 @@ function reasonFor(entry: {
 }
 
 function defaultReason(place: Place): string {
-  return `Nearby ${place.category} that complements the plan.`;
+  return `Notable ${place.category} that complements the plan.`;
 }
 
 function summarize(

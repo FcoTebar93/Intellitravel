@@ -36,7 +36,7 @@ export const placeSearchQuerySchema = z.object({
     .number()
     .int()
     .min(200)
-    .max(2500)
+    .max(15_000)
     .optional()
     .default(1200),
   categories: z
@@ -100,6 +100,8 @@ export const placeEnrichmentSchema = z.object({
 
 export const placeDetailsSchema = placeSchema.extend({
   enrichment: placeEnrichmentSchema.nullable(),
+  /** Optional scrape of an allowlisted official museum page (exhibitions, etc.). */
+  officialSite: placeEnrichmentSchema.nullable(),
 });
 
 export type PlaceProviderName = z.infer<typeof placeProviderSchema>;

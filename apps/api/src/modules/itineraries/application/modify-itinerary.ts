@@ -26,7 +26,7 @@ import {
   type ItinerariesRepository,
 } from "./itineraries.repository.js";
 
-const searchRadiusMeters = 2500;
+const searchRadiusMeters = 10_000;
 const searchLimit = 40;
 const searchCategories: PlaceCategory[] = [
   "museum",

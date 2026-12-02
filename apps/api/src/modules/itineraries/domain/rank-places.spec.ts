@@ -51,20 +51,61 @@ describe("rankPlacesByInterests", () => {
     expect(ranked[1]?.matchedInterest).toBeNull();
   });
 
-  it("prefers closer places when relevance ties", () => {
-    const near = buildPlace("node:1", { name: "Near" });
-    const far = buildPlace("node:2", {
-      name: "Far",
-      latitude: testCenter.latitude + 0.03,
+  it("prefers recognized landmarks over nearer anonymous places", () => {
+    const near = buildPlace("node:1", {
+      name: "Local Gallery",
+      latitude: testCenter.latitude,
+      longitude: testCenter.longitude,
+    });
+    const farNational = buildPlace("node:2", {
+      name: "National Museum",
+      latitude: testCenter.latitude + 0.05,
+      wikipediaUrl: "https://es.wikipedia.org/wiki/National_Museum",
     });
 
-    const ranked = rankPlacesByInterests([far, near], {
+    const ranked = rankPlacesByInterests([near, farNational], {
       interests: ["museums"],
       categories: ["museum"],
       center: testCenter,
     });
 
-    expect(ranked.map((entry) => entry.place.id)).toEqual([near.id, far.id]);
+    expect(ranked.map((entry) => entry.place.id)).toEqual([
+      farNational.id,
+      near.id,
+    ]);
+  });
+
+  it("boosts wikipedia, website and landmark names", () => {
+    const plain = buildPlace("node:1", { name: "Small Museum" });
+    const known = buildPlace("node:2", {
+      name: "Kyoto National Museum",
+      wikipediaUrl: "https://es.wikipedia.org/wiki/Kyoto_National_Museum",
+      website: "https://www.kyohaku.go.jp/",
+    });
+
+    const ranked = rankPlacesByInterests([plain, known], {
+      interests: ["museums"],
+      categories: ["museum"],
+      center: null,
+    });
+
+    expect(ranked[0]?.place.id).toBe(known.id);
+    expect(ranked[0]?.score).toBeGreaterThan(ranked[1]?.score ?? 0);
+  });
+
+  it("boosts earlier provider results when useProviderOrder is set", () => {
+    const first = buildPlace("node:1", { name: "Alpha Museum" });
+    const second = buildPlace("node:2", { name: "Beta Museum" });
+
+    const ranked = rankPlacesByInterests([first, second], {
+      interests: ["museums"],
+      categories: ["museum"],
+      center: null,
+      useProviderOrder: true,
+    });
+
+    expect(ranked.map((entry) => entry.place.id)).toEqual([first.id, second.id]);
+    expect(ranked[0]?.score).toBeGreaterThan(ranked[1]?.score ?? 0);
   });
 
   it("is deterministic regardless of input order", () => {
