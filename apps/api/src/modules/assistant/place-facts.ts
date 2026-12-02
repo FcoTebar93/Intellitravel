@@ -97,6 +97,7 @@ export interface PlaceFactsSource {
   tags: readonly string[];
   attribution: string | null;
   sourceUrl: string | null;
+  website?: string | null;
   wikipediaUrl: string | null;
   /** Optional Wikipedia summary: untrusted text, sanitized when rendered. */
   wikipediaExtract?: string | null;
@@ -104,6 +105,10 @@ export interface PlaceFactsSource {
   officialSiteExtract?: string | null;
   officialSiteUrl?: string | null;
   officialSiteLabel?: string | null;
+  /** Optional scrape of the place's own website (ADR-0010). */
+  websitePageExtract?: string | null;
+  websitePageUrl?: string | null;
+  websitePageLabel?: string | null;
 }
 
 const maxExtractFactLength = 1200;
@@ -158,6 +163,25 @@ export function buildPlaceFacts(place: PlaceFactsSource): string {
     );
     if (extract.length > 0 && !containsInjection(extract)) {
       lines.push(`Extracto del sitio oficial: ${extract}`);
+    }
+  }
+  if (place.websitePageUrl) {
+    lines.push(
+      `Web del lugar: ${sanitizeFactText(place.websitePageUrl, 300)}`,
+    );
+  }
+  if (place.websitePageLabel) {
+    lines.push(
+      `Fuente web: ${sanitizeFactText(place.websitePageLabel, 120)}`,
+    );
+  }
+  if (place.websitePageExtract) {
+    const extract = sanitizeFactText(
+      place.websitePageExtract,
+      maxExtractFactLength,
+    );
+    if (extract.length > 0 && !containsInjection(extract)) {
+      lines.push(`Extracto de la web del lugar: ${extract}`);
     }
   }
 
@@ -239,6 +263,7 @@ export function summarizePlaceFacts(placeFacts: string): string {
   const category = safe("Categoría") ?? "lugar";
   const address = safe("Dirección");
   const wikipedia = safe("Extracto de Wikipedia");
+  const websitePage = safe("Extracto de la web del lugar");
   const officialRaw = safe("Extracto del sitio oficial");
   const official =
     officialRaw !== null ? formatExhibitionDigest(officialRaw) : null;
@@ -260,6 +285,9 @@ export function summarizePlaceFacts(placeFacts: string): string {
     }
     if (wikipedia !== null) {
       parts.push(wikipedia);
+    }
+    if (websitePage !== null) {
+      parts.push(websitePage);
     }
     parts.push(summaryDisclaimer);
   }

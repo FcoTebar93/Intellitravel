@@ -3,6 +3,13 @@ export interface WikipediaExtract {
   canonicalUrl: string;
 }
 
+export interface WikipediaResolveQuery {
+  name: string;
+  localityHint: string | null;
+  /** Wikipedia language subdomain; defaults to `es`. */
+  lang?: string;
+}
+
 /**
  * Port for optional place enrichment. Implementations never throw: a missing
  * or failing Wikipedia page is just "no enrichment" (`null`).
@@ -10,6 +17,8 @@ export interface WikipediaExtract {
 export interface WikipediaProvider {
   readonly provider: "mock" | "mediawiki";
   fetchExtract(wikipediaUrl: string): Promise<WikipediaExtract | null>;
+  /** When the place has no wikipediaUrl, search by name + locality then summarize. */
+  resolveAndFetch(query: WikipediaResolveQuery): Promise<WikipediaExtract | null>;
 }
 
 export const defaultWikipediaUserAgent =
@@ -17,6 +26,7 @@ export const defaultWikipediaUserAgent =
 
 const maxExtractLength = 2000;
 const requestTimeoutMs = 10_000;
+const defaultLang = "es";
 const wikipediaHostPattern = /^([a-z]{2,3}(?:-[a-z]+)?)\.wikipedia\.org$/;
 
 const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
@@ -39,11 +49,29 @@ const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
   ],
 ]);
 
+const mockResolvedByName: ReadonlyMap<string, WikipediaExtract> = new Map([
+  ["kiyomizu-dera", mockExtracts.get("https://es.wikipedia.org/wiki/Kiyomizu-dera")!],
+  [
+    "museo de bellas artes de valencia",
+    mockExtracts.get(
+      "https://es.wikipedia.org/wiki/Museo_de_Bellas_Artes_de_Valencia",
+    )!,
+  ],
+]);
+
 export class MockWikipediaProvider implements WikipediaProvider {
   readonly provider = "mock" as const;
 
   fetchExtract(wikipediaUrl: string): Promise<WikipediaExtract | null> {
     return Promise.resolve(mockExtracts.get(wikipediaUrl) ?? null);
+  }
+
+  resolveAndFetch(query: WikipediaResolveQuery): Promise<WikipediaExtract | null> {
+    const key = normalizeSearchKey(query.name);
+    if (key.length === 0) {
+      return Promise.resolve(null);
+    }
+    return Promise.resolve(mockResolvedByName.get(key) ?? null);
   }
 }
 
@@ -54,12 +82,17 @@ export type FetchLike = (
 
 export interface MediawikiWikipediaSettings {
   userAgent: string;
+  /** Minimum gap between outbound Wikipedia calls; `0` in unit tests. */
+  minIntervalMs?: number;
 }
 
-/** Wikipedia REST `page/summary`; no API key, identifying User-Agent required. */
+/** Wikipedia REST `page/summary` + opensearch; no API key, identifying User-Agent required. */
 export class MediawikiWikipediaProvider implements WikipediaProvider {
   readonly provider = "mediawiki" as const;
   private readonly cache = new Map<string, WikipediaExtract | null>();
+  private readonly resolveCache = new Map<string, WikipediaExtract | null>();
+  private gate: Promise<void> = Promise.resolve();
+  private lastRequestAt = 0;
 
   constructor(
     private readonly settings: MediawikiWikipediaSettings,
@@ -76,7 +109,7 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
       return null;
     }
 
-    const result = await this.request(target);
+    const result = await this.requestSummary(target);
     // Only successful lookups are cached so a transient failure can recover.
     if (result !== null) {
       this.cache.set(wikipediaUrl, result);
@@ -84,11 +117,95 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
     return result;
   }
 
-  private async request(target: {
+  async resolveAndFetch(
+    query: WikipediaResolveQuery,
+  ): Promise<WikipediaExtract | null> {
+    const name = query.name.trim();
+    if (name.length < 2) {
+      return null;
+    }
+
+    const preferred = (query.lang?.trim() || defaultLang).toLowerCase();
+    if (!/^[a-z]{2,3}(?:-[a-z]+)?$/.test(preferred)) {
+      return null;
+    }
+
+    const cacheKey = `${preferred}|${normalizeSearchKey(name)}|${normalizeSearchKey(query.localityHint ?? "")}`;
+    if (this.resolveCache.has(cacheKey)) {
+      return this.resolveCache.get(cacheKey) ?? null;
+    }
+
+    const pageUrl = await this.searchPageUrl(preferred, name, query.localityHint);
+    if (pageUrl === null) {
+      // Cache misses so we do not repeat a full empty cascade on every ask.
+      this.resolveCache.set(cacheKey, null);
+      return null;
+    }
+
+    const result = await this.fetchExtract(pageUrl);
+    this.resolveCache.set(cacheKey, result);
+    return result;
+  }
+
+  /**
+   * OpenSearch cascade: name-only first (city suffix often returns zero hits),
+   * then name+city; languages `es` then `en` unless the caller fixed `lang`.
+   */
+  private async searchPageUrl(
+    preferredLang: string,
+    name: string,
+    localityHint: string | null,
+  ): Promise<string | null> {
+    const languages = resolveSearchLanguages(preferredLang);
+    const queries = resolveSearchQueries(name, localityHint);
+
+    for (const lang of languages) {
+      for (const search of queries) {
+        const found = await this.openSearchOnce(lang, name, search);
+        if (found !== null) {
+          return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  private async openSearchOnce(
+    lang: string,
+    placeName: string,
+    search: string,
+  ): Promise<string | null> {
+    const endpoint = new URL(`https://${lang}.wikipedia.org/w/api.php`);
+    endpoint.searchParams.set("action", "opensearch");
+    endpoint.searchParams.set("search", search);
+    endpoint.searchParams.set("limit", "5");
+    endpoint.searchParams.set("namespace", "0");
+    endpoint.searchParams.set("format", "json");
+
+    await this.waitForSlot();
+    try {
+      const response = await this.fetchImpl(endpoint.toString(), {
+        headers: {
+          accept: "application/json",
+          "user-agent": this.settings.userAgent,
+        },
+        signal: AbortSignal.timeout(requestTimeoutMs),
+      });
+      if (!response.ok) {
+        return null;
+      }
+      return pickOpenSearchUrl(placeName, await response.json());
+    } catch {
+      return null;
+    }
+  }
+
+  private async requestSummary(target: {
     lang: string;
     title: string;
   }): Promise<WikipediaExtract | null> {
     const endpoint = `https://${target.lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(target.title)}`;
+    await this.waitForSlot();
     try {
       const response = await this.fetchImpl(endpoint, {
         headers: {
@@ -104,6 +221,24 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
     } catch {
       return null;
     }
+  }
+
+  private waitForSlot(): Promise<void> {
+    const minIntervalMs = this.settings.minIntervalMs ?? 1000;
+    const run = this.gate.then(async () => {
+      const waitMs = Math.max(
+        0,
+        minIntervalMs - (Date.now() - this.lastRequestAt),
+      );
+      if (waitMs > 0) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, waitMs);
+        });
+      }
+      this.lastRequestAt = Date.now();
+    });
+    this.gate = run.catch(() => undefined);
+    return run;
   }
 }
 
@@ -136,6 +271,116 @@ export function parseWikipediaUrl(
   } catch {
     return null;
   }
+}
+
+export function buildSearchQuery(
+  name: string,
+  localityHint: string | null,
+): string {
+  const place = name.trim().replace(/\s+/g, " ");
+  const locality = (localityHint ?? "").trim().replace(/\s+/g, " ");
+  if (locality.length === 0) {
+    return place;
+  }
+  // Drop country-level noise from geocode labels when present after a comma.
+  const city = locality.split(",")[0]?.trim() ?? locality;
+  return city.length > 0 ? `${place} ${city}` : place;
+}
+
+/** Name alone first; name+city second when the city adds something new. */
+export function resolveSearchQueries(
+  name: string,
+  localityHint: string | null,
+): string[] {
+  const placeOnly = buildSearchQuery(name, null);
+  const withCity = buildSearchQuery(name, localityHint);
+  if (withCity === placeOnly) {
+    return [placeOnly];
+  }
+  return [placeOnly, withCity];
+}
+
+/** Prefer the requested language, then English when it differs (Google names). */
+export function resolveSearchLanguages(preferredLang: string): string[] {
+  const preferred = preferredLang.toLowerCase();
+  if (preferred === "en") {
+    return ["en"];
+  }
+  return [preferred, "en"];
+}
+
+/**
+ * Chooses the first OpenSearch hit whose title overlaps the place name.
+ * Rejects empty or non-Wikipedia URLs.
+ */
+export function pickOpenSearchUrl(placeName: string, body: unknown): string | null {
+  if (!Array.isArray(body) || body.length < 4) {
+    return null;
+  }
+  const titles = body[1];
+  const urls = body[3];
+  if (!Array.isArray(titles) || !Array.isArray(urls)) {
+    return null;
+  }
+
+  const nameKey = normalizeSearchKey(placeName);
+  const nameTokens = significantTokens(nameKey);
+  let fallback: string | null = null;
+
+  for (let index = 0; index < Math.min(titles.length, urls.length); index += 1) {
+    const title = titles[index];
+    const url = urls[index];
+    if (typeof title !== "string" || typeof url !== "string") {
+      continue;
+    }
+    if (parseWikipediaUrl(url) === null) {
+      continue;
+    }
+    if (fallback === null) {
+      fallback = url;
+    }
+    const titleKey = normalizeSearchKey(title);
+    if (titleMatchesPlace(nameKey, nameTokens, titleKey)) {
+      return url;
+    }
+  }
+
+  return fallback;
+}
+
+function titleMatchesPlace(
+  nameKey: string,
+  nameTokens: string[],
+  titleKey: string,
+): boolean {
+  if (nameKey.length === 0 || titleKey.length === 0) {
+    return false;
+  }
+  if (titleKey.includes(nameKey) || nameKey.includes(titleKey)) {
+    return true;
+  }
+  if (nameTokens.length === 0) {
+    return false;
+  }
+  return nameTokens.every((token) => titleKey.includes(token));
+}
+
+function significantTokens(normalized: string): string[] {
+  return normalized
+    .split(" ")
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 3);
+}
+
+export function normalizeSearchKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[_/]+/g, " ")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function mapSummary(

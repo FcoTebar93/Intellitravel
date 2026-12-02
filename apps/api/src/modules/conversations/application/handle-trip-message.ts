@@ -301,26 +301,52 @@ export class HandleTripMessage {
     }
 
     const sources = [...resolution.place.sources];
-    // Optional Wikipedia / official museum page; failures leave the base facts.
-    const [enrichment, officialSite] = await Promise.all([
-      this.getPlaceDetails.enrich(resolution.place.facts),
+    const localityHint =
+      trip.destinationName ?? trip.destinationQuery ?? resolution.place.facts.address;
+    // Optional Wikipedia / official museum / place website; failures leave base facts.
+    const [enrichment, officialSite, websitePage] = await Promise.all([
+      this.getPlaceDetails.enrich(resolution.place.facts, { localityHint }),
       this.getPlaceDetails.enrichOfficialSite({
         name: resolution.place.facts.name,
         category: resolution.place.facts.category,
       }),
+      this.getPlaceDetails.enrichWebsite({
+        name: resolution.place.facts.name,
+        website: resolution.place.facts.website ?? null,
+      }),
     ]);
+    if (
+      enrichment?.sourceUrl &&
+      !sources.some((source) => source.url === enrichment.sourceUrl)
+    ) {
+      sources.push({
+        label: enrichment.sourceLabel,
+        url: enrichment.sourceUrl,
+      });
+    }
     if (officialSite?.sourceUrl) {
       sources.push({
         label: officialSite.sourceLabel,
         url: officialSite.sourceUrl,
       });
     }
+    if (websitePage?.sourceUrl) {
+      sources.push({
+        label: websitePage.sourceLabel,
+        url: websitePage.sourceUrl,
+      });
+    }
     const placeFacts = buildPlaceFacts({
       ...resolution.place.facts,
+      wikipediaUrl:
+        enrichment?.sourceUrl ?? resolution.place.facts.wikipediaUrl,
       wikipediaExtract: enrichment?.extract ?? null,
       officialSiteExtract: officialSite?.extract ?? null,
       officialSiteUrl: officialSite?.sourceUrl ?? null,
       officialSiteLabel: officialSite?.sourceLabel ?? null,
+      websitePageExtract: websitePage?.extract ?? null,
+      websitePageUrl: websitePage?.sourceUrl ?? null,
+      websitePageLabel: websitePage?.sourceLabel ?? null,
     });
     if (this.model.provider === "mock") {
       return {
@@ -505,6 +531,7 @@ function knownPlaces(
             tags: [],
             attribution: null,
             sourceUrl: stop.place.sourceUrl,
+            website: null,
             wikipediaUrl: null,
           },
         });

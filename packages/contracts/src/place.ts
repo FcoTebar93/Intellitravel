@@ -102,6 +102,8 @@ export const placeDetailsSchema = placeSchema.extend({
   enrichment: placeEnrichmentSchema.nullable(),
   /** Optional scrape of an allowlisted official museum page (exhibitions, etc.). */
   officialSite: placeEnrichmentSchema.nullable(),
+  /** Optional scrape of the place's own `website` URL (ADR-0010). */
+  websitePage: placeEnrichmentSchema.nullable(),
 });
 
 export type PlaceProviderName = z.infer<typeof placeProviderSchema>;

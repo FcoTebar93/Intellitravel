@@ -61,6 +61,7 @@ describe("place contracts", () => {
         ...place,
         enrichment: null,
         officialSite: null,
+        websitePage: null,
       }).enrichment,
     ).toBeNull();
     const enrichment = {
@@ -74,6 +75,7 @@ describe("place contracts", () => {
         ...place,
         enrichment,
         officialSite: null,
+        websitePage: null,
       }).enrichment?.extract,
     ).toBe("Texto");
     expect(() =>

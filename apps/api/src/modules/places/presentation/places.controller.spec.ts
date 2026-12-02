@@ -18,10 +18,12 @@ import { MockPlacesProvider } from "../places-provider.js";
 import {
   OFFICIAL_SITE_PROVIDER,
   PLACE_CATALOG,
+  PLACE_WEBSITE_PROVIDER,
   PLACES_PROVIDER,
   WIKIPEDIA_PROVIDER,
 } from "../places.tokens.js";
 import { MockOfficialSiteProvider } from "../official-site-provider.js";
+import { MockPlaceWebsiteProvider } from "../place-website-provider.js";
 import { MockWikipediaProvider } from "../wikipedia-provider.js";
 import { GetPlaceDetails } from "../application/get-place-details.js";
 import { PlacesController } from "./places.controller.js";
@@ -42,6 +44,10 @@ describe("places HTTP", () => {
         {
           provide: OFFICIAL_SITE_PROVIDER,
           useClass: MockOfficialSiteProvider,
+        },
+        {
+          provide: PLACE_WEBSITE_PROVIDER,
+          useClass: MockPlaceWebsiteProvider,
         },
         { provide: PLACE_CATALOG, useValue: catalog },
         { provide: PLACES_PROVIDER, useClass: MockPlacesProvider },
@@ -102,11 +108,15 @@ describe("places HTTP", () => {
       sourceUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
     });
     expect(body.enrichment?.extract).toContain("Kiyomizu-dera");
+    expect(body.websitePage?.extract).toContain("Kiyomizu-dera");
   });
 
-  it("returns details without enrichment when there is no Wikipedia link", async () => {
+  it("returns details without enrichment when there is no Wikipedia link or website", async () => {
     const place = mockPlaces.find(
-      (item) => item.wikipediaUrl === null && item.category !== "museum",
+      (item) =>
+        item.wikipediaUrl === null &&
+        item.website === null &&
+        item.category !== "museum",
     )!;
     const response = await send((server) =>
       request(server).get(`/api/v1/places/${place.id}/details`),
@@ -116,6 +126,7 @@ describe("places HTTP", () => {
     const body = placeDetailsSchema.parse(response.body);
     expect(body.enrichment).toBeNull();
     expect(body.officialSite).toBeNull();
+    expect(body.websitePage).toBeNull();
   });
 
   it("returns an official-site extract for a curated museum fixture", async () => {

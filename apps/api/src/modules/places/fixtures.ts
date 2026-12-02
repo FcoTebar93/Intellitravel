@@ -45,7 +45,7 @@ export const mockPlaces: Place[] = [
     latitude: 34.9949,
     longitude: 135.785,
     address: "Kyoto, Japan",
-    website: null,
+    website: "https://www.kiyomizudera.or.jp/",
     wikipediaUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
   }),
   fixture("node:1003", {

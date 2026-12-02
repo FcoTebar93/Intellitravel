@@ -23,6 +23,7 @@ export function PlaceDetailPanel({
   const shown: Place = details.data ?? place;
   const enrichment = details.data?.enrichment ?? null;
   const officialSite = details.data?.officialSite ?? null;
+  const websitePage = details.data?.websitePage ?? null;
   const tags = visibleTags(shown.tags);
   const links = [
     {
@@ -33,7 +34,10 @@ export function PlaceDetailPanel({
       label: "Exposiciones (oficial)",
       href: httpLink(officialSite?.sourceUrl),
     },
-    { label: "Sitio web", href: httpLink(shown.website) },
+    {
+      label: "Sitio web",
+      href: httpLink(websitePage?.sourceUrl ?? shown.website),
+    },
     { label: "OpenStreetMap", href: httpLink(shown.sourceUrl) },
   ].filter(
     (link): link is { label: string; href: string } => link.href !== null,
@@ -110,7 +114,21 @@ export function PlaceDetailPanel({
           </p>
         </div>
       ) : null}
-      {details.isSuccess && !enrichment?.extract && !officialSite?.extract ? (
+      {websitePage?.extract ? (
+        <div className="mt-2 text-sm leading-6 text-stone-700">
+          <p>{truncateExtract(websitePage.extract)}</p>
+          <p className="text-xs text-stone-500">
+            Fuente: {websitePage.sourceLabel}
+            {websitePage.fetchedAt
+              ? ` · consultado ${new Date(websitePage.fetchedAt).toLocaleString("es")}`
+              : ""}
+          </p>
+        </div>
+      ) : null}
+      {details.isSuccess &&
+      !enrichment?.extract &&
+      !officialSite?.extract &&
+      !websitePage?.extract ? (
         <p className="mt-2 text-sm text-stone-500">
           No hay un resumen adicional para este lugar.
         </p>

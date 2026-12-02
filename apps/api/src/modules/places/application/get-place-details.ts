@@ -10,14 +10,21 @@ import {
 } from "../../assistant/place-facts.js";
 import {
   OFFICIAL_SITE_PROVIDER,
+  PLACE_WEBSITE_PROVIDER,
   WIKIPEDIA_PROVIDER,
 } from "../places.tokens.js";
 import type { OfficialSiteProvider } from "../official-site-provider.js";
+import type { PlaceWebsiteProvider } from "../place-website-provider.js";
 import type { WikipediaProvider } from "../wikipedia-provider.js";
 import { GetPlace } from "./get-place.js";
 
 export const wikipediaLabel = "Wikipedia";
 const maxExtractLength = 2000;
+
+export interface PlaceEnrichOptions {
+  /** City/destination hint for Wikipedia search when `wikipediaUrl` is absent. */
+  localityHint?: string | null;
+}
 
 @Injectable()
 export class GetPlaceDetails {
@@ -26,41 +33,66 @@ export class GetPlaceDetails {
     @Inject(WIKIPEDIA_PROVIDER) private readonly wikipedia: WikipediaProvider,
     @Inject(OFFICIAL_SITE_PROVIDER)
     private readonly officialSites: OfficialSiteProvider,
+    @Inject(PLACE_WEBSITE_PROVIDER)
+    private readonly placeWebsites: PlaceWebsiteProvider,
   ) {}
 
-  async execute(placeId: string): Promise<PlaceDetails> {
+  async execute(
+    placeId: string,
+    options: PlaceEnrichOptions = {},
+  ): Promise<PlaceDetails> {
     const place = this.getPlace.execute(placeId);
-    const [enrichment, officialSite] = await Promise.all([
-      this.enrich(place),
+    const localityHint =
+      options.localityHint ?? place.address ?? null;
+    const [enrichment, officialSite, websitePage] = await Promise.all([
+      this.enrich(place, { localityHint }),
       this.enrichOfficialSite(place),
+      this.enrichWebsite(place),
     ]);
-    return { ...place, enrichment, officialSite };
+    return { ...place, enrichment, officialSite, websitePage };
   }
 
   /**
-   * Optional enrichment: `null` without a Wikipedia link; an entry with a null
-   * extract (link only) when the lookup fails. Never throws.
+   * Optional Wikipedia enrichment: by URL when present, otherwise resolve by
+   * name + locality. Never throws.
    */
   async enrich(
-    place: Pick<Place, "wikipediaUrl">,
+    place: Pick<Place, "name" | "address" | "wikipediaUrl">,
+    options: PlaceEnrichOptions = {},
   ): Promise<PlaceEnrichment | null> {
-    if (!place.wikipediaUrl) {
-      return null;
-    }
-
     let found: Awaited<ReturnType<WikipediaProvider["fetchExtract"]>> = null;
     try {
-      found = await this.wikipedia.fetchExtract(place.wikipediaUrl);
+      if (place.wikipediaUrl) {
+        found = await this.wikipedia.fetchExtract(place.wikipediaUrl);
+      } else {
+        found = await this.wikipedia.resolveAndFetch({
+          name: place.name,
+          localityHint: options.localityHint ?? place.address,
+        });
+        if (found === null) {
+          return null;
+        }
+      }
     } catch {
       found = null;
     }
 
+    if (!place.wikipediaUrl && found === null) {
+      return null;
+    }
+
     const extract =
       found === null ? "" : sanitizeFactText(found.extract, maxExtractLength);
+    const sourceUrl =
+      found?.canonicalUrl ?? place.wikipediaUrl ?? null;
+    if (sourceUrl === null) {
+      return null;
+    }
+
     if (found === null || extract.length === 0 || containsInjection(extract)) {
       return {
         extract: null,
-        sourceUrl: place.wikipediaUrl,
+        sourceUrl,
         sourceLabel: wikipediaLabel,
         fetchedAt: null,
       };
@@ -87,6 +119,44 @@ export class GetPlaceDetails {
 
     try {
       const found = await this.officialSites.fetchMuseumPage(place.name);
+      if (!found) {
+        return null;
+      }
+      const extract = sanitizeFactText(found.extract, maxExtractLength);
+      if (extract.length === 0 || containsInjection(extract)) {
+        return {
+          extract: null,
+          sourceUrl: found.sourceUrl,
+          sourceLabel: found.sourceLabel,
+          fetchedAt: null,
+        };
+      }
+      return {
+        extract,
+        sourceUrl: found.sourceUrl,
+        sourceLabel: found.sourceLabel,
+        fetchedAt: new Date().toISOString(),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Optional scrape of the place's own website host. Never throws.
+   */
+  async enrichWebsite(
+    place: Pick<Place, "name" | "website">,
+  ): Promise<PlaceEnrichment | null> {
+    if (!place.website) {
+      return null;
+    }
+
+    try {
+      const found = await this.placeWebsites.fetchWebsitePage(
+        place.website,
+        place.name,
+      );
       if (!found) {
         return null;
       }

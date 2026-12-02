@@ -7,6 +7,7 @@ const geocodingProviderSchema = z.enum(["mock", "nominatim", "google"]);
 const placesProviderSchema = z.enum(["mock", "overpass", "google"]);
 const wikipediaProviderSchema = z.enum(["mock", "mediawiki"]);
 const officialSiteProviderSchema = z.enum(["mock", "http"]);
+const placeWebsiteProviderSchema = z.enum(["mock", "http"]);
 const routingProviderSchema = z.enum(["mock", "osrm", "valhalla", "google"]);
 
 export const defaultValhallaBaseUrl = "https://valhalla.bwnkl.de";
@@ -55,6 +56,7 @@ const envSchema = z
     PLACES_PROVIDER: placesProviderSchema.default("mock"),
     WIKIPEDIA_PROVIDER: wikipediaProviderSchema.default("mock"),
     OFFICIAL_SITE_PROVIDER: officialSiteProviderSchema.default("mock"),
+    PLACE_WEBSITE_PROVIDER: placeWebsiteProviderSchema.default("mock"),
     ROUTING_PROVIDER: routingProviderSchema.default("mock"),
     VALHALLA_BASE_URL: z
       .string()

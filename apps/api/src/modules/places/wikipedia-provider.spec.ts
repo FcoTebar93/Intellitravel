@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildSearchQuery,
   type FetchLike,
   MediawikiWikipediaProvider,
   MockWikipediaProvider,
   parseWikipediaUrl,
+  pickOpenSearchUrl,
+  resolveSearchLanguages,
+  resolveSearchQueries,
 } from "./wikipedia-provider.js";
 
 function jsonResponse(body: unknown, ok = true) {
@@ -13,7 +17,7 @@ function jsonResponse(body: unknown, ok = true) {
 function setup(response: () => ReturnType<typeof jsonResponse>) {
   const fetchImpl = vi.fn<FetchLike>(() => Promise.resolve(response()));
   const provider = new MediawikiWikipediaProvider(
-    { userAgent: "Test/1.0" },
+    { userAgent: "Test/1.0", minIntervalMs: 0 },
     fetchImpl,
   );
   return { provider, fetchImpl };
@@ -30,6 +34,70 @@ describe("MockWikipediaProvider", () => {
     await expect(
       provider.fetchExtract("https://es.wikipedia.org/wiki/Desconocido"),
     ).resolves.toBeNull();
+  });
+
+  it("resolves known place names without a Wikipedia URL", async () => {
+    const provider = new MockWikipediaProvider();
+    await expect(
+      provider.resolveAndFetch({
+        name: "Kiyomizu-dera",
+        localityHint: "Kyoto, Japan",
+      }),
+    ).resolves.toMatchObject({
+      canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+    });
+    await expect(
+      provider.resolveAndFetch({
+        name: "Nishiki Market Restaurant",
+        localityHint: "Kyoto",
+      }),
+    ).resolves.toBeNull();
+  });
+});
+
+describe("buildSearchQuery / pickOpenSearchUrl", () => {
+  it("builds a name + city query", () => {
+    expect(buildSearchQuery("Kiyomizu-dera", "Kyoto, Japan")).toBe(
+      "Kiyomizu-dera Kyoto",
+    );
+    expect(buildSearchQuery("Prado", null)).toBe("Prado");
+  });
+
+  it("searches name-only before name+city", () => {
+    expect(resolveSearchQueries("Museo Nacional de Kioto", "Kyoto, Japan")).toEqual(
+      ["Museo Nacional de Kioto", "Museo Nacional de Kioto Kyoto"],
+    );
+    expect(resolveSearchQueries("Prado", null)).toEqual(["Prado"]);
+  });
+
+  it("falls back from es to en", () => {
+    expect(resolveSearchLanguages("es")).toEqual(["es", "en"]);
+    expect(resolveSearchLanguages("en")).toEqual(["en"]);
+  });
+
+  it("prefers a title that overlaps the place name", () => {
+    expect(
+      pickOpenSearchUrl("Kiyomizu-dera", [
+        "Kiyomizu-dera Kyoto",
+        ["Kiyomizu-dera", "Other temple"],
+        ["", ""],
+        [
+          "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+          "https://es.wikipedia.org/wiki/Other",
+        ],
+      ]),
+    ).toBe("https://es.wikipedia.org/wiki/Kiyomizu-dera");
+  });
+
+  it("rejects non-Wikipedia URLs", () => {
+    expect(
+      pickOpenSearchUrl("X", [
+        "X",
+        ["X"],
+        [""],
+        ["https://evil.example/wiki/X"],
+      ]),
+    ).toBeNull();
   });
 });
 
@@ -116,10 +184,98 @@ describe("MediawikiWikipediaProvider", () => {
     ).resolves.toBeNull();
 
     const failing = new MediawikiWikipediaProvider(
-      { userAgent: "Test/1.0" },
+      { userAgent: "Test/1.0", minIntervalMs: 0 },
       () => Promise.reject(new Error("offline")),
     );
     await expect(failing.fetchExtract(url)).resolves.toBeNull();
+  });
+
+  it("resolves a place via opensearch then summary", async () => {
+    const fetchImpl = vi.fn<FetchLike>((input) => {
+      if (String(input).includes("action=opensearch")) {
+        return Promise.resolve(
+          jsonResponse([
+            "Kiyomizu-dera",
+            ["Kiyomizu-dera"],
+            [""],
+            ["https://es.wikipedia.org/wiki/Kiyomizu-dera"],
+          ]),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({
+          extract: "Templo en Kioto.",
+          content_urls: {
+            desktop: { page: "https://es.wikipedia.org/wiki/Kiyomizu-dera" },
+          },
+        }),
+      );
+    });
+    const provider = new MediawikiWikipediaProvider(
+      { userAgent: "Test/1.0", minIntervalMs: 0 },
+      fetchImpl,
+    );
+
+    await expect(
+      provider.resolveAndFetch({
+        name: "Kiyomizu-dera",
+        localityHint: "Kyoto, Japan",
+      }),
+    ).resolves.toEqual({
+      extract: "Templo en Kioto.",
+      canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const firstSearch = String(fetchImpl.mock.calls[0]?.[0] ?? "");
+    expect(firstSearch).toContain("search=Kiyomizu-dera");
+    expect(firstSearch).not.toContain("Kyoto");
+    await provider.resolveAndFetch({
+      name: "Kiyomizu-dera",
+      localityHint: "Kyoto, Japan",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to English OpenSearch when Spanish returns nothing", async () => {
+    const fetchImpl = vi.fn<FetchLike>((input) => {
+      const url = String(input);
+      if (url.includes("action=opensearch") && url.includes("es.wikipedia")) {
+        return Promise.resolve(jsonResponse(["q", [], [], []]));
+      }
+      if (url.includes("action=opensearch") && url.includes("en.wikipedia")) {
+        return Promise.resolve(
+          jsonResponse([
+            "Kyoto National Museum",
+            ["Kyoto National Museum"],
+            [""],
+            ["https://en.wikipedia.org/wiki/Kyoto_National_Museum"],
+          ]),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({
+          extract: "The Kyoto National Museum is a museum.",
+          content_urls: {
+            desktop: {
+              page: "https://en.wikipedia.org/wiki/Kyoto_National_Museum",
+            },
+          },
+        }),
+      );
+    });
+    const provider = new MediawikiWikipediaProvider(
+      { userAgent: "Test/1.0", minIntervalMs: 0 },
+      fetchImpl,
+    );
+
+    await expect(
+      provider.resolveAndFetch({
+        name: "Kyoto National Museum",
+        localityHint: "Kyoto, Japan",
+      }),
+    ).resolves.toMatchObject({
+      canonicalUrl: "https://en.wikipedia.org/wiki/Kyoto_National_Museum",
+    });
   });
 
   it("does not call the network for non-Wikipedia URLs", async () => {
