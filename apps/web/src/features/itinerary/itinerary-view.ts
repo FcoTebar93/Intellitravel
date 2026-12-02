@@ -8,6 +8,12 @@ import type {
 
 export type RouteLine = NonNullable<RouteSegment["geometry"]>;
 
+/** Línea de ruta asociada a un día del itinerario (para colorear el mapa). */
+export interface DayRouteLine {
+  dayNumber: number;
+  geometry: RouteLine;
+}
+
 export interface ItineraryStopMarker {
   /** `${provider}:${providerPlaceId}`; permite casar con los lugares de búsqueda. */
   providerKey: string;
@@ -17,6 +23,25 @@ export interface ItineraryStopMarker {
   longitude: number;
   dayNumber: number;
   position: number;
+}
+
+/** Paleta fija (máx. 7 días del MVP) para diferenciar rutas y paradas. */
+export const DAY_ROUTE_COLORS = [
+  "#0f766e",
+  "#c2410c",
+  "#1d4ed8",
+  "#be123c",
+  "#047857",
+  "#0e7490",
+  "#a16207",
+] as const;
+
+export function routeColorForDay(dayNumber: number): string {
+  const index =
+    ((Math.max(1, Math.floor(dayNumber)) - 1) % DAY_ROUTE_COLORS.length +
+      DAY_ROUTE_COLORS.length) %
+    DAY_ROUTE_COLORS.length;
+  return DAY_ROUTE_COLORS[index] ?? DAY_ROUTE_COLORS[0];
 }
 
 const modeLabels = [
@@ -61,16 +86,19 @@ export function segmentBeforeStop(
 }
 
 /** Geometrías peatonales del backend, en orden de día y tramo. */
-export function collectWalkingLines(itinerary: Itinerary | null): RouteLine[] {
+export function collectWalkingLines(itinerary: Itinerary | null): DayRouteLine[] {
   if (!itinerary) {
     return [];
   }
 
-  const lines: RouteLine[] = [];
+  const lines: DayRouteLine[] = [];
   for (const day of itinerary.days) {
     for (const segment of day.segments) {
       if (segment.geometry) {
-        lines.push(segment.geometry);
+        lines.push({
+          dayNumber: day.dayNumber,
+          geometry: segment.geometry,
+        });
       }
     }
   }

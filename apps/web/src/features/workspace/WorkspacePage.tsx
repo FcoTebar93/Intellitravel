@@ -13,6 +13,7 @@ import {
 } from "../itinerary/generate-progress.js";
 import {
   formatModeEstimates,
+  routeColorForDay,
   segmentBeforeStop,
 } from "../itinerary/itinerary-view.js";
 import {
@@ -644,6 +645,18 @@ function ItineraryDays({
   itinerary: Itinerary;
   changed: boolean;
 }) {
+  const dayCount = itinerary.days.length;
+  const [dayIndex, setDayIndex] = useState(0);
+
+  useEffect(() => {
+    setDayIndex(0);
+  }, [itinerary.id, itinerary.revisionNumber]);
+
+  const safeIndex =
+    dayCount === 0 ? 0 : Math.min(Math.max(dayIndex, 0), dayCount - 1);
+  const day = dayCount > 0 ? itinerary.days[safeIndex] : undefined;
+  const dayColor = day ? routeColorForDay(day.dayNumber) : undefined;
+
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-stone-600">
@@ -667,9 +680,48 @@ function ItineraryDays({
           ))}
         </ul>
       ) : null}
-      <ol className="flex flex-col gap-3">
-        {itinerary.days.map((day) => (
-          <li key={day.id} className="rounded-2xl bg-stone-50 p-3">
+      {dayCount === 0 || !day ? (
+        <p className="text-sm text-stone-500">Sin días en el itinerario.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              className="rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-700 disabled:opacity-40"
+              disabled={safeIndex === 0}
+              aria-label="Día anterior"
+              onClick={() => setDayIndex((current) => Math.max(0, current - 1))}
+            >
+              Anterior
+            </button>
+            <p
+              className="flex items-center gap-2 text-sm font-medium text-stone-700"
+              aria-live="polite"
+            >
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: dayColor }}
+                aria-hidden
+              />
+              Día {day.dayNumber} de {dayCount}
+            </p>
+            <button
+              type="button"
+              className="rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-700 disabled:opacity-40"
+              disabled={safeIndex >= dayCount - 1}
+              aria-label="Día siguiente"
+              onClick={() =>
+                setDayIndex((current) => Math.min(dayCount - 1, current + 1))
+              }
+            >
+              Siguiente
+            </button>
+          </div>
+          <article
+            className="rounded-2xl bg-stone-50 p-3"
+            style={{ borderLeft: `4px solid ${dayColor}` }}
+            aria-label={`Día ${day.dayNumber}: ${day.title}`}
+          >
             <p className="font-medium">
               Día {day.dayNumber} · {day.title}
             </p>
@@ -685,7 +737,7 @@ function ItineraryDays({
                   return (
                     <li key={stop.id} className="flex flex-col gap-2">
                       {segment ? (
-                        <p className="text-xs text-teal-800">
+                        <p className="text-xs" style={{ color: dayColor }}>
                           {formatModeEstimates(segment.estimates)}
                           {segment.isEstimate ? " (estimado)" : ""}
                         </p>
@@ -706,9 +758,9 @@ function ItineraryDays({
                 })}
               </ol>
             )}
-          </li>
-        ))}
-      </ol>
+          </article>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { Itinerary } from "@travelmind/contracts";
 import {
+  collectWalkingLines,
+  DAY_ROUTE_COLORS,
   formatDurationMinutes,
   formatModeEstimates,
+  routeColorForDay,
 } from "./itinerary-view.js";
 
 const available = (durationSeconds: number) => ({
@@ -45,5 +49,74 @@ describe("formatModeEstimates", () => {
         transit: notAvailable,
       }),
     ).toBe("A pie 12 min · Bici N/D · Coche N/D · Transporte N/D");
+  });
+});
+
+describe("routeColorForDay", () => {
+  it("asigna un color estable por número de día", () => {
+    expect(routeColorForDay(1)).toBe(DAY_ROUTE_COLORS[0]);
+    expect(routeColorForDay(2)).toBe(DAY_ROUTE_COLORS[1]);
+    expect(routeColorForDay(8)).toBe(DAY_ROUTE_COLORS[0]);
+  });
+});
+
+describe("collectWalkingLines", () => {
+  it("conserva el día de cada geometría", () => {
+    const itinerary = {
+      days: [
+        {
+          dayNumber: 1,
+          segments: [
+            {
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [0, 0],
+                  [1, 1],
+                ],
+              },
+            },
+          ],
+        },
+        {
+          dayNumber: 2,
+          segments: [
+            {
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [2, 2],
+                  [3, 3],
+                ],
+              },
+            },
+            { geometry: null },
+          ],
+        },
+      ],
+    } as Itinerary;
+
+    expect(collectWalkingLines(itinerary)).toEqual([
+      {
+        dayNumber: 1,
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+      },
+      {
+        dayNumber: 2,
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [2, 2],
+            [3, 3],
+          ],
+        },
+      },
+    ]);
   });
 });

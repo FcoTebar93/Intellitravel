@@ -4,6 +4,7 @@ import {
   Map as MapLibreMap,
   Marker,
   NavigationControl,
+  type DataDrivenPropertyValueSpecification,
   type GeoJSONSource,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -16,7 +17,10 @@ import type {
 import {
   collectStopMarkers,
   collectWalkingLines,
+  DAY_ROUTE_COLORS,
   placeProviderKey,
+  routeColorForDay,
+  type DayRouteLine,
   type RouteLine,
 } from "../itinerary/itinerary-view.js";
 import { resolveSelectablePlace } from "../places/place-selection.js";
@@ -44,11 +48,13 @@ const markerClasses: Record<
     selected: "z-10 scale-150 ring-4 ring-stone-900",
   },
   stop: {
-    base: "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-teal-700 text-xs font-semibold text-white shadow-lg transition-transform",
+    base: "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-xs font-semibold text-white shadow-lg transition-transform",
     idle: "ring-4 ring-white",
     selected: "z-10 scale-125 ring-4 ring-stone-900",
   },
 };
+
+const DEFAULT_ROUTE_COLOR = DAY_ROUTE_COLORS[0];
 
 function splitClasses(value: string): string[] {
   return value.split(" ").filter((token) => token.length > 0);
@@ -231,6 +237,7 @@ export function TripMap({
       const el = document.createElement("button");
       el.type = "button";
       el.textContent = String(stop.position);
+      el.style.backgroundColor = routeColorForDay(stop.dayNumber);
       el.title = `Día ${stop.dayNumber}, parada ${stop.position}: ${stop.name}`;
       el.setAttribute(
         "aria-label",
@@ -250,7 +257,7 @@ export function TripMap({
       bounds.extend([stop.longitude, stop.latitude]);
     }
     for (const line of itineraryLines) {
-      for (const [lineLon, lineLat] of line.coordinates) {
+      for (const [lineLon, lineLat] of line.geometry.coordinates) {
         bounds.extend([lineLon, lineLat]);
       }
     }
@@ -283,7 +290,7 @@ export function TripMap({
       const drawItinerary = (): void => {
         applyLines(map, itineraryLines);
         setRouteNote(
-          "Ruta peatonal del itinerario (estimación del proveedor de rutas).",
+          "Rutas peatonales del itinerario (un color por día; estimación del proveedor).",
         );
       };
 
@@ -387,30 +394,71 @@ function applyRoute(map: MapLibreMap, route: WalkingRouteResponse): void {
     return;
   }
 
-  setRouteGeometry(map, route.geometry);
+  setRouteFeatures(map, [
+    {
+      type: "Feature",
+      properties: { dayNumber: 1 },
+      geometry: route.geometry,
+    },
+  ]);
 }
 
-function applyLines(map: MapLibreMap, lines: RouteLine[]): void {
-  setRouteGeometry(map, {
-    type: "MultiLineString",
-    coordinates: lines.map((line) => line.coordinates),
-  });
+function applyLines(map: MapLibreMap, lines: DayRouteLine[]): void {
+  setRouteFeatures(
+    map,
+    lines.map((line) => ({
+      type: "Feature" as const,
+      properties: { dayNumber: line.dayNumber },
+      geometry: line.geometry,
+    })),
+  );
 }
 
-function setRouteGeometry(
-  map: MapLibreMap,
-  geometry:
-    RouteLine | { type: "MultiLineString"; coordinates: [number, number][][] },
-): void {
+type RouteFeature = {
+  type: "Feature";
+  properties: { dayNumber: number };
+  geometry: RouteLine;
+};
+
+/** Expresión MapLibre: color distinto por `properties.dayNumber`. */
+function dayRouteColorExpression(): DataDrivenPropertyValueSpecification<string> {
+  return [
+    "match",
+    ["coalesce", ["get", "dayNumber"], 1],
+    1,
+    DAY_ROUTE_COLORS[0],
+    2,
+    DAY_ROUTE_COLORS[1],
+    3,
+    DAY_ROUTE_COLORS[2],
+    4,
+    DAY_ROUTE_COLORS[3],
+    5,
+    DAY_ROUTE_COLORS[4],
+    6,
+    DAY_ROUTE_COLORS[5],
+    7,
+    DAY_ROUTE_COLORS[6],
+    DEFAULT_ROUTE_COLOR,
+  ];
+}
+
+function setRouteFeatures(map: MapLibreMap, features: RouteFeature[]): void {
   const data = {
-    type: "Feature" as const,
-    properties: {},
-    geometry,
+    type: "FeatureCollection" as const,
+    features,
   };
 
   const existing = map.getSource("walking-route");
   if (existing) {
     (existing as GeoJSONSource).setData(data);
+    if (map.getLayer("walking-route-line")) {
+      map.setPaintProperty(
+        "walking-route-line",
+        "line-color",
+        dayRouteColorExpression(),
+      );
+    }
     return;
   }
 
@@ -420,7 +468,7 @@ function setRouteGeometry(
     type: "line",
     source: "walking-route",
     paint: {
-      "line-color": "#0f766e",
+      "line-color": dayRouteColorExpression(),
       "line-width": 4,
       "line-opacity": 0.85,
     },
