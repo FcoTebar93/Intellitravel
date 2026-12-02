@@ -37,27 +37,62 @@ export const itineraryStopSchema = z.object({
   place: stopPlaceSnapshotSchema,
 });
 
-export const routeSegmentSchema = z.object({
-  id: z.uuid(),
-  fromStopId: z.uuid().nullable(),
-  toStopId: z.uuid(),
-  estimates: z.object({
-    walking: modeEstimateSchema,
-    cycling: modeEstimateSchema,
-    driving: modeEstimateSchema,
-    transit: modeEstimateSchema.default({
-      distanceMeters: null,
-      durationSeconds: null,
-      available: false,
-    }),
-  }),
-  /** Optional short summary when transit was calculated (bus/rail/transfers). */
-  transitSummary: z.string().max(200).nullable().default(null),
-  geometry: routeGeometrySchema.nullable(),
-  provider: routeProviderSchema,
-  calculatedAt: z.iso.datetime(),
-  isEstimate: z.boolean(),
+export const modeGeometriesSchema = z.object({
+  walking: routeGeometrySchema.nullable(),
+  cycling: routeGeometrySchema.nullable(),
+  driving: routeGeometrySchema.nullable(),
+  transit: routeGeometrySchema.nullable(),
 });
+
+const emptyModeGeometries = {
+  walking: null,
+  cycling: null,
+  driving: null,
+  transit: null,
+} as const;
+
+/**
+ * `geometries` is the source of truth per travel mode.
+ * `geometry` remains as a walking alias for older clients/tests.
+ */
+export const routeSegmentSchema = z
+  .object({
+    id: z.uuid(),
+    fromStopId: z.uuid().nullable(),
+    toStopId: z.uuid(),
+    estimates: z.object({
+      walking: modeEstimateSchema,
+      cycling: modeEstimateSchema,
+      driving: modeEstimateSchema,
+      transit: modeEstimateSchema.default({
+        distanceMeters: null,
+        durationSeconds: null,
+        available: false,
+      }),
+    }),
+    /** Optional short summary when transit was calculated (bus/rail/transfers). */
+    transitSummary: z.string().max(200).nullable().default(null),
+    geometries: modeGeometriesSchema.optional(),
+    geometry: routeGeometrySchema.nullable(),
+    provider: routeProviderSchema,
+    calculatedAt: z.iso.datetime(),
+    isEstimate: z.boolean(),
+  })
+  .transform((segment) => {
+    const geometries = {
+      ...emptyModeGeometries,
+      ...segment.geometries,
+    };
+    const walking = geometries.walking ?? segment.geometry;
+    return {
+      ...segment,
+      geometries: {
+        ...geometries,
+        walking,
+      },
+      geometry: walking,
+    };
+  });
 
 export const itineraryDaySchema = z.object({
   id: z.uuid(),
@@ -100,6 +135,7 @@ export const itineraryProposalSchema = z.object({
 export type ItineraryStopProposal = z.infer<typeof itineraryStopProposalSchema>;
 export type ItineraryProposal = z.infer<typeof itineraryProposalSchema>;
 export type ModeEstimate = z.infer<typeof modeEstimateSchema>;
+export type ModeGeometries = z.infer<typeof modeGeometriesSchema>;
 export type ItineraryStop = z.infer<typeof itineraryStopSchema>;
 export type RouteSegment = z.infer<typeof routeSegmentSchema>;
 export type ItineraryDay = z.infer<typeof itineraryDaySchema>;

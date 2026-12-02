@@ -138,13 +138,23 @@ async function buildSegment(
   const available = responses.filter(
     (response): response is RouteResponse => response !== null,
   );
+  const geometries: Record<TravelMode, RouteResponse["geometry"]> = {
+    walking: null,
+    cycling: null,
+    driving: null,
+    transit: null,
+  };
+  travelModes.forEach((mode, index) => {
+    geometries[mode] = responses[index]?.geometry ?? null;
+  });
   return {
     id: randomUUID(),
     fromStopId: from.id,
     toStopId: to.id,
     estimates,
     transitSummary: transitSummaryOf(responses, estimates.transit),
-    geometry: responses[0]?.geometry ?? null,
+    geometries,
+    geometry: geometries.walking,
     provider: routing.provider,
     calculatedAt: new Date().toISOString(),
     isEstimate: available.every((response) => response.isEstimate),
@@ -160,7 +170,7 @@ async function tryRoute(
     return await routing.route({
       mode,
       waypoints,
-      includeGeometry: mode === "walking",
+      includeGeometry: true,
     });
   } catch {
     return null;

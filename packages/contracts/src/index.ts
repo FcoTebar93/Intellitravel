@@ -48,6 +48,7 @@ export {
   itineraryStopProposalSchema,
   itineraryStopSchema,
   modeEstimateSchema,
+  modeGeometriesSchema,
   routeSegmentSchema,
 } from "./itinerary.js";
 export type {
@@ -58,6 +59,7 @@ export type {
   ItineraryStop,
   ItineraryStopProposal,
   ModeEstimate,
+  ModeGeometries,
   RouteSegment,
 } from "./itinerary.js";
 export { mapConfigSchema } from "./map.js";

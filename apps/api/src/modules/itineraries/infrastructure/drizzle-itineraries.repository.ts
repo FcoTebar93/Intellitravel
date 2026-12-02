@@ -1,9 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   itinerarySchema,
+  routeGeometrySchema,
+  modeGeometriesSchema,
   type Itinerary,
   type ItineraryDay,
   type ItineraryStop,
+  type ModeGeometries,
   type RouteSegment,
 } from "@travelmind/contracts";
 import { desc, eq, inArray, max, sql } from "drizzle-orm";
@@ -141,7 +144,7 @@ export class DrizzleItinerariesRepository implements ItinerariesRepository {
           toStopId: segment.toStopId,
           estimates: segment.estimates,
           transitSummary: segment.transitSummary,
-          geometry: segment.geometry,
+          geometry: segment.geometries,
           provider: segment.provider,
           calculatedAt: new Date(segment.calculatedAt),
           isEstimate: segment.isEstimate,
@@ -186,6 +189,40 @@ export class DrizzleItinerariesRepository implements ItinerariesRepository {
 /** Column names are compile-time literals from this file, never user input. */
 function sqlExcluded(column: string) {
   return sql.raw(`excluded."${column}"`);
+}
+
+const emptyGeometries: ModeGeometries = {
+  walking: null,
+  cycling: null,
+  driving: null,
+  transit: null,
+};
+
+/** Accepts ModeGeometries or a legacy single LineString in the jsonb column. */
+function normalizeStoredGeometries(stored: unknown): {
+  geometries: ModeGeometries;
+  geometry: RouteSegment["geometry"];
+} {
+  const geometriesParsed = modeGeometriesSchema.safeParse(stored);
+  if (geometriesParsed.success) {
+    return {
+      geometries: geometriesParsed.data,
+      geometry: geometriesParsed.data.walking,
+    };
+  }
+
+  const legacy = routeGeometrySchema.safeParse(stored);
+  if (legacy.success) {
+    return {
+      geometries: { ...emptyGeometries, walking: legacy.data },
+      geometry: legacy.data,
+    };
+  }
+
+  return {
+    geometries: emptyGeometries,
+    geometry: null,
+  };
 }
 
 async function loadRevision(
@@ -266,7 +303,7 @@ async function loadRevision(
           },
         },
         transitSummary: segment.transitSummary,
-        geometry: segment.geometry,
+        ...normalizeStoredGeometries(segment.geometry),
         provider: segment.provider,
         calculatedAt: segment.calculatedAt.toISOString(),
         isEstimate: segment.isEstimate,

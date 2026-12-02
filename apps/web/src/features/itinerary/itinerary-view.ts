@@ -126,9 +126,25 @@ export function segmentBeforeStop(
   );
 }
 
-/** Geometrías peatonales del backend, en orden de día y tramo. */
-export function collectWalkingLines(
+/** Geometría de un tramo para un modo (fallback walking → `geometry` legacy). */
+export function segmentGeometryForMode(
+  segment: RouteSegment,
+  mode: TravelMode,
+): RouteLine | null {
+  const fromGeometries = segment.geometries?.[mode] ?? null;
+  if (fromGeometries) {
+    return fromGeometries;
+  }
+  if (mode === "walking") {
+    return segment.geometry;
+  }
+  return null;
+}
+
+/** Polilíneas del itinerario para un modo (y día opcional). */
+export function collectModeLines(
   itinerary: Itinerary | null,
+  mode: TravelMode,
   dayNumber?: number | null,
 ): DayRouteLine[] {
   if (!itinerary) {
@@ -141,15 +157,24 @@ export function collectWalkingLines(
       continue;
     }
     for (const segment of day.segments) {
-      if (segment.geometry) {
+      const geometry = segmentGeometryForMode(segment, mode);
+      if (geometry) {
         lines.push({
           dayNumber: day.dayNumber,
-          geometry: segment.geometry,
+          geometry,
         });
       }
     }
   }
   return lines;
+}
+
+/** @deprecated Prefer collectModeLines(itinerary, "walking", dayNumber). */
+export function collectWalkingLines(
+  itinerary: Itinerary | null,
+  dayNumber?: number | null,
+): DayRouteLine[] {
+  return collectModeLines(itinerary, "walking", dayNumber);
 }
 
 export function placeProviderKey(place: {

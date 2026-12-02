@@ -1,5 +1,6 @@
 import type {
   ConversationMessageMetadata,
+  ModeGeometries,
   RouteSegment,
 } from "@travelmind/contracts";
 import { sql } from "drizzle-orm";
@@ -233,7 +234,10 @@ export const routeSegments = pgTable(
       .notNull()
       .references(() => itineraryStops.id, { onDelete: "cascade" }),
     estimates: jsonb("estimates").$type<RouteSegment["estimates"]>().notNull(),
-    geometry: jsonb("geometry").$type<RouteSegment["geometry"]>(),
+    /** Stores ModeGeometries; legacy rows may hold a single LineString. */
+    geometry: jsonb("geometry").$type<
+      ModeGeometries | RouteSegment["geometry"]
+    >(),
     transitSummary: text("transit_summary"),
     provider: text("provider", {
       enum: ["mock", "osrm", "valhalla", "google"],

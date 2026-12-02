@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Itinerary, ItineraryDay } from "@travelmind/contracts";
 import {
+  collectModeLines,
   collectWalkingLines,
   DAY_ROUTE_COLORS,
   formatDurationMinutes,
@@ -218,5 +219,47 @@ describe("collectWalkingLines", () => {
         },
       },
     ]);
+  });
+});
+
+describe("collectModeLines", () => {
+  it("elige la polilínea del modo pedido", () => {
+    const walking = {
+      type: "LineString" as const,
+      coordinates: [
+        [0, 0],
+        [1, 1],
+      ] as [number, number][],
+    };
+    const cycling = {
+      type: "LineString" as const,
+      coordinates: [
+        [0, 0],
+        [2, 2],
+      ] as [number, number][],
+    };
+    const itinerary = {
+      days: [
+        {
+          dayNumber: 1,
+          segments: [
+            {
+              geometry: walking,
+              geometries: {
+                walking,
+                cycling,
+                driving: null,
+                transit: null,
+              },
+            },
+          ],
+        },
+      ],
+    } as Itinerary;
+
+    expect(collectModeLines(itinerary, "cycling", 1)).toEqual([
+      { dayNumber: 1, geometry: cycling },
+    ]);
+    expect(collectModeLines(itinerary, "driving", 1)).toEqual([]);
   });
 });

@@ -11,15 +11,17 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type {
   Itinerary,
   Place,
+  TravelMode,
   Trip,
   WalkingRouteResponse,
 } from "@travelmind/contracts";
 import {
+  collectModeLines,
   collectStopMarkers,
-  collectWalkingLines,
   DAY_ROUTE_COLORS,
   placeProviderKey,
   routeColorForDay,
+  travelModeLabel,
   type DayRouteLine,
   type RouteLine,
 } from "../itinerary/itinerary-view.js";
@@ -34,6 +36,8 @@ type TripMapProps = {
   itinerary?: Itinerary | null;
   /** Si se indica, solo se dibujan trayectos y paradas de ese día. */
   selectedDayNumber?: number | null;
+  /** Modo cuya polilínea se dibuja (geometrías guardadas al generar). */
+  travelMode?: TravelMode;
   selectedPlaceId?: string | null;
   onSelectPlace?: (place: Place | null) => void;
 };
@@ -85,6 +89,7 @@ export function TripMap({
   places,
   itinerary = null,
   selectedDayNumber = null,
+  travelMode = "walking",
   selectedPlaceId = null,
   onSelectPlace,
 }: TripMapProps) {
@@ -109,9 +114,12 @@ export function TripMap({
   const [routeNote, setRouteNote] = useState<string | null>(null);
   const lat = trip.destinationLat!;
   const lon = trip.destinationLon!;
+  const hasItineraryRoutes = Boolean(
+    itinerary && itinerary.days.some((day) => day.segments.length > 0),
+  );
   const itineraryLines = useMemo(
-    () => collectWalkingLines(itinerary, selectedDayNumber),
-    [itinerary, selectedDayNumber],
+    () => collectModeLines(itinerary, travelMode, selectedDayNumber),
+    [itinerary, travelMode, selectedDayNumber],
   );
   const stopMarkers = useMemo(
     () => collectStopMarkers(itinerary, selectedDayNumber),
@@ -292,13 +300,22 @@ export function TripMap({
 
     let cancelled = false;
 
-    if (itineraryLines.length > 0) {
+    if (hasItineraryRoutes) {
       const drawItinerary = (): void => {
+        if (itineraryLines.length === 0) {
+          clearRoute(map);
+          setRouteNote(
+            selectedDayNumber != null
+              ? `Sin geometría ${travelModeLabel(travelMode).toLowerCase()} para el día ${selectedDayNumber}.`
+              : `Sin geometría para ${travelModeLabel(travelMode).toLowerCase()}.`,
+          );
+          return;
+        }
         applyLines(map, itineraryLines);
         setRouteNote(
           selectedDayNumber != null
-            ? `Ruta peatonal del día ${selectedDayNumber} (estimación del proveedor).`
-            : "Rutas peatonales del itinerario (estimación del proveedor).",
+            ? `Ruta ${travelModeLabel(travelMode).toLowerCase()} del día ${selectedDayNumber} (estimación del proveedor).`
+            : `Rutas ${travelModeLabel(travelMode).toLowerCase()} del itinerario (estimación del proveedor).`,
         );
       };
 
@@ -363,7 +380,15 @@ export function TripMap({
       cancelled = true;
       map.off("load", onReady);
     };
-  }, [places, itineraryLines, selectedDayNumber, lat, lon]);
+  }, [
+    places,
+    itineraryLines,
+    hasItineraryRoutes,
+    selectedDayNumber,
+    travelMode,
+    lat,
+    lon,
+  ]);
 
   return (
     <div className="absolute inset-0">

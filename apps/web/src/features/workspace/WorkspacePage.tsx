@@ -101,6 +101,7 @@ export function WorkspacePage() {
   const [selectedDayNumber, setSelectedDayNumber] = useState<number | null>(
     null,
   );
+  const [travelMode, setTravelMode] = useState<TravelMode>("walking");
   const currentTripId = trip.data?.id;
   const itineraryChanged =
     itineraryChange !== null && itineraryChange.tripId === currentTripId;
@@ -113,6 +114,7 @@ export function WorkspacePage() {
   useEffect(() => {
     const firstDay = currentItinerary?.days[0]?.dayNumber ?? null;
     setSelectedDayNumber(firstDay);
+    setTravelMode("walking");
   }, [currentItinerary?.id, currentItinerary?.revisionNumber]);
 
   function setSelectedPlace(place: Place | null): void {
@@ -324,6 +326,8 @@ export function WorkspacePage() {
             itineraryChanged={itineraryChanged}
             selectedDayNumber={selectedDayNumber}
             onSelectedDayNumberChange={setSelectedDayNumber}
+            travelMode={travelMode}
+            onTravelModeChange={setTravelMode}
             generating={generateItinerary.isPending}
             generateFailed={generateItinerary.isError}
             generateErrorCode={
@@ -341,6 +345,7 @@ export function WorkspacePage() {
             trip={trip.data}
             itinerary={currentItinerary}
             selectedDayNumber={selectedDayNumber}
+            travelMode={travelMode}
             draftDestination={draft.destinationQuery}
             selectedPlace={selectedPlace}
             asking={createTrip.isPending || replying}
@@ -544,6 +549,8 @@ function ItineraryPanel({
   itineraryChanged,
   selectedDayNumber,
   onSelectedDayNumberChange,
+  travelMode,
+  onTravelModeChange,
   generating,
   generateFailed,
   generateErrorCode,
@@ -557,6 +564,8 @@ function ItineraryPanel({
   itineraryChanged: boolean;
   selectedDayNumber: number | null;
   onSelectedDayNumberChange: (dayNumber: number) => void;
+  travelMode: TravelMode;
+  onTravelModeChange: (mode: TravelMode) => void;
   generating: boolean;
   generateFailed: boolean;
   generateErrorCode: string | undefined;
@@ -656,6 +665,8 @@ function ItineraryPanel({
               changed={itineraryChanged}
               selectedDayNumber={selectedDayNumber}
               onSelectedDayNumberChange={onSelectedDayNumberChange}
+              travelMode={travelMode}
+              onTravelModeChange={onTravelModeChange}
             />
           ) : null}
         </div>
@@ -669,18 +680,17 @@ function ItineraryDays({
   changed,
   selectedDayNumber,
   onSelectedDayNumberChange,
+  travelMode,
+  onTravelModeChange,
 }: {
   itinerary: Itinerary;
   changed: boolean;
   selectedDayNumber: number | null;
   onSelectedDayNumberChange: (dayNumber: number) => void;
+  travelMode: TravelMode;
+  onTravelModeChange: (mode: TravelMode) => void;
 }) {
   const dayCount = itinerary.days.length;
-  const [travelMode, setTravelMode] = useState<TravelMode>("walking");
-
-  useEffect(() => {
-    setTravelMode("walking");
-  }, [itinerary.id, itinerary.revisionNumber]);
 
   const selectedIndex = itinerary.days.findIndex(
     (entry) => entry.dayNumber === selectedDayNumber,
@@ -784,7 +794,7 @@ function ItineraryDays({
                       ? "flex flex-col items-center gap-1 rounded-2xl border border-stone-900 bg-stone-900 px-2 py-2 text-white"
                       : "flex flex-col items-center gap-1 rounded-2xl border border-stone-200 bg-white px-2 py-2 text-stone-700"
                   }
-                  onClick={() => setTravelMode(mode)}
+                  onClick={() => onTravelModeChange(mode)}
                 >
                   <TravelModeIcon mode={mode} />
                   <span className="text-[11px] leading-tight">{label}</span>
@@ -913,6 +923,7 @@ function MapPanel({
   trip,
   itinerary,
   selectedDayNumber,
+  travelMode,
   draftDestination,
   selectedPlace,
   asking,
@@ -922,6 +933,7 @@ function MapPanel({
   trip: Trip | undefined;
   itinerary: Itinerary | null;
   selectedDayNumber: number | null;
+  travelMode: TravelMode;
   draftDestination: string | null;
   selectedPlace: Place | null;
   asking: boolean;
@@ -953,6 +965,7 @@ function MapPanel({
           places={places.data?.places ?? []}
           itinerary={itinerary}
           selectedDayNumber={selectedDayNumber}
+          travelMode={travelMode}
           selectedPlaceId={selectedPlace?.id ?? null}
           onSelectPlace={onSelectPlace}
         />

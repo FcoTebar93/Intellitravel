@@ -238,6 +238,18 @@ describe("GenerateItinerary", () => {
         expect(segment.provider).toBe("mock");
         expect(segment.isEstimate).toBe(true);
         expect(segment.geometry?.coordinates.length).toBeGreaterThanOrEqual(2);
+        expect(segment.geometries.walking?.coordinates.length).toBeGreaterThanOrEqual(
+          2,
+        );
+        expect(segment.geometries.cycling?.coordinates.length).toBeGreaterThanOrEqual(
+          2,
+        );
+        expect(segment.geometries.driving?.coordinates.length).toBeGreaterThanOrEqual(
+          2,
+        );
+        expect(segment.geometries.transit?.coordinates.length).toBeGreaterThanOrEqual(
+          2,
+        );
         expect(segment.estimates.walking.available).toBe(true);
         expect(segment.estimates.cycling.available).toBe(true);
         expect(segment.estimates.driving.available).toBe(true);
@@ -259,7 +271,7 @@ describe("GenerateItinerary", () => {
     expect(repository.saved[0]?.places).toHaveLength(8);
   });
 
-  it("requests geometry only for walking", async () => {
+  it("requests geometry for every travel mode", async () => {
     const routing = new MockRoutingProvider();
     const route = vi.spyOn(routing, "route");
     const { useCase } = setup({
@@ -278,7 +290,7 @@ describe("GenerateItinerary", () => {
       "walking",
     ]);
     for (const call of calls) {
-      expect(call.includeGeometry).toBe(call.mode === "walking");
+      expect(call.includeGeometry).toBe(true);
     }
   });
 
@@ -301,6 +313,8 @@ describe("GenerateItinerary", () => {
       });
       expect(segment.estimates.walking.available).toBe(true);
       expect(segment.geometry).not.toBeNull();
+      expect(segment.geometries.walking).not.toBeNull();
+      expect(segment.geometries.cycling).toBeNull();
     }
     expect(result.warnings).toContain(
       "cycling estimates were unavailable for 2 segment(s).",
@@ -339,6 +353,8 @@ describe("GenerateItinerary", () => {
 
     const segment = result.days[0]?.segments[0];
     expect(segment?.geometry).toBeNull();
+    expect(segment?.geometries.walking).toBeNull();
+    expect(segment?.geometries.driving).not.toBeNull();
     expect(segment?.estimates.walking.available).toBe(false);
     expect(segment?.estimates.driving.available).toBe(true);
   });
