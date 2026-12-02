@@ -41,6 +41,14 @@ describe("extractReadableText", () => {
     expect(text).toContain("Ceramics of Heian");
     expect(text).not.toContain("evil");
   });
+
+  it("decodes en dash entities in exhibition dates", () => {
+    const text = extractReadableText(
+      "<div class='exhibition'>April 20&ndash;May 30, 2027</div>",
+    );
+    expect(text).toContain("April 20–May 30, 2027");
+    expect(text).not.toContain("&ndash;");
+  });
 });
 
 describe("MockOfficialSiteProvider", () => {

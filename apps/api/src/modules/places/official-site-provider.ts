@@ -182,7 +182,17 @@ export function extractReadableText(html: string): string {
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&ndash;|&#8211;|&#x2013;/gi, "–")
+    .replace(/&mdash;|&#8212;|&#x2014;/gi, "—")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_match, digits: string) => {
+      const code = Number(digits);
+      return Number.isFinite(code) && code > 31 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : " ";
+    })
     .replace(/\s+/g, " ")
     .trim();
 }

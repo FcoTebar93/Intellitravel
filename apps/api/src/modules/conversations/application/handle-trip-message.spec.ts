@@ -313,7 +313,7 @@ describe("HandleTripMessage", () => {
       });
 
       expect(response.reply).toContain(
-        "Wikipedia: Kiyomizu-dera es un templo budista",
+        "Kiyomizu-dera es un templo budista",
       );
     });
 
@@ -362,7 +362,7 @@ describe("HandleTripMessage", () => {
         placeId: museum.id,
       });
 
-      expect(response.reply).toContain("Sitio oficial:");
+      expect(response.reply).toMatch(/sitio oficial|exposicion|exhibition/i);
       expect(response.reply).toContain("Current exhibitions");
       expect(
         response.sources.some((source) =>

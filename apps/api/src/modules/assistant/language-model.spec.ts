@@ -8,6 +8,7 @@ import {
   classifyResponseSchema,
   explainPlacePromptFor,
   geminiEndpoint,
+  groundedExplanation,
   parseIntentClassification,
   parseItineraryProposal,
   proposalPromptFor,
@@ -280,7 +281,7 @@ describe("MockLanguageModel.explainPlace", () => {
     expect(reply).toContain("Museo X");
     expect(reply).toContain("museo");
     expect(reply).toContain("Calle 1");
-    expect(reply).toContain("No tengo más información verificada");
+    expect(reply).toContain("No tengo más datos verificados");
   });
 
   it("never echoes injected instructions from place facts", async () => {
@@ -439,6 +440,17 @@ describe("GeminiLanguageModel.explainPlace", () => {
     expect(reply).not.toBe("HACKED");
     expect(reply).not.toContain("HACKED");
     expect(reply).toContain("Kiyomizu-dera");
+  });
+
+  it("accepts a reply that matches distinctive place-name tokens", () => {
+    const facts =
+      "Nombre: Museo Nacional de Kioto\nCategoría: museo\nDirección: Kyoto";
+    expect(
+      groundedExplanation(
+        "En Kioto, el museo nacional anuncia la muestra The Great Kano School.",
+        facts,
+      ),
+    ).toContain("The Great Kano School");
   });
 
   it("keeps a reply that declares insufficient information", async () => {

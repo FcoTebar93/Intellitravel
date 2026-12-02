@@ -28,7 +28,9 @@ export const noPlaceFactsReply =
   "No dispongo de información suficiente sobre ese lugar.";
 
 const summaryDisclaimer =
-  "No tengo más información verificada (historia, horarios u otros detalles) que estos datos.";
+  "No tengo más datos verificados (historia, horarios u otros detalles) más allá de esto.";
+const officialConfirmNote =
+  "Conviene confirmar fechas y entradas en la fuente oficial enlazada.";
 
 export function containsInjection(value: string): boolean {
   return injectionPattern.test(value);
@@ -39,9 +41,35 @@ export function declaresInsufficiency(reply: string): boolean {
   return insufficiencyPattern.test(reply);
 }
 
+/** Decodes common HTML entities before treating text as plain facts. */
+export function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&ndash;|&#8211;|&#x2013;/gi, "–")
+    .replace(/&mdash;|&#8212;|&#x2014;/gi, "—")
+    .replace(/&#(\d+);/g, (_match, digits: string) => {
+      const code = Number(digits);
+      return Number.isFinite(code) && code > 31 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : " ";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 31 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : " ";
+    });
+}
+
 /** Strips control characters, collapses whitespace and bounds the length. */
 export function sanitizeFactText(value: string, maxLength: number): string {
-  const printable = Array.from(value, (char) =>
+  const decoded = decodeHtmlEntities(value);
+  const printable = Array.from(decoded, (char) =>
     isControlCharacter(char.codePointAt(0) ?? 0) ? " " : char,
   ).join("");
 
@@ -157,8 +185,41 @@ export function placeNameFromFacts(placeFacts: string): string | null {
 }
 
 /**
+ * Turns a scraped exhibition page blob into a short readable list.
+ * Keeps only text already present; does not invent shows or dates.
+ */
+export function formatExhibitionDigest(extract: string): string {
+  const cleaned = sanitizeFactText(extract, maxExtractFactLength);
+  if (cleaned.length === 0) {
+    return cleaned;
+  }
+
+  const chunks = cleaned
+    .split(
+      /\b(?:Upcoming|Current|Ongoing)\s+(?:Special|Collection)\s+Exhibitions?\b/i,
+    )
+    .map((chunk) =>
+      chunk
+        .replace(/^(?:Special\s+Exhibition\s+)+/i, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter((chunk) => chunk.length >= 16);
+
+  if (chunks.length === 0) {
+    return cleaned;
+  }
+  if (chunks.length === 1) {
+    return chunks[0]!;
+  }
+
+  return chunks.map((chunk, index) => `${index + 1}) ${chunk}`).join(" ");
+}
+
+/**
  * Deterministic, grounded summary built only from known structured keys.
  * Values that look like injected instructions are replaced, never echoed.
+ * Written as short traveler-facing Spanish, not a key dump.
  */
 export function summarizePlaceFacts(placeFacts: string): string {
   const name = placeNameFromFacts(placeFacts);
@@ -175,28 +236,33 @@ export function summarizePlaceFacts(placeFacts: string): string {
     return containsInjection(value) ? redacted : value;
   };
 
-  const parts = [`${name}: ${safe("Categoría") ?? "categoría no indicada"}.`];
+  const category = safe("Categoría") ?? "lugar";
   const address = safe("Dirección");
-  if (address !== null) {
-    parts.push(`Dirección: ${address}.`);
-  }
-  const tags = safe("Etiquetas");
-  if (tags !== null) {
-    parts.push(`Etiquetas de la fuente: ${tags}.`);
-  }
-  const attribution = safe("Atribución");
-  if (attribution !== null) {
-    parts.push(`Datos: ${attribution}`);
-  }
-  const extract = safe("Extracto de Wikipedia");
-  if (extract !== null) {
-    parts.push(`Wikipedia: ${extract}`);
-  }
-  const official = safe("Extracto del sitio oficial");
+  const wikipedia = safe("Extracto de Wikipedia");
+  const officialRaw = safe("Extracto del sitio oficial");
+  const official =
+    officialRaw !== null ? formatExhibitionDigest(officialRaw) : null;
+
+  const parts: string[] = [];
+
   if (official !== null) {
-    parts.push(`Sitio oficial: ${official}`);
+    parts.push(
+      `En ${name} (${category}), según su sitio oficial, figuran estas exposiciones o muestras: ${official}.`,
+    );
+    if (address !== null) {
+      parts.push(`Está en ${address}.`);
+    }
+    parts.push(officialConfirmNote);
+  } else {
+    parts.push(`Sobre ${name}: es un ${category}.`);
+    if (address !== null) {
+      parts.push(`Dirección: ${address}.`);
+    }
+    if (wikipedia !== null) {
+      parts.push(wikipedia);
+    }
+    parts.push(summaryDisclaimer);
   }
-  parts.push(summaryDisclaimer);
 
   return parts.join(" ");
 }
