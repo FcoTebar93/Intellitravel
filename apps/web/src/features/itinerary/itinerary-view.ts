@@ -4,6 +4,7 @@ import type {
   ItineraryStop,
   ModeEstimate,
   RouteSegment,
+  TravelMode,
 } from "@travelmind/contracts";
 
 export type RouteLine = NonNullable<RouteSegment["geometry"]>;
@@ -44,14 +45,20 @@ export function routeColorForDay(dayNumber: number): string {
   return DAY_ROUTE_COLORS[index] ?? DAY_ROUTE_COLORS[0];
 }
 
-const modeLabels = [
-  ["walking", "A pie"],
-  ["cycling", "Bici"],
-  ["driving", "Coche"],
-  ["transit", "Transporte"],
-] as const;
+export const TRAVEL_MODE_OPTIONS = [
+  { mode: "walking", label: "A pie" },
+  { mode: "cycling", label: "Bici" },
+  { mode: "driving", label: "Coche" },
+  { mode: "transit", label: "Transporte" },
+] as const satisfies ReadonlyArray<{ mode: TravelMode; label: string }>;
 
 const notAvailable = "N/D";
+
+export function travelModeLabel(mode: TravelMode): string {
+  return (
+    TRAVEL_MODE_OPTIONS.find((option) => option.mode === mode)?.label ?? mode
+  );
+}
 
 export function formatDurationMinutes(seconds: number): string {
   const minutes = seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0;
@@ -68,9 +75,43 @@ function formatEstimate(estimate: ModeEstimate): string {
 export function formatModeEstimates(
   estimates: RouteSegment["estimates"],
 ): string {
-  return modeLabels
-    .map(([mode, label]) => `${label} ${formatEstimate(estimates[mode])}`)
-    .join(" · ");
+  return TRAVEL_MODE_OPTIONS.map(
+    ({ mode, label }) => `${label} ${formatEstimate(estimates[mode])}`,
+  ).join(" · ");
+}
+
+/** Tiempo de un único modo entre dos paradas, p. ej. "12 min" o "N/D". */
+export function formatModeTravel(
+  estimates: RouteSegment["estimates"],
+  mode: TravelMode,
+): string {
+  return formatEstimate(estimates[mode]);
+}
+
+/**
+ * Suma los tramos entre paradas del día para un modo.
+ * Omite el tramo inicial (`fromStopId === null`) y modos no disponibles.
+ */
+export function sumDayModeTravelSeconds(
+  day: ItineraryDay,
+  mode: TravelMode,
+): number | null {
+  let total = 0;
+  let anyAvailable = false;
+
+  for (const stop of day.stops) {
+    const segment = segmentBeforeStop(day, stop);
+    if (!segment) {
+      continue;
+    }
+    const estimate = segment.estimates[mode];
+    if (estimate.available && estimate.durationSeconds !== null) {
+      total += estimate.durationSeconds;
+      anyAvailable = true;
+    }
+  }
+
+  return anyAvailable ? total : null;
 }
 
 /** Tramo que llega a `stop` desde la parada anterior (excluye el tramo inicial). */

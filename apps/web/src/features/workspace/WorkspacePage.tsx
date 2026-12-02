@@ -5,6 +5,7 @@ import {
   tripIdSchema,
   type Itinerary,
   type Place,
+  type TravelMode,
   type Trip,
 } from "@travelmind/contracts";
 import {
@@ -12,9 +13,13 @@ import {
   generateProgressLabel,
 } from "../itinerary/generate-progress.js";
 import {
-  formatModeEstimates,
+  formatDurationMinutes,
+  formatModeTravel,
   routeColorForDay,
   segmentBeforeStop,
+  sumDayModeTravelSeconds,
+  TRAVEL_MODE_OPTIONS,
+  travelModeLabel,
 } from "../itinerary/itinerary-view.js";
 import {
   useCurrentItinerary,
@@ -647,15 +652,20 @@ function ItineraryDays({
 }) {
   const dayCount = itinerary.days.length;
   const [dayIndex, setDayIndex] = useState(0);
+  const [travelMode, setTravelMode] = useState<TravelMode>("walking");
 
   useEffect(() => {
     setDayIndex(0);
+    setTravelMode("walking");
   }, [itinerary.id, itinerary.revisionNumber]);
 
   const safeIndex =
     dayCount === 0 ? 0 : Math.min(Math.max(dayIndex, 0), dayCount - 1);
   const day = dayCount > 0 ? itinerary.days[safeIndex] : undefined;
   const dayColor = day ? routeColorForDay(day.dayNumber) : undefined;
+  const dayTravelSeconds = day
+    ? sumDayModeTravelSeconds(day, travelMode)
+    : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -717,6 +727,40 @@ function ItineraryDays({
               Siguiente
             </button>
           </div>
+          <div
+            className="grid grid-cols-4 gap-2"
+            role="radiogroup"
+            aria-label="Modo de trayecto"
+          >
+            {TRAVEL_MODE_OPTIONS.map(({ mode, label }) => {
+              const selected = travelMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={label}
+                  title={label}
+                  className={
+                    selected
+                      ? "flex flex-col items-center gap-1 rounded-2xl border border-stone-900 bg-stone-900 px-2 py-2 text-white"
+                      : "flex flex-col items-center gap-1 rounded-2xl border border-stone-200 bg-white px-2 py-2 text-stone-700"
+                  }
+                  onClick={() => setTravelMode(mode)}
+                >
+                  <TravelModeIcon mode={mode} />
+                  <span className="text-[11px] leading-tight">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-stone-600" aria-live="polite">
+            Trayecto del día ({travelModeLabel(travelMode)}):{" "}
+            {dayTravelSeconds === null
+              ? "N/D"
+              : formatDurationMinutes(dayTravelSeconds)}
+          </p>
           <article
             className="rounded-2xl bg-stone-50 p-3"
             style={{ borderLeft: `4px solid ${dayColor}` }}
@@ -737,10 +781,19 @@ function ItineraryDays({
                   return (
                     <li key={stop.id} className="flex flex-col gap-2">
                       {segment ? (
-                        <p className="text-xs" style={{ color: dayColor }}>
-                          {formatModeEstimates(segment.estimates)}
-                          {segment.isEstimate ? " (estimado)" : ""}
-                        </p>
+                        <div className="flex flex-col gap-0.5 text-xs">
+                          <p style={{ color: dayColor }}>
+                            {travelModeLabel(travelMode)} ·{" "}
+                            {formatModeTravel(segment.estimates, travelMode)}
+                            {segment.isEstimate ? " (estimado)" : ""}
+                          </p>
+                          {travelMode === "transit" &&
+                          segment.transitSummary ? (
+                            <p className="text-stone-500">
+                              {segment.transitSummary}
+                            </p>
+                          ) : null}
+                        </div>
                       ) : null}
                       <div className="rounded-xl bg-white p-2 shadow-sm">
                         <p className="text-sm font-medium">
@@ -763,6 +816,60 @@ function ItineraryDays({
       )}
     </div>
   );
+}
+
+function TravelModeIcon({ mode }: { mode: TravelMode }) {
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+
+  switch (mode) {
+    case "walking":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="4.5" r="1.6" fill="currentColor" stroke="none" />
+          <path d="M12 7.2v4.2l-2.6 3.4M12 11.4l2.8 2.2M9.4 20.2l1.4-5.2M14.8 20.2l-1.2-4.2" />
+        </svg>
+      );
+    case "cycling":
+      return (
+        <svg {...common}>
+          <circle cx="6.5" cy="16.5" r="2.7" />
+          <circle cx="17.5" cy="16.5" r="2.7" />
+          <path d="M6.5 16.5h4.2l2.2-5.2h3.4M12.9 11.3l-2.1 5.2M10.7 11.3H8.4" />
+        </svg>
+      );
+    case "driving":
+      return (
+        <svg {...common}>
+          <path d="M4.5 15.5v2.2h2.2M17.3 17.7h2.2v-2.2M6.2 15.5l1.4-4.2h8.8l1.4 4.2z" />
+          <path d="M7.6 11.3l1-2.1h6.8l1 2.1" />
+          <circle cx="8.2" cy="15.7" r="0.9" fill="currentColor" stroke="none" />
+          <circle
+            cx="15.8"
+            cy="15.7"
+            r="0.9"
+            fill="currentColor"
+            stroke="none"
+          />
+        </svg>
+      );
+    case "transit":
+      return (
+        <svg {...common}>
+          <rect x="6" y="4.5" width="12" height="13" rx="2.2" />
+          <path d="M6 11.2h12M9 17.5v2M15 17.5v2M8.4 8.2h2.4M13.2 8.2h2.4" />
+        </svg>
+      );
+  }
 }
 
 function MapPanel({

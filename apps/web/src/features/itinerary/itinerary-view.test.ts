@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Itinerary } from "@travelmind/contracts";
+import type { Itinerary, ItineraryDay } from "@travelmind/contracts";
 import {
   collectWalkingLines,
   DAY_ROUTE_COLORS,
   formatDurationMinutes,
   formatModeEstimates,
+  formatModeTravel,
   routeColorForDay,
+  sumDayModeTravelSeconds,
 } from "./itinerary-view.js";
 
 const available = (durationSeconds: number) => ({
@@ -49,6 +51,56 @@ describe("formatModeEstimates", () => {
         transit: notAvailable,
       }),
     ).toBe("A pie 12 min · Bici N/D · Coche N/D · Transporte N/D");
+  });
+});
+
+describe("formatModeTravel", () => {
+  it("devuelve solo el tiempo del modo elegido", () => {
+    const estimates = {
+      walking: available(720),
+      cycling: available(240),
+      driving: notAvailable,
+      transit: available(1200),
+    };
+    expect(formatModeTravel(estimates, "cycling")).toBe("4 min");
+    expect(formatModeTravel(estimates, "driving")).toBe("N/D");
+  });
+});
+
+describe("sumDayModeTravelSeconds", () => {
+  it("suma los tramos entre paradas del modo elegido", () => {
+    const stopA = "11111111-1111-4111-8111-111111111111";
+    const stopB = "22222222-2222-4222-8222-222222222222";
+    const stopC = "33333333-3333-4333-8333-333333333333";
+    const day = {
+      stops: [{ id: stopA }, { id: stopB }, { id: stopC }],
+      segments: [
+        {
+          fromStopId: stopA,
+          toStopId: stopB,
+          estimates: {
+            walking: available(600),
+            cycling: available(180),
+            driving: available(120),
+            transit: notAvailable,
+          },
+        },
+        {
+          fromStopId: stopB,
+          toStopId: stopC,
+          estimates: {
+            walking: available(300),
+            cycling: available(90),
+            driving: available(60),
+            transit: notAvailable,
+          },
+        },
+      ],
+    } as ItineraryDay;
+
+    expect(sumDayModeTravelSeconds(day, "walking")).toBe(900);
+    expect(sumDayModeTravelSeconds(day, "cycling")).toBe(270);
+    expect(sumDayModeTravelSeconds(day, "transit")).toBeNull();
   });
 });
 
