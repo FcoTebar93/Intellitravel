@@ -32,6 +32,8 @@ type TripMapProps = {
   trip: Trip;
   places: Place[];
   itinerary?: Itinerary | null;
+  /** Si se indica, solo se dibujan trayectos y paradas de ese día. */
+  selectedDayNumber?: number | null;
   selectedPlaceId?: string | null;
   onSelectPlace?: (place: Place | null) => void;
 };
@@ -82,6 +84,7 @@ export function TripMap({
   trip,
   places,
   itinerary = null,
+  selectedDayNumber = null,
   selectedPlaceId = null,
   onSelectPlace,
 }: TripMapProps) {
@@ -107,10 +110,13 @@ export function TripMap({
   const lat = trip.destinationLat!;
   const lon = trip.destinationLon!;
   const itineraryLines = useMemo(
-    () => collectWalkingLines(itinerary),
-    [itinerary],
+    () => collectWalkingLines(itinerary, selectedDayNumber),
+    [itinerary, selectedDayNumber],
   );
-  const stopMarkers = useMemo(() => collectStopMarkers(itinerary), [itinerary]);
+  const stopMarkers = useMemo(
+    () => collectStopMarkers(itinerary, selectedDayNumber),
+    [itinerary, selectedDayNumber],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -290,7 +296,9 @@ export function TripMap({
       const drawItinerary = (): void => {
         applyLines(map, itineraryLines);
         setRouteNote(
-          "Rutas peatonales del itinerario (un color por día; estimación del proveedor).",
+          selectedDayNumber != null
+            ? `Ruta peatonal del día ${selectedDayNumber} (estimación del proveedor).`
+            : "Rutas peatonales del itinerario (estimación del proveedor).",
         );
       };
 
@@ -355,7 +363,7 @@ export function TripMap({
       cancelled = true;
       map.off("load", onReady);
     };
-  }, [places, itineraryLines, lat, lon]);
+  }, [places, itineraryLines, selectedDayNumber, lat, lon]);
 
   return (
     <div className="absolute inset-0">

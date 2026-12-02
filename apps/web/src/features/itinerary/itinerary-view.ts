@@ -127,13 +127,19 @@ export function segmentBeforeStop(
 }
 
 /** Geometrías peatonales del backend, en orden de día y tramo. */
-export function collectWalkingLines(itinerary: Itinerary | null): DayRouteLine[] {
+export function collectWalkingLines(
+  itinerary: Itinerary | null,
+  dayNumber?: number | null,
+): DayRouteLine[] {
   if (!itinerary) {
     return [];
   }
 
   const lines: DayRouteLine[] = [];
   for (const day of itinerary.days) {
+    if (dayNumber != null && day.dayNumber !== dayNumber) {
+      continue;
+    }
     for (const segment of day.segments) {
       if (segment.geometry) {
         lines.push({
@@ -155,20 +161,23 @@ export function placeProviderKey(place: {
 
 export function collectStopMarkers(
   itinerary: Itinerary | null,
+  dayNumber?: number | null,
 ): ItineraryStopMarker[] {
   if (!itinerary) {
     return [];
   }
 
-  return itinerary.days.flatMap((day) =>
-    day.stops.map((stop) => ({
-      providerKey: placeProviderKey(stop.place),
-      placeId: stop.placeId,
-      name: stop.place.name,
-      latitude: stop.place.latitude,
-      longitude: stop.place.longitude,
-      dayNumber: day.dayNumber,
-      position: stop.position,
-    })),
-  );
+  return itinerary.days
+    .filter((day) => dayNumber == null || day.dayNumber === dayNumber)
+    .flatMap((day) =>
+      day.stops.map((stop) => ({
+        providerKey: placeProviderKey(stop.place),
+        placeId: stop.placeId,
+        name: stop.place.name,
+        latitude: stop.place.latitude,
+        longitude: stop.place.longitude,
+        dayNumber: day.dayNumber,
+        position: stop.position,
+      })),
+    );
 }

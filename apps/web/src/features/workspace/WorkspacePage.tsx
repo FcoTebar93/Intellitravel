@@ -98,6 +98,9 @@ export function WorkspacePage() {
     tripId: string;
     place: Place;
   } | null>(null);
+  const [selectedDayNumber, setSelectedDayNumber] = useState<number | null>(
+    null,
+  );
   const currentTripId = trip.data?.id;
   const itineraryChanged =
     itineraryChange !== null && itineraryChange.tripId === currentTripId;
@@ -105,6 +108,12 @@ export function WorkspacePage() {
     selection !== null && selection.tripId === currentTripId
       ? selection.place
       : null;
+  const currentItinerary = itinerary.data ?? null;
+
+  useEffect(() => {
+    const firstDay = currentItinerary?.days[0]?.dayNumber ?? null;
+    setSelectedDayNumber(firstDay);
+  }, [currentItinerary?.id, currentItinerary?.revisionNumber]);
 
   function setSelectedPlace(place: Place | null): void {
     setSelection(
@@ -313,6 +322,8 @@ export function WorkspacePage() {
             itineraryPending={itinerary.isLoading}
             itineraryFailed={itinerary.isError}
             itineraryChanged={itineraryChanged}
+            selectedDayNumber={selectedDayNumber}
+            onSelectedDayNumberChange={setSelectedDayNumber}
             generating={generateItinerary.isPending}
             generateFailed={generateItinerary.isError}
             generateErrorCode={
@@ -328,7 +339,8 @@ export function WorkspacePage() {
           />
           <MapPanel
             trip={trip.data}
-            itinerary={itinerary.data ?? null}
+            itinerary={currentItinerary}
+            selectedDayNumber={selectedDayNumber}
             draftDestination={draft.destinationQuery}
             selectedPlace={selectedPlace}
             asking={createTrip.isPending || replying}
@@ -530,6 +542,8 @@ function ItineraryPanel({
   itineraryPending,
   itineraryFailed,
   itineraryChanged,
+  selectedDayNumber,
+  onSelectedDayNumberChange,
   generating,
   generateFailed,
   generateErrorCode,
@@ -541,6 +555,8 @@ function ItineraryPanel({
   itineraryPending: boolean;
   itineraryFailed: boolean;
   itineraryChanged: boolean;
+  selectedDayNumber: number | null;
+  onSelectedDayNumberChange: (dayNumber: number) => void;
   generating: boolean;
   generateFailed: boolean;
   generateErrorCode: string | undefined;
@@ -635,7 +651,12 @@ function ItineraryPanel({
             </p>
           ) : null}
           {itinerary ? (
-            <ItineraryDays itinerary={itinerary} changed={itineraryChanged} />
+            <ItineraryDays
+              itinerary={itinerary}
+              changed={itineraryChanged}
+              selectedDayNumber={selectedDayNumber}
+              onSelectedDayNumberChange={onSelectedDayNumberChange}
+            />
           ) : null}
         </div>
       ) : null}
@@ -646,26 +667,42 @@ function ItineraryPanel({
 function ItineraryDays({
   itinerary,
   changed,
+  selectedDayNumber,
+  onSelectedDayNumberChange,
 }: {
   itinerary: Itinerary;
   changed: boolean;
+  selectedDayNumber: number | null;
+  onSelectedDayNumberChange: (dayNumber: number) => void;
 }) {
   const dayCount = itinerary.days.length;
-  const [dayIndex, setDayIndex] = useState(0);
   const [travelMode, setTravelMode] = useState<TravelMode>("walking");
 
   useEffect(() => {
-    setDayIndex(0);
     setTravelMode("walking");
   }, [itinerary.id, itinerary.revisionNumber]);
 
+  const selectedIndex = itinerary.days.findIndex(
+    (entry) => entry.dayNumber === selectedDayNumber,
+  );
   const safeIndex =
-    dayCount === 0 ? 0 : Math.min(Math.max(dayIndex, 0), dayCount - 1);
+    dayCount === 0
+      ? 0
+      : selectedIndex >= 0
+        ? selectedIndex
+        : 0;
   const day = dayCount > 0 ? itinerary.days[safeIndex] : undefined;
   const dayColor = day ? routeColorForDay(day.dayNumber) : undefined;
   const dayTravelSeconds = day
     ? sumDayModeTravelSeconds(day, travelMode)
     : null;
+
+  function goToIndex(nextIndex: number): void {
+    const nextDay = itinerary.days[nextIndex];
+    if (nextDay) {
+      onSelectedDayNumberChange(nextDay.dayNumber);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -700,7 +737,7 @@ function ItineraryDays({
               className="rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-700 disabled:opacity-40"
               disabled={safeIndex === 0}
               aria-label="Día anterior"
-              onClick={() => setDayIndex((current) => Math.max(0, current - 1))}
+              onClick={() => goToIndex(Math.max(0, safeIndex - 1))}
             >
               Anterior
             </button>
@@ -721,7 +758,7 @@ function ItineraryDays({
               disabled={safeIndex >= dayCount - 1}
               aria-label="Día siguiente"
               onClick={() =>
-                setDayIndex((current) => Math.min(dayCount - 1, current + 1))
+                goToIndex(Math.min(dayCount - 1, safeIndex + 1))
               }
             >
               Siguiente
@@ -875,6 +912,7 @@ function TravelModeIcon({ mode }: { mode: TravelMode }) {
 function MapPanel({
   trip,
   itinerary,
+  selectedDayNumber,
   draftDestination,
   selectedPlace,
   asking,
@@ -883,6 +921,7 @@ function MapPanel({
 }: {
   trip: Trip | undefined;
   itinerary: Itinerary | null;
+  selectedDayNumber: number | null;
   draftDestination: string | null;
   selectedPlace: Place | null;
   asking: boolean;
@@ -913,6 +952,7 @@ function MapPanel({
           trip={trip}
           places={places.data?.places ?? []}
           itinerary={itinerary}
+          selectedDayNumber={selectedDayNumber}
           selectedPlaceId={selectedPlace?.id ?? null}
           onSelectPlace={onSelectPlace}
         />

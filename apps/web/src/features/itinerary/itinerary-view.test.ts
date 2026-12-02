@@ -171,4 +171,52 @@ describe("collectWalkingLines", () => {
       },
     ]);
   });
+
+  it("filtra las geometrías del día seleccionado", () => {
+    const itinerary = {
+      days: [
+        {
+          dayNumber: 1,
+          segments: [
+            {
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [0, 0],
+                  [1, 1],
+                ],
+              },
+            },
+          ],
+        },
+        {
+          dayNumber: 2,
+          segments: [
+            {
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [2, 2],
+                  [3, 3],
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    } as Itinerary;
+
+    expect(collectWalkingLines(itinerary, 2)).toEqual([
+      {
+        dayNumber: 2,
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [2, 2],
+            [3, 3],
+          ],
+        },
+      },
+    ]);
+  });
 });
