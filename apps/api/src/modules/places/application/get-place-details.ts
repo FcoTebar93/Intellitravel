@@ -4,8 +4,15 @@ import type {
   PlaceDetails,
   PlaceEnrichment,
 } from "@travelmind/contracts";
-import { sanitizeFactText } from "../../assistant/place-facts.js";
-import { WIKIPEDIA_PROVIDER } from "../places.tokens.js";
+import {
+  containsInjection,
+  sanitizeFactText,
+} from "../../assistant/place-facts.js";
+import {
+  OFFICIAL_SITE_PROVIDER,
+  WIKIPEDIA_PROVIDER,
+} from "../places.tokens.js";
+import type { OfficialSiteProvider } from "../official-site-provider.js";
 import type { WikipediaProvider } from "../wikipedia-provider.js";
 import { GetPlace } from "./get-place.js";
 
@@ -17,11 +24,17 @@ export class GetPlaceDetails {
   constructor(
     @Inject(GetPlace) private readonly getPlace: GetPlace,
     @Inject(WIKIPEDIA_PROVIDER) private readonly wikipedia: WikipediaProvider,
+    @Inject(OFFICIAL_SITE_PROVIDER)
+    private readonly officialSites: OfficialSiteProvider,
   ) {}
 
   async execute(placeId: string): Promise<PlaceDetails> {
     const place = this.getPlace.execute(placeId);
-    return { ...place, enrichment: await this.enrich(place) };
+    const [enrichment, officialSite] = await Promise.all([
+      this.enrich(place),
+      this.enrichOfficialSite(place),
+    ]);
+    return { ...place, enrichment, officialSite };
   }
 
   /**
@@ -44,7 +57,7 @@ export class GetPlaceDetails {
 
     const extract =
       found === null ? "" : sanitizeFactText(found.extract, maxExtractLength);
-    if (found === null || extract.length === 0) {
+    if (found === null || extract.length === 0 || containsInjection(extract)) {
       return {
         extract: null,
         sourceUrl: place.wikipediaUrl,
@@ -59,5 +72,41 @@ export class GetPlaceDetails {
       sourceLabel: wikipediaLabel,
       fetchedAt: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Allowlisted museum exhibition pages only. `null` when the place is not a
+   * curated museum or the fetch fails. Never throws.
+   */
+  async enrichOfficialSite(
+    place: Pick<Place, "name" | "category">,
+  ): Promise<PlaceEnrichment | null> {
+    if (place.category !== "museum") {
+      return null;
+    }
+
+    try {
+      const found = await this.officialSites.fetchMuseumPage(place.name);
+      if (!found) {
+        return null;
+      }
+      const extract = sanitizeFactText(found.extract, maxExtractLength);
+      if (extract.length === 0 || containsInjection(extract)) {
+        return {
+          extract: null,
+          sourceUrl: found.sourceUrl,
+          sourceLabel: found.sourceLabel,
+          fetchedAt: null,
+        };
+      }
+      return {
+        extract,
+        sourceUrl: found.sourceUrl,
+        sourceLabel: found.sourceLabel,
+        fetchedAt: new Date().toISOString(),
+      };
+    } catch {
+      return null;
+    }
   }
 }

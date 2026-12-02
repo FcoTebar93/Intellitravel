@@ -72,6 +72,10 @@ export interface PlaceFactsSource {
   wikipediaUrl: string | null;
   /** Optional Wikipedia summary: untrusted text, sanitized when rendered. */
   wikipediaExtract?: string | null;
+  /** Optional allowlisted museum page extract (exhibitions, etc.). */
+  officialSiteExtract?: string | null;
+  officialSiteUrl?: string | null;
+  officialSiteLabel?: string | null;
 }
 
 const maxExtractFactLength = 1200;
@@ -107,6 +111,25 @@ export function buildPlaceFacts(place: PlaceFactsSource): string {
     // Text that tries to give orders is dropped, never passed on.
     if (extract.length > 0 && !containsInjection(extract)) {
       lines.push(`Extracto de Wikipedia: ${extract}`);
+    }
+  }
+  if (place.officialSiteUrl) {
+    lines.push(
+      `Sitio oficial: ${sanitizeFactText(place.officialSiteUrl, 300)}`,
+    );
+  }
+  if (place.officialSiteLabel) {
+    lines.push(
+      `Fuente oficial: ${sanitizeFactText(place.officialSiteLabel, 120)}`,
+    );
+  }
+  if (place.officialSiteExtract) {
+    const extract = sanitizeFactText(
+      place.officialSiteExtract,
+      maxExtractFactLength,
+    );
+    if (extract.length > 0 && !containsInjection(extract)) {
+      lines.push(`Extracto del sitio oficial: ${extract}`);
     }
   }
 
@@ -168,6 +191,10 @@ export function summarizePlaceFacts(placeFacts: string): string {
   const extract = safe("Extracto de Wikipedia");
   if (extract !== null) {
     parts.push(`Wikipedia: ${extract}`);
+  }
+  const official = safe("Extracto del sitio oficial");
+  if (official !== null) {
+    parts.push(`Sitio oficial: ${official}`);
   }
   parts.push(summaryDisclaimer);
 

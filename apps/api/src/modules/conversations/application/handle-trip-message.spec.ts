@@ -26,6 +26,10 @@ import {
 import { GetPlace } from "../../places/application/get-place.js";
 import { GetPlaceDetails } from "../../places/application/get-place-details.js";
 import {
+  MockOfficialSiteProvider,
+  type OfficialSiteProvider,
+} from "../../places/official-site-provider.js";
+import {
   MockWikipediaProvider,
   type WikipediaProvider,
 } from "../../places/wikipedia-provider.js";
@@ -135,6 +139,7 @@ function setup(
     searchResult?: Place[] | Error;
     model?: LanguageModel;
     wikipedia?: WikipediaProvider;
+    officialSites?: OfficialSiteProvider;
   } = {},
 ) {
   const trip = options.trip === undefined ? buildTrip() : options.trip;
@@ -194,6 +199,7 @@ function setup(
     new GetPlaceDetails(
       getPlace,
       options.wikipedia ?? new MockWikipediaProvider(),
+      options.officialSites ?? new MockOfficialSiteProvider(),
     ),
     new ModifyItinerary(
       new SearchPlaces(placesProvider, catalog),
@@ -346,6 +352,23 @@ describe("HandleTripMessage", () => {
 
       expect(response.reply).toContain("Kiyomizu-dera");
       expect(response.reply).not.toContain("HACKED");
+    });
+
+    it("adds an allowlisted museum page extract and source", async () => {
+      const { useCase, trip } = setup({ catalog: [museum] });
+
+      const response = await useCase.execute(trip.id, {
+        text: "¿Qué exposición hay ahora?",
+        placeId: museum.id,
+      });
+
+      expect(response.reply).toContain("Sitio oficial:");
+      expect(response.reply).toContain("Current exhibitions");
+      expect(
+        response.sources.some((source) =>
+          source.label.includes("Kyoto National Museum"),
+        ),
+      ).toBe(true);
     });
 
     it("resolves a named itinerary stop", async () => {

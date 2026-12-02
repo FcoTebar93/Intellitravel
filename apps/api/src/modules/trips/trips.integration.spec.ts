@@ -99,6 +99,7 @@ async function createApp(connectionString: string) {
         GEOCODING_PROVIDER: "mock",
         PLACES_PROVIDER: "mock",
         WIKIPEDIA_PROVIDER: "mock",
+        OFFICIAL_SITE_PROVIDER: "mock",
         ROUTING_PROVIDER: "mock",
         VALHALLA_BASE_URL: "https://valhalla.bwnkl.de",
         MAP_STYLE_URL: "",

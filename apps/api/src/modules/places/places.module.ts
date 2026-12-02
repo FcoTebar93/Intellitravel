@@ -5,20 +5,25 @@ import { GetPlaceDetails } from "./application/get-place-details.js";
 import { SearchPlaces } from "./application/search-places.js";
 import { PlaceCatalog } from "./place-catalog.js";
 import { mockPlaces } from "./fixtures.js";
-import {
-  GooglePlacesProvider,
-} from "./google-places-provider.js";
+import { GooglePlacesProvider } from "./google-places-provider.js";
 import {
   MockPlacesProvider,
   OverpassPlacesProvider,
   type PlacesProvider,
 } from "./places-provider.js";
 import {
+  OFFICIAL_SITE_PROVIDER,
   PLACE_CATALOG,
   PLACES_PROVIDER,
   WIKIPEDIA_PROVIDER,
 } from "./places.tokens.js";
 import { PlacesController } from "./presentation/places.controller.js";
+import {
+  defaultOfficialSiteUserAgent,
+  HttpOfficialSiteProvider,
+  MockOfficialSiteProvider,
+  type OfficialSiteProvider,
+} from "./official-site-provider.js";
 import {
   defaultWikipediaUserAgent,
   MediawikiWikipediaProvider,
@@ -29,6 +34,11 @@ import {
 @Module({})
 export class PlacesModule {
   static forRoot(env: AppEnv): DynamicModule {
+    const userAgent =
+      env.OSM_APP_USER_AGENT.length > 0
+        ? env.OSM_APP_USER_AGENT
+        : defaultWikipediaUserAgent;
+
     return {
       module: PlacesModule,
       controllers: [PlacesController],
@@ -67,16 +77,23 @@ export class PlacesModule {
           provide: WIKIPEDIA_PROVIDER,
           useFactory: (): WikipediaProvider =>
             env.WIKIPEDIA_PROVIDER === "mediawiki"
-              ? new MediawikiWikipediaProvider(
+              ? new MediawikiWikipediaProvider({ userAgent }, fetch)
+              : new MockWikipediaProvider(),
+        },
+        {
+          provide: OFFICIAL_SITE_PROVIDER,
+          useFactory: (): OfficialSiteProvider =>
+            env.OFFICIAL_SITE_PROVIDER === "http"
+              ? new HttpOfficialSiteProvider(
                   {
                     userAgent:
                       env.OSM_APP_USER_AGENT.length > 0
                         ? env.OSM_APP_USER_AGENT
-                        : defaultWikipediaUserAgent,
+                        : defaultOfficialSiteUserAgent,
                   },
                   fetch,
                 )
-              : new MockWikipediaProvider(),
+              : new MockOfficialSiteProvider(),
         },
         SearchPlaces,
         GetPlace,

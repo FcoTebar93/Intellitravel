@@ -22,11 +22,16 @@ export function PlaceDetailPanel({
   // Los datos completos del backend sustituyen a la instantánea del mapa.
   const shown: Place = details.data ?? place;
   const enrichment = details.data?.enrichment ?? null;
+  const officialSite = details.data?.officialSite ?? null;
   const tags = visibleTags(shown.tags);
   const links = [
     {
       label: "Wikipedia",
       href: httpLink(enrichment?.sourceUrl ?? shown.wikipediaUrl),
+    },
+    {
+      label: "Exposiciones (oficial)",
+      href: httpLink(officialSite?.sourceUrl),
     },
     { label: "Sitio web", href: httpLink(shown.website) },
     { label: "OpenStreetMap", href: httpLink(shown.sourceUrl) },
@@ -94,7 +99,18 @@ export function PlaceDetailPanel({
           </p>
         </div>
       ) : null}
-      {details.isSuccess && !enrichment?.extract ? (
+      {officialSite?.extract ? (
+        <div className="mt-2 text-sm leading-6 text-stone-700">
+          <p>{truncateExtract(officialSite.extract)}</p>
+          <p className="text-xs text-stone-500">
+            Fuente: {officialSite.sourceLabel}
+            {officialSite.fetchedAt
+              ? ` · consultado ${new Date(officialSite.fetchedAt).toLocaleString("es")}`
+              : ""}
+          </p>
+        </div>
+      ) : null}
+      {details.isSuccess && !enrichment?.extract && !officialSite?.extract ? (
         <p className="mt-2 text-sm text-stone-500">
           No hay un resumen adicional para este lugar.
         </p>

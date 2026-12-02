@@ -16,10 +16,12 @@ import { PlaceCatalog } from "../place-catalog.js";
 import { mockPlaces } from "../fixtures.js";
 import { MockPlacesProvider } from "../places-provider.js";
 import {
+  OFFICIAL_SITE_PROVIDER,
   PLACE_CATALOG,
   PLACES_PROVIDER,
   WIKIPEDIA_PROVIDER,
 } from "../places.tokens.js";
+import { MockOfficialSiteProvider } from "../official-site-provider.js";
 import { MockWikipediaProvider } from "../wikipedia-provider.js";
 import { GetPlaceDetails } from "../application/get-place-details.js";
 import { PlacesController } from "./places.controller.js";
@@ -37,6 +39,10 @@ describe("places HTTP", () => {
         GetPlace,
         GetPlaceDetails,
         { provide: WIKIPEDIA_PROVIDER, useClass: MockWikipediaProvider },
+        {
+          provide: OFFICIAL_SITE_PROVIDER,
+          useClass: MockOfficialSiteProvider,
+        },
         { provide: PLACE_CATALOG, useValue: catalog },
         { provide: PLACES_PROVIDER, useClass: MockPlacesProvider },
       ],
@@ -99,13 +105,31 @@ describe("places HTTP", () => {
   });
 
   it("returns details without enrichment when there is no Wikipedia link", async () => {
-    const place = mockPlaces.find((item) => item.wikipediaUrl === null)!;
+    const place = mockPlaces.find(
+      (item) => item.wikipediaUrl === null && item.category !== "museum",
+    )!;
     const response = await send((server) =>
       request(server).get(`/api/v1/places/${place.id}/details`),
     );
 
     expect(response.status).toBe(HttpStatus.OK);
-    expect(placeDetailsSchema.parse(response.body).enrichment).toBeNull();
+    const body = placeDetailsSchema.parse(response.body);
+    expect(body.enrichment).toBeNull();
+    expect(body.officialSite).toBeNull();
+  });
+
+  it("returns an official-site extract for a curated museum fixture", async () => {
+    const place = mockPlaces.find(
+      (item) => item.name === "Kyoto National Museum",
+    )!;
+    const response = await send((server) =>
+      request(server).get(`/api/v1/places/${place.id}/details`),
+    );
+
+    expect(response.status).toBe(HttpStatus.OK);
+    const body = placeDetailsSchema.parse(response.body);
+    expect(body.officialSite?.sourceLabel).toContain("Kyoto National Museum");
+    expect(body.officialSite?.extract).toContain("Current exhibitions");
   });
 
   it("returns not found for details of an unknown place id", async () => {

@@ -300,14 +300,27 @@ export class HandleTripMessage {
       };
     }
 
-    const { sources } = resolution.place;
-    // Optional Wikipedia text; a failed lookup just leaves the OSM facts.
-    const enrichment = await this.getPlaceDetails.enrich(
-      resolution.place.facts,
-    );
+    const sources = [...resolution.place.sources];
+    // Optional Wikipedia / official museum page; failures leave the base facts.
+    const [enrichment, officialSite] = await Promise.all([
+      this.getPlaceDetails.enrich(resolution.place.facts),
+      this.getPlaceDetails.enrichOfficialSite({
+        name: resolution.place.facts.name,
+        category: resolution.place.facts.category,
+      }),
+    ]);
+    if (officialSite?.sourceUrl) {
+      sources.push({
+        label: officialSite.sourceLabel,
+        url: officialSite.sourceUrl,
+      });
+    }
     const placeFacts = buildPlaceFacts({
       ...resolution.place.facts,
       wikipediaExtract: enrichment?.extract ?? null,
+      officialSiteExtract: officialSite?.extract ?? null,
+      officialSiteUrl: officialSite?.sourceUrl ?? null,
+      officialSiteLabel: officialSite?.sourceLabel ?? null,
     });
     if (this.model.provider === "mock") {
       return {
