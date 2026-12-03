@@ -12,6 +12,7 @@ import { ApiExceptionFilter } from "../../../infrastructure/http/api-exception.f
 import { PlaceNotFoundError } from "../../places/application/place-not-found.error.js";
 import { TripNotFoundError } from "../../trips/application/trip-not-found.error.js";
 import { HandleTripMessage } from "../application/handle-trip-message.js";
+import { ListTripMessages } from "../application/list-trip-messages.js";
 import { ConversationsController } from "./conversations.controller.js";
 
 const tripId = "6b9f1c0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -42,9 +43,11 @@ const response: PostTripMessageResponse = {
 
 describe("POST /api/v1/trips/:tripId/messages", () => {
   const handle = { execute: vi.fn<HandleTripMessage["execute"]>() };
+  const list = { execute: vi.fn<ListTripMessages["execute"]>() };
 
   beforeEach(() => {
     handle.execute.mockReset();
+    list.execute.mockReset();
   });
 
   async function send(
@@ -52,7 +55,10 @@ describe("POST /api/v1/trips/:tripId/messages", () => {
   ): Promise<request.Response> {
     const moduleRef = await Test.createTestingModule({
       controllers: [ConversationsController],
-      providers: [{ provide: HandleTripMessage, useValue: handle }],
+      providers: [
+        { provide: HandleTripMessage, useValue: handle },
+        { provide: ListTripMessages, useValue: list },
+      ],
     }).compile();
     const app = moduleRef.createNestApplication();
     app.useGlobalFilters(new ApiExceptionFilter());

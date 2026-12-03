@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import { TripsModule } from "../trips/trips.module.js";
 import { CONVERSATION_REPOSITORY } from "./application/conversation.repository.js";
 import { HandleTripMessage } from "./application/handle-trip-message.js";
+import { ListTripMessages } from "./application/list-trip-messages.js";
 import { DrizzleConversationRepository } from "./infrastructure/drizzle-conversation.repository.js";
 import { ConversationsController } from "./presentation/conversations.controller.js";
 
@@ -19,6 +20,7 @@ export class ConversationsModule {
       controllers: [ConversationsController],
       providers: [
         HandleTripMessage,
+        ListTripMessages,
         {
           provide: CONVERSATION_REPOSITORY,
           useClass: DrizzleConversationRepository,
