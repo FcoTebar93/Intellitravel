@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
+import type { CreateTripRequest } from "@travelmind/contracts";
 import { createTrip } from "./trip-api.js";
 
 export function useCreateTrip() {
   return useMutation({
-    mutationFn: createTrip,
+    mutationFn: (input: CreateTripRequest) => createTrip(input),
   });
 }

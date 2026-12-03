@@ -10,13 +10,15 @@ const apiBase = import.meta.env.VITE_API_BASE_URL;
 
 export function askAssistant(
   input: AssistantTurnRequest,
+  init: { signal?: AbortSignal } = {},
 ): Promise<AssistantTurnResponse> {
-  return requestAssistant("/assistant/messages", input);
+  return requestAssistant("/assistant/messages", input, init.signal);
 }
 
 async function requestAssistant(
   path: string,
   input: AssistantTurnRequest,
+  signal?: AbortSignal,
 ): Promise<AssistantTurnResponse> {
   if (apiBase.length === 0) {
     throw new Error("Missing API base URL");
@@ -26,6 +28,7 @@ async function requestAssistant(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
+    signal,
   });
   const json: unknown = await response.json();
   if (!response.ok) {

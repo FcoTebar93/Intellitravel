@@ -9,7 +9,8 @@ export function useGenerateItinerary() {
     mutationFn: (input: {
       tripId: string;
       body?: Partial<GenerateItineraryRequest>;
-    }) => generateItinerary(input.tripId, input.body),
+      signal?: AbortSignal;
+    }) => generateItinerary(input.tripId, input.body, { signal: input.signal }),
     onSuccess: async (_itinerary, input) => {
       await queryClient.invalidateQueries({
         queryKey: currentItineraryKey(input.tripId),

@@ -1,8 +1,10 @@
 import {
   apiErrorBodySchema,
+  listTripsResponseSchema,
   tripSchema,
   type ApiErrorBody,
   type CreateTripRequest,
+  type ListTripsResponse,
   type Trip,
 } from "@travelmind/contracts";
 
@@ -15,16 +17,63 @@ export class TripApiError extends Error {
   }
 }
 
-export function createTrip(input: CreateTripRequest): Promise<Trip> {
+export function createTrip(
+  input: CreateTripRequest,
+  init: { signal?: AbortSignal } = {},
+): Promise<Trip> {
   return requestTrip(
     "/trips",
-    { method: "POST", body: JSON.stringify(input) },
+    { method: "POST", body: JSON.stringify(input), signal: init.signal },
     201,
   );
 }
 
-export function getTrip(tripId: string): Promise<Trip> {
-  return requestTrip(`/trips/${tripId}`, { method: "GET" }, 200);
+export function getTrip(
+  tripId: string,
+  init: { signal?: AbortSignal } = {},
+): Promise<Trip> {
+  return requestTrip(
+    `/trips/${tripId}`,
+    { method: "GET", signal: init.signal },
+    200,
+  );
+}
+
+export function listTrips(
+  init: { signal?: AbortSignal } = {},
+): Promise<ListTripsResponse> {
+  if (apiBase.length === 0) {
+    return Promise.reject(new Error("Missing API base URL"));
+  }
+
+  return fetch(`${apiBase}/trips`, { method: "GET", signal: init.signal }).then(
+    async (response) => {
+      const json: unknown = await response.json();
+      if (!response.ok) {
+        throw new TripApiError(apiErrorBodySchema.parse(json));
+      }
+      return listTripsResponseSchema.parse(json);
+    },
+  );
+}
+
+export async function deleteTrip(
+  tripId: string,
+  init: { signal?: AbortSignal } = {},
+): Promise<void> {
+  if (apiBase.length === 0) {
+    throw new Error("Missing API base URL");
+  }
+
+  const response = await fetch(`${apiBase}/trips/${tripId}`, {
+    method: "DELETE",
+    signal: init.signal,
+  });
+  if (response.status === 204) {
+    return;
+  }
+  const json: unknown = await response.json();
+  throw new TripApiError(apiErrorBodySchema.parse(json));
 }
 
 async function requestTrip(
