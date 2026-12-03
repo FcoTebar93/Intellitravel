@@ -15,9 +15,10 @@ test("crear, planificar, ver el itinerario y preguntar", async ({
   await page.goto("/");
   await expect(
     page.getByRole("heading", {
-      name: "Planifica un viaje con lugares reales y un mapa claro",
+      name: "Un guía digital que convierte intereses en un viaje organizado",
     }),
   ).toBeVisible();
+  await page.getByRole("tab", { name: "Probar" }).click();
   await page.getByRole("link", { name: "Crear tu viaje" }).click();
   await expect(page.getByRole("link", { name: "TravelMind" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Asistente" })).toBeVisible();

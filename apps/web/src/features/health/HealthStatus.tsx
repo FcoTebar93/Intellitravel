@@ -7,11 +7,19 @@ const messages: Record<HealthView["kind"], string> = {
   "network-error": "No se ha podido contactar con la API.",
 };
 
-export function HealthStatus({ view }: { view: HealthView }) {
+export function HealthStatus({
+  view,
+  className,
+}: {
+  view: HealthView;
+  className?: string;
+}) {
+  const toneClass =
+    view.kind === "network-error" ? "text-red-700" : "text-stone-600";
   return (
     <p
       role={view.kind === "network-error" ? "alert" : "status"}
-      className={`text-sm ${view.kind === "network-error" ? "text-red-700" : "text-stone-600"}`}
+      className={className ?? `text-sm ${toneClass}`}
     >
       {messages[view.kind]}
     </p>
