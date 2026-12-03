@@ -1,5 +1,6 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import { TripsModule } from "../trips/trips.module.js";
+import { ApplyItineraryEdit } from "./application/apply-itinerary-edit.js";
 import { GenerateItinerary } from "./application/generate-itinerary.js";
 import { GetCurrentItinerary } from "./application/get-current-itinerary.js";
 import { ModifyItinerary } from "./application/modify-itinerary.js";
@@ -22,6 +23,7 @@ export class ItinerariesModule {
       providers: [
         GenerateItinerary,
         ModifyItinerary,
+        ApplyItineraryEdit,
         GetCurrentItinerary,
         {
           provide: ITINERARIES_REPOSITORY,

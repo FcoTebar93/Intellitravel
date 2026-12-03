@@ -10,6 +10,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiExceptionFilter } from "../../../infrastructure/http/api-exception.filter.js";
 import { TripNotFoundError } from "../../trips/application/trip-not-found.error.js";
+import { ApplyItineraryEdit } from "../application/apply-itinerary-edit.js";
 import { GenerateItinerary } from "../application/generate-itinerary.js";
 import { GetCurrentItinerary } from "../application/get-current-itinerary.js";
 import {
@@ -45,10 +46,12 @@ const itinerary: Itinerary = itinerarySchema.parse({
 describe("itineraries HTTP", () => {
   const generate = { execute: vi.fn<GenerateItinerary["execute"]>() };
   const current = { execute: vi.fn<GetCurrentItinerary["execute"]>() };
+  const edit = { execute: vi.fn<ApplyItineraryEdit["execute"]>() };
 
   beforeEach(() => {
     generate.execute.mockReset();
     current.execute.mockReset();
+    edit.execute.mockReset();
   });
 
   async function send(
@@ -59,6 +62,7 @@ describe("itineraries HTTP", () => {
       providers: [
         { provide: GenerateItinerary, useValue: generate },
         { provide: GetCurrentItinerary, useValue: current },
+        { provide: ApplyItineraryEdit, useValue: edit },
       ],
     }).compile();
     const app = moduleRef.createNestApplication();

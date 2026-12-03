@@ -9,12 +9,16 @@ import {
   Post,
 } from "@nestjs/common";
 import {
+  editItineraryRequestSchema,
+  editItineraryResponseSchema,
   generateItineraryRequestSchema,
   tripIdSchema,
+  type EditItineraryResponse,
   type Itinerary,
 } from "@travelmind/contracts";
 import { RequestValidationError } from "../../../infrastructure/http/request-validation.error.js";
 import { zodDetails } from "../../trips/presentation/zod-details.js";
+import { ApplyItineraryEdit } from "../application/apply-itinerary-edit.js";
 import { GenerateItinerary } from "../application/generate-itinerary.js";
 import { GetCurrentItinerary } from "../application/get-current-itinerary.js";
 
@@ -25,6 +29,8 @@ export class ItinerariesController {
     private readonly generateItinerary: GenerateItinerary,
     @Inject(GetCurrentItinerary)
     private readonly getCurrentItinerary: GetCurrentItinerary,
+    @Inject(ApplyItineraryEdit)
+    private readonly applyItineraryEdit: ApplyItineraryEdit,
   ) {}
 
   @Post("generate")
@@ -40,6 +46,22 @@ export class ItinerariesController {
     }
 
     return this.generateItinerary.execute(id, parsed.data);
+  }
+
+  @Post("current/edit")
+  @HttpCode(HttpStatus.OK)
+  async edit(
+    @Param("tripId") tripId: string,
+    @Body() body: unknown,
+  ): Promise<EditItineraryResponse> {
+    const id = parseTripId(tripId);
+    const parsed = editItineraryRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new RequestValidationError(zodDetails(parsed.error));
+    }
+
+    const result = await this.applyItineraryEdit.execute(id, parsed.data);
+    return editItineraryResponseSchema.parse(result);
   }
 
   @Get("current")
