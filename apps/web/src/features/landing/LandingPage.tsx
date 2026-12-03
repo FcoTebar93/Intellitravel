@@ -51,6 +51,12 @@ export function LandingPage() {
                 Crear tu viaje
               </Link>
             )}
+            <Link
+              to="/trips"
+              className="rounded-full border border-stone-300 bg-transparent px-5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white/60"
+            >
+              Ver viajes
+            </Link>
           </div>
           <ol className="grid gap-2 text-sm text-stone-600 sm:grid-cols-3">
             <li className="rounded-2xl bg-white/70 px-4 py-3 shadow-sm">
