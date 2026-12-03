@@ -184,8 +184,7 @@ export class HandleTripMessage {
         return {
           classification: {
             intent: "modify_itinerary",
-            placeNameHint:
-              classification.placeNameHint ?? ruled.placeNameHint,
+            placeNameHint: classification.placeNameHint ?? ruled.placeNameHint,
           },
           modelUsed: false,
         };
@@ -302,7 +301,9 @@ export class HandleTripMessage {
 
     const sources = [...resolution.place.sources];
     const localityHint =
-      trip.destinationName ?? trip.destinationQuery ?? resolution.place.facts.address;
+      trip.destinationName ??
+      trip.destinationQuery ??
+      resolution.place.facts.address;
     // Optional Wikipedia / official museum / place website; failures leave base facts.
     const [enrichment, officialSite, websitePage] = await Promise.all([
       this.getPlaceDetails.enrich(resolution.place.facts, { localityHint }),

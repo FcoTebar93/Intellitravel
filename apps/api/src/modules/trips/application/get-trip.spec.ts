@@ -24,6 +24,8 @@ function repositoryReturning(found: Trip | null): TripsRepository {
   return {
     create: vi.fn<(input: NewTrip) => Promise<Trip>>(),
     findById: vi.fn<(id: string) => Promise<Trip | null>>(async () => found),
+    listRecent: vi.fn(async () => []),
+    deleteById: vi.fn(async () => false),
     rememberDestination: vi.fn(),
   };
 }

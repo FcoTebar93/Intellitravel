@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -9,11 +10,15 @@ import {
 } from "@nestjs/common";
 import {
   createTripRequestSchema,
+  listTripsResponseSchema,
   tripIdSchema,
+  type ListTripsResponse,
   type Trip,
 } from "@travelmind/contracts";
 import { CreateTrip } from "../application/create-trip.js";
+import { DeleteTrip } from "../application/delete-trip.js";
 import { GetTrip } from "../application/get-trip.js";
+import { ListTrips } from "../application/list-trips.js";
 import { RequestValidationError } from "../../../infrastructure/http/request-validation.error.js";
 import { zodDetails } from "./zod-details.js";
 
@@ -22,7 +27,16 @@ export class TripsController {
   constructor(
     private readonly createTrip: CreateTrip,
     private readonly getTrip: GetTrip,
+    private readonly listTrips: ListTrips,
+    private readonly deleteTrip: DeleteTrip,
   ) {}
+
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  async list(): Promise<ListTripsResponse> {
+    const result = await this.listTrips.execute();
+    return listTripsResponseSchema.parse(result);
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -37,16 +51,25 @@ export class TripsController {
 
   @Get(":tripId")
   get(@Param("tripId") tripId: string): Promise<Trip> {
-    const parsed = tripIdSchema.safeParse(tripId);
-    if (!parsed.success) {
-      throw new RequestValidationError(
-        parsed.error.issues.map((issue) => ({
-          field: "tripId",
-          message: issue.message,
-        })),
-      );
-    }
-
-    return this.getTrip.execute(parsed.data);
+    return this.getTrip.execute(parseTripId(tripId));
   }
+
+  @Delete(":tripId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param("tripId") tripId: string): Promise<void> {
+    await this.deleteTrip.execute(parseTripId(tripId));
+  }
+}
+
+function parseTripId(tripId: string): string {
+  const parsed = tripIdSchema.safeParse(tripId);
+  if (!parsed.success) {
+    throw new RequestValidationError(
+      parsed.error.issues.map((issue) => ({
+        field: "tripId",
+        message: issue.message,
+      })),
+    );
+  }
+  return parsed.data;
 }

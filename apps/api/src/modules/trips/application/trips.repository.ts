@@ -9,6 +9,10 @@ export type NewTrip = CreateTripRequest & {
 export interface TripsRepository {
   create(input: NewTrip): Promise<Trip>;
   findById(id: string): Promise<Trip | null>;
+  /** Newest first, capped for the local workspace list. */
+  listRecent(limit?: number): Promise<Trip[]>;
+  /** Hard delete; related itineraries/messages cascade in Postgres. */
+  deleteById(id: string): Promise<boolean>;
   rememberDestination(
     id: string,
     destination: {

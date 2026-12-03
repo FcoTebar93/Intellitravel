@@ -113,6 +113,8 @@ function setup(options: {
   const trips: TripsRepository = {
     create: vi.fn(),
     findById: vi.fn(() => Promise.resolve(trip)),
+    listRecent: vi.fn(async () => [trip]),
+    deleteById: vi.fn(async () => true),
     rememberDestination: vi.fn(async () => trip),
   };
   const geocoding: GeocodingProvider = {

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { tripSchema, type Trip } from "@travelmind/contracts";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { DRIZZLE } from "../../../infrastructure/database/database.module.js";
 import type { Database } from "../../../infrastructure/database/database.js";
 import { trips } from "../../../infrastructure/database/schema.js";
@@ -8,6 +8,8 @@ import type {
   NewTrip,
   TripsRepository,
 } from "../application/trips.repository.js";
+
+const defaultListLimit = 50;
 
 @Injectable()
 export class DrizzleTripsRepository implements TripsRepository {
@@ -66,6 +68,24 @@ export class DrizzleTripsRepository implements TripsRepository {
       .limit(1);
     const row = rows[0];
     return row ? toTrip(row) : null;
+  }
+
+  async listRecent(limit = defaultListLimit): Promise<Trip[]> {
+    const capped = Math.min(Math.max(limit, 1), defaultListLimit);
+    const rows = await this.database
+      .select()
+      .from(trips)
+      .orderBy(desc(trips.updatedAt))
+      .limit(capped);
+    return rows.map(toTrip);
+  }
+
+  async deleteById(id: string): Promise<boolean> {
+    const rows = await this.database
+      .delete(trips)
+      .where(eq(trips.id, id))
+      .returning({ id: trips.id });
+    return rows.length > 0;
   }
 }
 

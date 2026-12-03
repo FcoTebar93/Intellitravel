@@ -147,6 +147,8 @@ function setup(
   const trips: TripsRepository = {
     create: vi.fn(),
     findById: vi.fn(() => Promise.resolve(trip)),
+    listRecent: vi.fn(async () => (trip ? [trip] : [])),
+    deleteById: vi.fn(async () => trip !== null),
     rememberDestination: vi.fn(async () => trip),
   };
   const geocoding: GeocodingProvider = {
@@ -210,7 +212,13 @@ function setup(
     ),
   );
 
-  return { useCase, conversation, search, itinerariesRepository, trip: trip ?? buildTrip() };
+  return {
+    useCase,
+    conversation,
+    search,
+    itinerariesRepository,
+    trip: trip ?? buildTrip(),
+  };
 }
 
 describe("HandleTripMessage", () => {
@@ -314,9 +322,7 @@ describe("HandleTripMessage", () => {
         placeId: kiyomizu.id,
       });
 
-      expect(response.reply).toContain(
-        "Kiyomizu-dera es un templo budista",
-      );
+      expect(response.reply).toContain("Kiyomizu-dera es un templo budista");
     });
 
     it("answers with OSM facts only when Wikipedia has no extract", async () => {

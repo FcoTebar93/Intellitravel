@@ -8,7 +8,9 @@ import { ApiExceptionFilter } from "../../../infrastructure/http/api-exception.f
 import { MockGeocodingProvider } from "../../geocoding/geocoding-provider.js";
 import { GEOCODING_PROVIDER } from "../../geocoding/geocoding.module.js";
 import { CreateTrip } from "../application/create-trip.js";
+import { DeleteTrip } from "../application/delete-trip.js";
 import { GetTrip } from "../application/get-trip.js";
+import { ListTrips } from "../application/list-trips.js";
 import {
   TRIPS_REPOSITORY,
   type TripsRepository,
@@ -43,6 +45,8 @@ describe("trips HTTP", () => {
   const trips: TripsRepository = {
     create: vi.fn<TripsRepository["create"]>(),
     findById: vi.fn<TripsRepository["findById"]>(),
+    listRecent: vi.fn<TripsRepository["listRecent"]>(),
+    deleteById: vi.fn<TripsRepository["deleteById"]>(),
     rememberDestination: vi.fn<TripsRepository["rememberDestination"]>(),
   };
 
@@ -59,6 +63,8 @@ describe("trips HTTP", () => {
       providers: [
         CreateTrip,
         GetTrip,
+        ListTrips,
+        DeleteTrip,
         { provide: TRIPS_REPOSITORY, useValue: trips },
         { provide: GEOCODING_PROVIDER, useClass: MockGeocodingProvider },
       ],
