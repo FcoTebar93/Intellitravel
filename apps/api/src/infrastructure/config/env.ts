@@ -41,11 +41,36 @@ function isHttpsUrl(value: string): boolean {
   }
 }
 
+const envBoolean = z.preprocess((value) => {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value !== "string") {
+    return false;
+  }
+  const normalized = value.trim().toLowerCase();
+  return normalized === "true" || normalized === "1";
+}, z.boolean());
+
 const envSchema = z
   .object({
     PORT: z.coerce.number().int().positive().default(3000),
     DATABASE_URL: z.string().min(1),
     WEB_ORIGIN: z.url().default("http://localhost:5173"),
+    DEMO_READ_ONLY: envBoolean.default(false),
+    /** Máximo de peticiones por IP y ventana. 0 desactiva el límite. */
+    API_RATE_LIMIT_MAX: z.coerce.number().int().min(0).default(120),
+    API_RATE_LIMIT_WINDOW_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60_000),
+    /** Límite del body JSON (p. ej. 64kb). */
+    API_BODY_LIMIT: z
+      .string()
+      .trim()
+      .regex(/^\d+(kb|mb)$/i, "Use a size like 64kb or 1mb.")
+      .default("64kb"),
     PROVIDER_MODE: providerModeSchema.default("mock"),
     LLM_PROVIDER: llmProviderSchema.default("mock"),
     GEMINI_API_KEY: z.string().default(""),

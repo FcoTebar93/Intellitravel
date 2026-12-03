@@ -15,6 +15,8 @@ import { PlaceNotFoundError } from "../../modules/places/application/place-not-f
 import { PlacesRequestError } from "../../modules/places/places-provider.js";
 import { RoutingRequestError } from "../../modules/routing/routing-provider.js";
 import { TripNotFoundError } from "../../modules/trips/application/trip-not-found.error.js";
+import { DemoReadOnlyError } from "./demo-read-only.error.js";
+import { InboundRateLimitedError } from "./inbound-rate-limited.error.js";
 import {
   RequestValidationError,
   type FieldError,
@@ -56,6 +58,20 @@ export class ApiExceptionFilter implements ExceptionFilter {
         .json(
           errorBody("VALIDATION_ERROR", exception.message, exception.details),
         );
+      return;
+    }
+
+    if (exception instanceof DemoReadOnlyError) {
+      response
+        .status(HttpStatus.FORBIDDEN)
+        .json(errorBody("DEMO_READ_ONLY", exception.message, []));
+      return;
+    }
+
+    if (exception instanceof InboundRateLimitedError) {
+      response
+        .status(HttpStatus.TOO_MANY_REQUESTS)
+        .json(errorBody("RATE_LIMITED", exception.message, []));
       return;
     }
 

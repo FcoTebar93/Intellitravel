@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import type { AppEnv } from "./infrastructure/config/env.js";
 import { DatabaseModule } from "./infrastructure/database/database.module.js";
+import { AppConfigModule } from "./modules/app-config/app-config.module.js";
 import { AssistantModule } from "./modules/assistant/assistant.module.js";
 import { ConversationsModule } from "./modules/conversations/conversations.module.js";
 import { GeocodingModule } from "./modules/geocoding/geocoding.module.js";
@@ -27,6 +28,7 @@ export class AppModule {
         places,
         routing,
         MapModule.forRoot(env),
+        AppConfigModule.forRoot(env),
         HealthModule,
         TripsModule,
         assistant,

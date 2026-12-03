@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, Outlet, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   tripIdSchema,
@@ -8,6 +8,7 @@ import {
   type TravelMode,
   type Trip,
 } from "@travelmind/contracts";
+import { useAppConfig } from "../app-config/use-app-config.js";
 import {
   generateFailureMessage,
   generateProgressLabel,
@@ -77,6 +78,8 @@ export function WorkspacePage() {
   const generateItinerary = useGenerateItinerary();
   const queryClient = useQueryClient();
   const health = useHealth();
+  const appConfig = useAppConfig();
+  const demoReadOnly = appConfig.data?.demoReadOnly === true;
   const healthView = toHealthView(
     health.isPending ? "pending" : health.isError ? "error" : "success",
     health.data,
@@ -98,10 +101,11 @@ export function WorkspacePage() {
     tripId: string;
     place: Place;
   } | null>(null);
-  const [selectedDayNumber, setSelectedDayNumber] = useState<number | null>(
-    null,
-  );
-  const [travelMode, setTravelMode] = useState<TravelMode>("walking");
+  const [dayModeSelection, setDayModeSelection] = useState<{
+    itineraryKey: string;
+    dayNumber: number | null;
+    travelMode: TravelMode;
+  }>({ itineraryKey: "none", dayNumber: null, travelMode: "walking" });
   const currentTripId = trip.data?.id;
   const itineraryChanged =
     itineraryChange !== null && itineraryChange.tripId === currentTripId;
@@ -110,12 +114,35 @@ export function WorkspacePage() {
       ? selection.place
       : null;
   const currentItinerary = itinerary.data ?? null;
+  const itineraryKey = currentItinerary
+    ? `${currentItinerary.id}:${currentItinerary.revisionNumber}`
+    : "none";
+  const selectionForItinerary =
+    dayModeSelection.itineraryKey === itineraryKey
+      ? dayModeSelection
+      : {
+          itineraryKey,
+          dayNumber: currentItinerary?.days[0]?.dayNumber ?? null,
+          travelMode: "walking" as const,
+        };
+  const selectedDayNumber = selectionForItinerary.dayNumber;
+  const travelMode = selectionForItinerary.travelMode;
 
-  useEffect(() => {
-    const firstDay = currentItinerary?.days[0]?.dayNumber ?? null;
-    setSelectedDayNumber(firstDay);
-    setTravelMode("walking");
-  }, [currentItinerary?.id, currentItinerary?.revisionNumber]);
+  function setSelectedDayNumber(dayNumber: number): void {
+    setDayModeSelection({
+      itineraryKey,
+      dayNumber,
+      travelMode: selectionForItinerary.travelMode,
+    });
+  }
+
+  function setTravelMode(mode: TravelMode): void {
+    setDayModeSelection({
+      itineraryKey,
+      dayNumber: selectionForItinerary.dayNumber,
+      travelMode: mode,
+    });
+  }
 
   function setSelectedPlace(place: Place | null): void {
     setSelection(
@@ -149,12 +176,17 @@ export function WorkspacePage() {
     setMessages([
       { id: crypto.randomUUID(), role: "assistant", text: welcome },
     ]);
-    void navigate("/");
+    void navigate("/trips/new");
   }
 
   async function send(text: string, placeId?: string): Promise<void> {
     const trimmed = text.trim();
-    if (trimmed.length === 0 || createTrip.isPending || replying) {
+    if (
+      trimmed.length === 0 ||
+      createTrip.isPending ||
+      replying ||
+      demoReadOnly
+    ) {
       return;
     }
 
@@ -262,6 +294,15 @@ export function WorkspacePage() {
           </div>
           <HealthStatus view={healthView} />
         </header>
+        {demoReadOnly ? (
+          <p
+            className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-950"
+            role="status"
+          >
+            Modo demo de solo lectura: puedes explorar el viaje sembrado, pero
+            no crear viajes, generar itinerarios ni enviar mensajes.
+          </p>
+        ) : null}
         <div className="grid flex-1 gap-3 lg:grid-cols-[64px_340px_minmax(280px,380px)_minmax(280px,1fr)]">
           <aside className="flex gap-2 rounded-3xl bg-white/90 p-2 shadow-lg lg:flex-col">
             <RailButton
@@ -282,13 +323,15 @@ export function WorkspacePage() {
             >
               <SearchIcon />
             </RailButton>
-            <RailButton
-              label="Nuevo viaje"
-              pressed={false}
-              onClick={resetConversation}
-            >
-              <PlusIcon />
-            </RailButton>
+            {!demoReadOnly ? (
+              <RailButton
+                label="Nuevo viaje"
+                pressed={false}
+                onClick={resetConversation}
+              >
+                <PlusIcon />
+              </RailButton>
+            ) : null}
           </aside>
           <section className="flex min-h-[520px] flex-col rounded-3xl bg-white p-4 shadow-xl">
             {panel === "search" ? (
@@ -298,6 +341,7 @@ export function WorkspacePage() {
                 onSubmit={() => {
                   void send(searchText);
                 }}
+                readOnly={demoReadOnly}
               />
             ) : (
               <ChatPanel
@@ -305,6 +349,7 @@ export function WorkspacePage() {
                 value={chatText}
                 pending={createTrip.isPending || replying}
                 tripLoad={tripLoad}
+                readOnly={demoReadOnly}
                 onChange={setChatText}
                 onSubmit={() => {
                   void send(chatText);
@@ -335,8 +380,9 @@ export function WorkspacePage() {
                 ? generateItinerary.error.body.error.code
                 : undefined
             }
+            readOnly={demoReadOnly}
             onGenerate={() => {
-              if (trip.data) {
+              if (trip.data && !demoReadOnly) {
                 generateItinerary.mutate({ tripId: trip.data.id });
               }
             }}
@@ -356,7 +402,6 @@ export function WorkspacePage() {
           />
         </div>
       </div>
-      <Outlet />
     </div>
   );
 }
@@ -391,6 +436,7 @@ function ChatPanel({
   value,
   pending,
   tripLoad,
+  readOnly,
   onChange,
   onSubmit,
 }: {
@@ -398,6 +444,7 @@ function ChatPanel({
   value: string;
   pending: boolean;
   tripLoad: TripLoadView;
+  readOnly: boolean;
   onChange: (value: string) => void;
   onSubmit: () => void;
 }) {
@@ -452,41 +499,47 @@ function ChatPanel({
           El asistente está respondiendo…
         </p>
       ) : null}
-      <form
-        className="mt-3 flex items-end gap-2 rounded-2xl border border-stone-200 p-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
-      >
-        <label className="sr-only" htmlFor="chat-message">
-          Mensaje para el asistente
-        </label>
-        <textarea
-          id="chat-message"
-          className="min-h-16 flex-1 resize-none bg-transparent px-2 py-1 outline-none"
-          placeholder="Escribe el destino, los días o los intereses"
-          value={value}
-          maxLength={500}
-          onChange={(event) => {
-            onChange(event.target.value);
+      {readOnly ? (
+        <p className="mt-3 text-sm text-stone-600" role="status">
+          El chat está deshabilitado en la demo de solo lectura.
+        </p>
+      ) : (
+        <form
+          className="mt-3 flex items-end gap-2 rounded-2xl border border-stone-200 p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit();
           }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              onSubmit();
-            }
-          }}
-        />
-        <button
-          type="submit"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-900 text-white disabled:opacity-50"
-          aria-label="Enviar mensaje"
-          disabled={pending || value.trim().length === 0}
         >
-          <SendIcon />
-        </button>
-      </form>
+          <label className="sr-only" htmlFor="chat-message">
+            Mensaje para el asistente
+          </label>
+          <textarea
+            id="chat-message"
+            className="min-h-16 flex-1 resize-none bg-transparent px-2 py-1 outline-none"
+            placeholder="Escribe el destino, los días o los intereses"
+            value={value}
+            maxLength={500}
+            onChange={(event) => {
+              onChange(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                onSubmit();
+              }
+            }}
+          />
+          <button
+            type="submit"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-900 text-white disabled:opacity-50"
+            aria-label="Enviar mensaje"
+            disabled={pending || value.trim().length === 0}
+          >
+            <SendIcon />
+          </button>
+        </form>
+      )}
     </>
   );
 }
@@ -495,11 +548,24 @@ function SearchPanel({
   value,
   onChange,
   onSubmit,
+  readOnly,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
+  readOnly: boolean;
 }) {
+  if (readOnly) {
+    return (
+      <>
+        <h1 className="text-sm font-medium text-stone-500">Buscar dirección</h1>
+        <p className="mt-3 text-sm text-stone-600" role="status">
+          La búsqueda está deshabilitada en la demo de solo lectura.
+        </p>
+      </>
+    );
+  }
+
   return (
     <form
       className="flex flex-1 flex-col gap-4"
@@ -554,6 +620,7 @@ function ItineraryPanel({
   generating,
   generateFailed,
   generateErrorCode,
+  readOnly,
   onGenerate,
 }: {
   trip: Trip | undefined;
@@ -569,6 +636,7 @@ function ItineraryPanel({
   generating: boolean;
   generateFailed: boolean;
   generateErrorCode: string | undefined;
+  readOnly: boolean;
   onGenerate: () => void;
 }) {
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -622,14 +690,16 @@ function ItineraryPanel({
               {trip.interests.join(", ")}
             </p>
           </div>
-          <button
-            type="button"
-            className="self-start rounded-full bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50"
-            disabled={generating}
-            onClick={onGenerate}
-          >
-            {progressLabel}
-          </button>
+          {!readOnly ? (
+            <button
+              type="button"
+              className="self-start rounded-full bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50"
+              disabled={generating}
+              onClick={onGenerate}
+            >
+              {progressLabel}
+            </button>
+          ) : null}
           {generating ? (
             <p className="text-sm text-stone-600" role="status">
               {progressLabel} Puede tardar si Overpass o Gemini van lentos.
@@ -655,8 +725,9 @@ function ItineraryPanel({
           !generating &&
           itinerary === null ? (
             <p className="text-sm leading-6 text-stone-600">
-              Todavía no hay itinerario para este viaje. Pulsa «Generar
-              itinerario» para proponer paradas y rutas.
+              {readOnly
+                ? "Este viaje de demo no tiene itinerario cargado. Siembra el seed de Kioto para ver paradas."
+                : "Todavía no hay itinerario para este viaje. Pulsa «Generar itinerario» para proponer paradas y rutas."}
             </p>
           ) : null}
           {itinerary ? (
@@ -695,12 +766,7 @@ function ItineraryDays({
   const selectedIndex = itinerary.days.findIndex(
     (entry) => entry.dayNumber === selectedDayNumber,
   );
-  const safeIndex =
-    dayCount === 0
-      ? 0
-      : selectedIndex >= 0
-        ? selectedIndex
-        : 0;
+  const safeIndex = dayCount === 0 ? 0 : selectedIndex >= 0 ? selectedIndex : 0;
   const day = dayCount > 0 ? itinerary.days[safeIndex] : undefined;
   const dayColor = day ? routeColorForDay(day.dayNumber) : undefined;
   const dayTravelSeconds = day
@@ -767,9 +833,7 @@ function ItineraryDays({
               className="rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-700 disabled:opacity-40"
               disabled={safeIndex >= dayCount - 1}
               aria-label="Día siguiente"
-              onClick={() =>
-                goToIndex(Math.min(dayCount - 1, safeIndex + 1))
-              }
+              onClick={() => goToIndex(Math.min(dayCount - 1, safeIndex + 1))}
             >
               Siguiente
             </button>
@@ -899,7 +963,13 @@ function TravelModeIcon({ mode }: { mode: TravelMode }) {
         <svg {...common}>
           <path d="M4.5 15.5v2.2h2.2M17.3 17.7h2.2v-2.2M6.2 15.5l1.4-4.2h8.8l1.4 4.2z" />
           <path d="M7.6 11.3l1-2.1h6.8l1 2.1" />
-          <circle cx="8.2" cy="15.7" r="0.9" fill="currentColor" stroke="none" />
+          <circle
+            cx="8.2"
+            cy="15.7"
+            r="0.9"
+            fill="currentColor"
+            stroke="none"
+          />
           <circle
             cx="15.8"
             cy="15.7"

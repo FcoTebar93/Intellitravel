@@ -38,3 +38,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm --filter @travelmind/api db:migrate
+      - name: Install Playwright Chromium
+        run: pnpm --filter @travelmind/web exec playwright install chromium --with-deps
+      - name: End-to-end (mock)
+        run: pnpm e2e
+        env:
+          E2E_DATABASE_URL: postgresql://travelmind:travelmind@localhost:5432/travelmind

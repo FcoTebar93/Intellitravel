@@ -32,6 +32,9 @@ export type {
 } from "./conversation.js";
 export { apiErrorBodySchema, apiErrorCodeSchema } from "./api-error.js";
 export type { ApiErrorBody, ApiErrorCode } from "./api-error.js";
+export { appConfigSchema } from "./app-config.js";
+export type { AppConfig } from "./app-config.js";
+export { DEMO_TRIP_ID } from "./demo.js";
 export {
   databaseStatusSchema,
   healthResponseSchema,

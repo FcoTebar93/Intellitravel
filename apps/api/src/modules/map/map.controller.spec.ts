@@ -6,7 +6,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { ApiExceptionFilter } from "../../infrastructure/http/api-exception.filter.js";
 import { MapController } from "./map.controller.js";
-import { APP_ENV } from "./map.tokens.js";
+import { APP_ENV } from "../../infrastructure/config/app-env.token.js";
 
 describe("map HTTP", () => {
   it("returns the configured style URL", async () => {

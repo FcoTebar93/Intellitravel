@@ -1,7 +1,7 @@
 import { Controller, Get, HttpCode, HttpStatus, Inject } from "@nestjs/common";
 import { mapConfigSchema, type MapConfig } from "@travelmind/contracts";
+import { APP_ENV } from "../../infrastructure/config/app-env.token.js";
 import type { AppEnv } from "../../infrastructure/config/env.js";
-import { APP_ENV } from "./map.tokens.js";
 
 @Controller("map")
 export class MapController {

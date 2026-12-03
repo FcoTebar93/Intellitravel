@@ -180,10 +180,34 @@ describe("readEnv", () => {
     expect(env.mapStyleUrl).toBe("https://example.com/style.json");
   });
 
+  it("defaults demo and inbound limits for local development", () => {
+    const env = readEnv(base);
+    expect(env.DEMO_READ_ONLY).toBe(false);
+    expect(env.API_RATE_LIMIT_MAX).toBe(120);
+    expect(env.API_RATE_LIMIT_WINDOW_MS).toBe(60_000);
+    expect(env.API_BODY_LIMIT).toBe("64kb");
+  });
+
+  it("parses DEMO_READ_ONLY from string flags", () => {
+    expect(readEnv({ ...base, DEMO_READ_ONLY: "true" }).DEMO_READ_ONLY).toBe(
+      true,
+    );
+    expect(readEnv({ ...base, DEMO_READ_ONLY: "1" }).DEMO_READ_ONLY).toBe(true);
+    expect(readEnv({ ...base, DEMO_READ_ONLY: "false" }).DEMO_READ_ONLY).toBe(
+      false,
+    );
+  });
+
+  it("rejects an invalid API_BODY_LIMIT", () => {
+    expect(() => readEnv({ ...base, API_BODY_LIMIT: "64" })).toThrow(
+      /API_BODY_LIMIT/,
+    );
+  });
+
   it("requires a Google Maps key when any Google adapter is selected", () => {
-    expect(() =>
-      readEnv({ ...base, PLACES_PROVIDER: "google" }),
-    ).toThrow(/GOOGLE_MAPS_API_KEY/);
+    expect(() => readEnv({ ...base, PLACES_PROVIDER: "google" })).toThrow(
+      /GOOGLE_MAPS_API_KEY/,
+    );
     const env = readEnv({
       ...base,
       GEOCODING_PROVIDER: "google",

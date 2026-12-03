@@ -13,6 +13,12 @@ test("crear, planificar, ver el itinerario y preguntar", async ({
   expect(health.ok()).toBe(true);
 
   await page.goto("/");
+  await expect(
+    page.getByRole("heading", {
+      name: "Planifica un viaje con lugares reales y un mapa claro",
+    }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Crear tu viaje" }).click();
   await expect(page.getByRole("link", { name: "TravelMind" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Asistente" })).toBeVisible();
 
@@ -53,8 +59,8 @@ test("crear, planificar, ver el itinerario y preguntar", async ({
   expect((await generated).ok()).toBe(true);
 
   await expect(page.getByText("Día 1 · Day 1")).toBeVisible();
-  await expect(page.getByText("Kyoto National Museum")).toBeVisible();
   await expect(page.getByText("Kiyomizu-dera").first()).toBeVisible();
+  await expect(page.getByText(/Revisión 1/)).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Avisos del itinerario" }),
   ).toBeVisible();

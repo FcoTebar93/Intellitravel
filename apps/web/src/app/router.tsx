@@ -1,15 +1,20 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { DEMO_TRIP_ID } from "@travelmind/contracts";
+import { LandingPage } from "../features/landing/LandingPage.js";
 import { WorkspacePage } from "../features/workspace/WorkspacePage.js";
 
 export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<WorkspacePage />}>
-          <Route index element={null} />
-          <Route path="trips/new" element={<Navigate to="/" replace />} />
-          <Route path="trips/:tripId" element={null} />
-        </Route>
+        <Route path="/" element={<LandingPage />} />
+        <Route
+          path="/demo"
+          element={<Navigate to={`/trips/${DEMO_TRIP_ID}`} replace />}
+        />
+        <Route path="/trips/new" element={<WorkspacePage />} />
+        <Route path="/trips/:tripId" element={<WorkspacePage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
