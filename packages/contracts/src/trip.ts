@@ -69,6 +69,11 @@ export const tripSchema = z.object({
 
 export const tripIdSchema = z.uuid({ error: "Trip id must be a UUID." });
 
+export const listTripsResponseSchema = z.object({
+  trips: z.array(tripSchema).max(50),
+});
+
 export type Pace = z.infer<typeof paceSchema>;
 export type CreateTripRequest = z.infer<typeof createTripRequestSchema>;
 export type Trip = z.infer<typeof tripSchema>;
+export type ListTripsResponse = z.infer<typeof listTripsResponseSchema>;

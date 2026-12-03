@@ -57,6 +57,11 @@ export const postTripMessageResponseSchema = z.object({
   itineraryUpdated: z.boolean(),
 });
 
+/** Most recent messages for a trip, oldest first. */
+export const listTripMessagesResponseSchema = z.object({
+  messages: z.array(conversationMessageSchema).max(50),
+});
+
 export const intentClassificationSchema = z.object({
   intent: assistantIntentSchema,
   placeNameHint: z.string().trim().min(1).max(120).nullable(),
@@ -76,5 +81,8 @@ export type PostTripMessageRequest = z.infer<
 >;
 export type PostTripMessageResponse = z.infer<
   typeof postTripMessageResponseSchema
+>;
+export type ListTripMessagesResponse = z.infer<
+  typeof listTripMessagesResponseSchema
 >;
 export type IntentClassification = z.infer<typeof intentClassificationSchema>;

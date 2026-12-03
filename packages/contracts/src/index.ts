@@ -17,6 +17,7 @@ export {
   conversationMessageRoleSchema,
   conversationMessageSchema,
   intentClassificationSchema,
+  listTripMessagesResponseSchema,
   postTripMessageRequestSchema,
   postTripMessageResponseSchema,
 } from "./conversation.js";
@@ -27,6 +28,7 @@ export type {
   ConversationMessageMetadata,
   ConversationMessageRole,
   IntentClassification,
+  ListTripMessagesResponse,
   PostTripMessageRequest,
   PostTripMessageResponse,
 } from "./conversation.js";
@@ -43,6 +45,8 @@ export {
 export type { HealthResponse } from "./health.js";
 export { categoriesFromInterests } from "./interest-categories.js";
 export {
+  editItineraryRequestSchema,
+  editItineraryResponseSchema,
   generateItineraryRequestSchema,
   itineraryDaySchema,
   itineraryProposalSchema,
@@ -55,6 +59,8 @@ export {
   routeSegmentSchema,
 } from "./itinerary.js";
 export type {
+  EditItineraryRequest,
+  EditItineraryResponse,
   GenerateItineraryRequest,
   Itinerary,
   ItineraryDay,
@@ -105,11 +111,17 @@ export type {
 } from "./route.js";
 export {
   createTripRequestSchema,
+  listTripsResponseSchema,
   paceSchema,
   transportModeSchema,
   tripIdSchema,
   tripSchema,
 } from "./trip.js";
-export type { CreateTripRequest, Pace, Trip } from "./trip.js";
+export type {
+  CreateTripRequest,
+  ListTripsResponse,
+  Pace,
+  Trip,
+} from "./trip.js";
 export { applyUserMessage, emptyDraft, replyAboutTrip } from "./travel-turn.js";
 export type { AssistantTurn, TripDraft } from "./travel-turn.js";

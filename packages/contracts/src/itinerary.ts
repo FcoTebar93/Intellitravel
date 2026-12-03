@@ -120,6 +120,32 @@ export const generateItineraryRequestSchema = z.object({
   additionalInstructions: z.string().trim().max(500).optional().default(""),
 });
 
+/** Structured itinerary edit from the UI (Epic 8.2). */
+export const editItineraryRequestSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("remove"),
+    placeId: z.uuid(),
+    dayNumber: z.number().int().min(1).max(7).optional(),
+  }),
+  z.object({
+    action: z.literal("add"),
+    placeId: z.uuid(),
+    dayNumber: z.number().int().min(1).max(7),
+  }),
+  z.object({
+    action: z.literal("move"),
+    placeId: z.uuid(),
+    dayNumber: z.number().int().min(1).max(7),
+  }),
+]);
+
+export const editItineraryResponseSchema = z.object({
+  reply: z.string().max(4000),
+  clarification: z.boolean(),
+  itineraryUpdated: z.boolean(),
+  itinerary: itinerarySchema.nullable(),
+});
+
 /** Structured stop selection returned by a language model. Never trusted as-is. */
 export const itineraryStopProposalSchema = z.object({
   placeId: z.uuid(),
@@ -143,3 +169,5 @@ export type Itinerary = z.infer<typeof itinerarySchema>;
 export type GenerateItineraryRequest = z.infer<
   typeof generateItineraryRequestSchema
 >;
+export type EditItineraryRequest = z.infer<typeof editItineraryRequestSchema>;
+export type EditItineraryResponse = z.infer<typeof editItineraryResponseSchema>;
