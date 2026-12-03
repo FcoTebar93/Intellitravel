@@ -8,7 +8,10 @@ import type {
   TravelMode,
 } from "@travelmind/contracts";
 import { randomUUID } from "node:crypto";
-import type { RoutingProvider } from "../../routing/routing-provider.js";
+import {
+  RoutingRequestError,
+  type RoutingProvider,
+} from "../../routing/routing-provider.js";
 import {
   estimateWalkingSeconds,
   evaluateDayBudget,
@@ -28,6 +31,11 @@ export interface PlannedDayStop {
   reason: string;
 }
 
+/** Shared across days so a 429 stops further routing calls in this generation. */
+export interface RoutingQuotaState {
+  limited: boolean;
+}
+
 /**
  * Builds one day with fresh stop and segment ids and recalculated routes.
  * A failing mode becomes an unavailable estimate; it does not abort the day.
@@ -40,8 +48,10 @@ export async function buildItineraryDay(
     stops: readonly PlannedDayStop[];
     warnings: string[];
     unavailableModes: Map<TravelMode, number>;
+    routingQuota?: RoutingQuotaState;
   },
 ): Promise<ItineraryDay> {
+  const routingQuota = input.routingQuota ?? { limited: false };
   const stops: ItineraryStop[] = input.stops
     .slice(0, MAX_STOPS_PER_DAY)
     .map((candidate, index) => ({
@@ -76,6 +86,7 @@ export async function buildItineraryDay(
       from,
       to,
       input.unavailableModes,
+      routingQuota,
     );
     segments.push(segment);
     walkingSeconds.push(
@@ -112,14 +123,28 @@ async function buildSegment(
   from: ItineraryStop,
   to: ItineraryStop,
   unavailableModes: Map<TravelMode, number>,
+  routingQuota: RoutingQuotaState,
 ): Promise<RouteSegment> {
   const waypoints = [from.place, to.place].map((place) => ({
     latitude: place.latitude,
     longitude: place.longitude,
   }));
-  const responses = await Promise.all(
-    travelModes.map((mode) => tryRoute(routing, mode, waypoints)),
-  );
+
+  const responses: Array<RouteResponse | null> = [];
+  // Serial per mode so a 429 can stop the rest of this generation.
+  for (const mode of travelModes) {
+    if (routingQuota.limited) {
+      responses.push(null);
+      continue;
+    }
+    const result = await tryRoute(routing, mode, waypoints);
+    if (result.rateLimited) {
+      routingQuota.limited = true;
+      responses.push(null);
+      continue;
+    }
+    responses.push(result.response);
+  }
 
   const estimates: Record<TravelMode, ModeEstimate> = {
     walking: unavailable(),
@@ -157,7 +182,7 @@ async function buildSegment(
     geometry: geometries.walking,
     provider: routing.provider,
     calculatedAt: new Date().toISOString(),
-    isEstimate: available.every((response) => response.isEstimate),
+    isEstimate: available.length === 0 || available.every((response) => response.isEstimate),
   };
 }
 
@@ -165,15 +190,19 @@ async function tryRoute(
   routing: RoutingProvider,
   mode: TravelMode,
   waypoints: Array<{ latitude: number; longitude: number }>,
-): Promise<RouteResponse | null> {
+): Promise<{ response: RouteResponse | null; rateLimited: boolean }> {
   try {
-    return await routing.route({
+    const response = await routing.route({
       mode,
       waypoints,
       includeGeometry: true,
     });
-  } catch {
-    return null;
+    return { response, rateLimited: false };
+  } catch (error) {
+    if (error instanceof RoutingRequestError && error.reason === "rate-limited") {
+      return { response: null, rateLimited: true };
+    }
+    return { response: null, rateLimited: false };
   }
 }
 

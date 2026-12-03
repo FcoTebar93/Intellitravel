@@ -13,6 +13,8 @@ export type RouteLine = NonNullable<RouteSegment["geometry"]>;
 export interface DayRouteLine {
   dayNumber: number;
   geometry: RouteLine;
+  /** True when the provider had no polyline and we drew stop-to-stop. */
+  isFallback?: boolean;
 }
 
 export interface ItineraryStopMarker {
@@ -156,14 +158,34 @@ export function collectModeLines(
     if (dayNumber != null && day.dayNumber !== dayNumber) {
       continue;
     }
-    for (const segment of day.segments) {
-      const geometry = segmentGeometryForMode(segment, mode);
+    for (let index = 1; index < day.stops.length; index += 1) {
+      const from = day.stops[index - 1];
+      const to = day.stops[index];
+      if (!from || !to) {
+        continue;
+      }
+      const segment = segmentBeforeStop(day, to);
+      const geometry = segment
+        ? segmentGeometryForMode(segment, mode)
+        : null;
       if (geometry) {
         lines.push({
           dayNumber: day.dayNumber,
           geometry,
         });
+        continue;
       }
+      lines.push({
+        dayNumber: day.dayNumber,
+        isFallback: true,
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [from.place.longitude, from.place.latitude],
+            [to.place.longitude, to.place.latitude],
+          ],
+        },
+      });
     }
   }
   return lines;

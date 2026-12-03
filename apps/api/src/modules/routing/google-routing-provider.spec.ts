@@ -51,6 +51,24 @@ describe("GoogleRoutingProvider", () => {
     );
   });
 
+  it("keeps estimates when the polyline is missing", () => {
+    const route = readGoogleRoute(
+      {
+        routes: [
+          {
+            distanceMeters: 100,
+            duration: "80s",
+          },
+        ],
+      },
+      "walking",
+      true,
+    );
+    expect(route.distanceMeters).toBe(100);
+    expect(route.durationSeconds).toBe(80);
+    expect(route.geometry).toBeNull();
+  });
+
   it("posts computeRoutes and does not log the key into the body", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json({

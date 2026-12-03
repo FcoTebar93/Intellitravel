@@ -312,10 +312,14 @@ export function TripMap({
           return;
         }
         applyLines(map, itineraryLines);
+        const usedFallback = itineraryLines.some((line) => line.isFallback);
+        const modeLabel = travelModeLabel(travelMode).toLowerCase();
+        const dayLabel =
+          selectedDayNumber != null ? ` del día ${selectedDayNumber}` : "";
         setRouteNote(
-          selectedDayNumber != null
-            ? `Ruta ${travelModeLabel(travelMode).toLowerCase()} del día ${selectedDayNumber} (estimación del proveedor).`
-            : `Rutas ${travelModeLabel(travelMode).toLowerCase()} del itinerario (estimación del proveedor).`,
+          usedFallback
+            ? `Ruta ${modeLabel}${dayLabel}: algunos tramos van en línea recta porque el proveedor no devolvió geometría (cuota o error de rutas).`
+            : `Ruta ${modeLabel}${dayLabel} (estimación del proveedor).`,
         );
       };
 

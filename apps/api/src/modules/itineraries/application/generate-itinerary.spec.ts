@@ -82,6 +82,20 @@ class ModeFailingRouting implements RoutingProvider {
   }
 }
 
+class RateLimitedRouting implements RoutingProvider {
+  readonly provider = "mock" as const;
+  readonly calls: RouteRequest["mode"][] = [];
+
+  route(input: RouteRequest): Promise<RouteResponse> {
+    this.calls.push(input.mode);
+    return Promise.reject(new RoutingRequestError("rate-limited"));
+  }
+
+  routeWalking(): Promise<WalkingRouteResponse> {
+    return Promise.reject(new RoutingRequestError("rate-limited"));
+  }
+}
+
 function setup(options: {
   trip?: Trip;
   places?: Place[];
@@ -269,6 +283,27 @@ describe("GenerateItinerary", () => {
         .every((s) => s.openingStatus === "unknown"),
     ).toBe(true);
     expect(repository.saved[0]?.places).toHaveLength(8);
+  });
+
+  it("stops further routing after a rate limit and warns", async () => {
+    const routing = new RateLimitedRouting();
+    const { useCase, repository } = setup({
+      trip: buildTrip({ durationDays: 1 }),
+      places: museums(3),
+      routing,
+    });
+
+    const result = await useCase.execute("id", noInstructions);
+
+    expect(routing.calls).toEqual(["walking"]);
+    expect(result.warnings).toContain(
+      "Routing quota or rate limit reached; later segments have no route estimates. Try again later or raise the Routes API quota.",
+    );
+    expect(
+      repository.saved[0]?.days
+        .flatMap((day) => day.segments)
+        .every((segment) => segment.geometry === null),
+    ).toBe(true);
   });
 
   it("requests geometry for every travel mode", async () => {

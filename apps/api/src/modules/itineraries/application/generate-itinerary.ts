@@ -31,7 +31,10 @@ import {
   stopsPerDayForPace,
   visitMinutesFor,
 } from "../domain/pace.js";
-import { buildItineraryDay } from "./itinerary-day-builder.js";
+import {
+  buildItineraryDay,
+  type RoutingQuotaState,
+} from "./itinerary-day-builder.js";
 import {
   rankPlacesByInterests,
   type RankedPlace,
@@ -133,6 +136,7 @@ export class GenerateItinerary {
       warnings,
     });
     const unavailableModes = new Map<TravelMode, number>();
+    const routingQuota: RoutingQuotaState = { limited: false };
     const days: ItineraryDay[] = [];
 
     for (const [index, plannedDay] of plan.days.entries()) {
@@ -161,10 +165,21 @@ export class GenerateItinerary {
       }
 
       days.push(
-        await this.buildDay(dayNumber, kept, warnings, unavailableModes),
+        await this.buildDay(
+          dayNumber,
+          kept,
+          warnings,
+          unavailableModes,
+          routingQuota,
+        ),
       );
     }
 
+    if (routingQuota.limited) {
+      warnings.push(
+        "Routing quota or rate limit reached; later segments have no route estimates. Try again later or raise the Routes API quota.",
+      );
+    }
     for (const [mode, count] of unavailableModes) {
       warnings.push(
         `${mode} estimates were unavailable for ${count} segment(s).`,
@@ -269,6 +284,7 @@ export class GenerateItinerary {
     candidates: readonly Candidate[],
     warnings: string[],
     unavailableModes: Map<TravelMode, number>,
+    routingQuota: RoutingQuotaState,
   ): Promise<ItineraryDay> {
     return buildItineraryDay(this.routing, {
       dayNumber,
@@ -280,6 +296,7 @@ export class GenerateItinerary {
       })),
       warnings,
       unavailableModes,
+      routingQuota,
     });
   }
 }

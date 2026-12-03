@@ -77,37 +77,28 @@ export class GoogleRoutingProvider implements RoutingProvider {
   }
 
   private async requestRoute(input: RouteRequest): Promise<RouteResponse> {
-    await this.waitForSlot();
     const origin = input.waypoints[0];
     const destination = input.waypoints[input.waypoints.length - 1];
     if (!origin || !destination) {
       throw new RoutingRequestError("malformed");
     }
 
-    let response: Response;
-    try {
-      response = await this.fetchImpl(routesUrl, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "X-Goog-Api-Key": this.settings.apiKey,
-          "X-Goog-FieldMask": fieldMask,
-        },
-        body: JSON.stringify({
-          origin: latLng(origin),
-          destination: latLng(destination),
-          intermediates: input.waypoints.slice(1, -1).map(latLng),
-          travelMode: googleTravelMode[input.mode],
-          ...(input.mode === "transit"
-            ? { departureTime: new Date().toISOString() }
-            : {}),
-        }),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
-      throw new RoutingRequestError("unavailable");
-    }
+    const payload = JSON.stringify({
+      origin: latLng(origin),
+      destination: latLng(destination),
+      intermediates: input.waypoints.slice(1, -1).map(latLng),
+      travelMode: googleTravelMode[input.mode],
+      ...(input.mode === "transit"
+        ? { departureTime: new Date().toISOString() }
+        : {}),
+    });
 
+    let response = await this.fetchRoutes(payload);
+    // One soft retry helps transient QPS 429s; daily quota still fails after this.
+    if (response.status === 429) {
+      await sleep(2000);
+      response = await this.fetchRoutes(payload);
+    }
     if (response.status === 429) {
       throw new RoutingRequestError("rate-limited");
     }
@@ -123,6 +114,24 @@ export class GoogleRoutingProvider implements RoutingProvider {
     }
 
     return readGoogleRoute(body, input.mode, input.includeGeometry);
+  }
+
+  private async fetchRoutes(payload: string): Promise<Response> {
+    await this.waitForSlot();
+    try {
+      return await this.fetchImpl(routesUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Goog-Api-Key": this.settings.apiKey,
+          "X-Goog-FieldMask": fieldMask,
+        },
+        body: payload,
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new RoutingRequestError("unavailable");
+    }
   }
 
   private waitForSlot(): Promise<void> {
@@ -146,6 +155,12 @@ function latLng(point: { latitude: number; longitude: number }) {
       latLng: { latitude: point.latitude, longitude: point.longitude },
     },
   };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 export function readGoogleRoute(
@@ -183,14 +198,13 @@ export function readGoogleRoute(
   let geometry: RouteResponse["geometry"] = null;
   if (includeGeometry) {
     const encoded = record.polyline?.encodedPolyline;
-    if (typeof encoded !== "string") {
-      throw new RoutingRequestError("malformed");
+    if (typeof encoded === "string") {
+      const coordinates = decodeEncodedPolyline(encoded);
+      if (coordinates.length >= 2) {
+        geometry = { type: "LineString", coordinates };
+      }
     }
-    const coordinates = decodeEncodedPolyline(encoded);
-    if (coordinates.length < 2) {
-      throw new RoutingRequestError("malformed");
-    }
-    geometry = { type: "LineString", coordinates };
+    // Keep distance/duration even if the polyline is missing.
   }
 
   return {

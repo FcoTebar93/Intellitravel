@@ -114,13 +114,29 @@ describe("routeColorForDay", () => {
 });
 
 describe("collectWalkingLines", () => {
+  const stop = (
+    id: string,
+    latitude: number,
+    longitude: number,
+  ) => ({
+    id,
+    place: { latitude, longitude },
+  });
+
   it("conserva el día de cada geometría", () => {
+    const a = stop("11111111-1111-4111-8111-111111111111", 0, 0);
+    const b = stop("22222222-2222-4222-8222-222222222222", 1, 1);
+    const c = stop("33333333-3333-4333-8333-333333333333", 2, 2);
+    const d = stop("44444444-4444-4444-8444-444444444444", 3, 3);
     const itinerary = {
       days: [
         {
           dayNumber: 1,
+          stops: [a, b],
           segments: [
             {
+              fromStopId: a.id,
+              toStopId: b.id,
               geometry: {
                 type: "LineString",
                 coordinates: [
@@ -133,8 +149,11 @@ describe("collectWalkingLines", () => {
         },
         {
           dayNumber: 2,
+          stops: [c, d],
           segments: [
             {
+              fromStopId: c.id,
+              toStopId: d.id,
               geometry: {
                 type: "LineString",
                 coordinates: [
@@ -143,7 +162,6 @@ describe("collectWalkingLines", () => {
                 ],
               },
             },
-            { geometry: null },
           ],
         },
       ],
@@ -174,12 +192,19 @@ describe("collectWalkingLines", () => {
   });
 
   it("filtra las geometrías del día seleccionado", () => {
+    const a = stop("11111111-1111-4111-8111-111111111111", 0, 0);
+    const b = stop("22222222-2222-4222-8222-222222222222", 1, 1);
+    const c = stop("33333333-3333-4333-8333-333333333333", 2, 2);
+    const d = stop("44444444-4444-4444-8444-444444444444", 3, 3);
     const itinerary = {
       days: [
         {
           dayNumber: 1,
+          stops: [a, b],
           segments: [
             {
+              fromStopId: a.id,
+              toStopId: b.id,
               geometry: {
                 type: "LineString",
                 coordinates: [
@@ -192,8 +217,11 @@ describe("collectWalkingLines", () => {
         },
         {
           dayNumber: 2,
+          stops: [c, d],
           segments: [
             {
+              fromStopId: c.id,
+              toStopId: d.id,
               geometry: {
                 type: "LineString",
                 coordinates: [
@@ -223,7 +251,15 @@ describe("collectWalkingLines", () => {
 });
 
 describe("collectModeLines", () => {
-  it("elige la polilínea del modo pedido", () => {
+  it("elige la polilínea del modo pedido y usa línea recta si falta", () => {
+    const stopA = {
+      id: "11111111-1111-4111-8111-111111111111",
+      place: { latitude: 40.4, longitude: -3.7 },
+    };
+    const stopB = {
+      id: "22222222-2222-4222-8222-222222222222",
+      place: { latitude: 40.41, longitude: -3.71 },
+    };
     const walking = {
       type: "LineString" as const,
       coordinates: [
@@ -242,8 +278,11 @@ describe("collectModeLines", () => {
       days: [
         {
           dayNumber: 1,
+          stops: [stopA, stopB],
           segments: [
             {
+              fromStopId: stopA.id,
+              toStopId: stopB.id,
               geometry: walking,
               geometries: {
                 walking,
@@ -260,6 +299,18 @@ describe("collectModeLines", () => {
     expect(collectModeLines(itinerary, "cycling", 1)).toEqual([
       { dayNumber: 1, geometry: cycling },
     ]);
-    expect(collectModeLines(itinerary, "driving", 1)).toEqual([]);
+    expect(collectModeLines(itinerary, "driving", 1)).toEqual([
+      {
+        dayNumber: 1,
+        isFallback: true,
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [-3.7, 40.4],
+            [-3.71, 40.41],
+          ],
+        },
+      },
+    ]);
   });
 });

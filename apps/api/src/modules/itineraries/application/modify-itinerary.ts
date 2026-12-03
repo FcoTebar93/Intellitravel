@@ -351,6 +351,7 @@ export class ModifyItinerary {
         !mentionsAffectedDay(warning, affected),
     );
     const unavailableModes = new Map<TravelMode, number>();
+    const routingQuota = { limited: false };
     const days: ItineraryDay[] = [];
 
     for (const day of input.itinerary.days) {
@@ -362,6 +363,7 @@ export class ModifyItinerary {
             stops: input.drafts.get(day.dayNumber) ?? [],
             warnings,
             unavailableModes,
+            routingQuota,
           }),
         );
       } else {
@@ -369,6 +371,11 @@ export class ModifyItinerary {
       }
     }
 
+    if (routingQuota.limited) {
+      warnings.push(
+        "Routing quota or rate limit reached; later segments have no route estimates. Try again later or raise the Routes API quota.",
+      );
+    }
     for (const [mode, count] of unavailableModes) {
       warnings.push(
         `${mode} estimates were unavailable for ${count} segment(s).`,
