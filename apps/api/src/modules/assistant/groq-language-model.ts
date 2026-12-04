@@ -12,6 +12,7 @@ import {
   proposalPromptFor,
   replyPromptFor,
   type ClassifyIntentInput,
+  type ConversationTurn,
   type ExplainPlaceInput,
   type LanguageModel,
   type ProposeItineraryInput,
@@ -76,11 +77,18 @@ export class GroqLanguageModel implements LanguageModel {
     private readonly fetchImpl: typeof fetch,
   ) {}
 
-  async generateReply(facts: string, travelerText: string): Promise<string> {
+  async generateReply(
+    facts: string,
+    travelerText: string,
+    recentMessages: readonly ConversationTurn[] = [],
+  ): Promise<string> {
     const body = await this.chat(
       {
         messages: [
-          { role: "user", content: replyPromptFor(facts, travelerText) },
+          {
+            role: "user",
+            content: replyPromptFor(facts, travelerText, recentMessages),
+          },
         ],
         max_tokens: 1024,
       },

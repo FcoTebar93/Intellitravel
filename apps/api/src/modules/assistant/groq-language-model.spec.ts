@@ -69,6 +69,7 @@ describe("GroqLanguageModel", () => {
         hasTrip: true,
         placeIdSelected: false,
         placeNames: ["Kiyomizu"],
+        recentMessages: [],
       }),
     ).resolves.toEqual({
       intent: "ask_about_place",

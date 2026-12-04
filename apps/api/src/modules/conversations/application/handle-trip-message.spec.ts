@@ -397,6 +397,51 @@ describe("HandleTripMessage", () => {
       expect(search).not.toHaveBeenCalled();
     });
 
+    it("keeps the previous place on a referential follow-up", async () => {
+      const nishiki = buildPlace("node:1003", {
+        name: "Nishiki Market Restaurant",
+        category: "restaurant",
+      });
+      const { useCase, trip, search } = setup({
+        itineraryPlaces: [kiyomizu, nishiki],
+        catalog: [kiyomizu, nishiki],
+      });
+
+      await useCase.execute(trip.id, {
+        text: "¿Qué sabes de Kiyomizu-dera?",
+      });
+      const followUp = await useCase.execute(trip.id, {
+        text: "¿Y desde ahí cuánto se tarda a pie al mercado?",
+      });
+
+      expect(followUp.intent).toBe("ask_about_place");
+      expect(followUp.reply).toContain("Kiyomizu-dera");
+      expect(followUp.reply).not.toMatch(/Nishiki Market Restaurant/i);
+      expect(search).not.toHaveBeenCalled();
+    });
+
+    it("answers about both places when the traveler says ellos", async () => {
+      const { useCase, trip, search } = setup({
+        itineraryPlaces: [museum, kiyomizu],
+        catalog: [museum, kiyomizu],
+      });
+
+      await useCase.execute(trip.id, {
+        text: "¿Qué sabes del Kyoto National Museum?",
+      });
+      await useCase.execute(trip.id, {
+        text: "¿Qué sabes de Kiyomizu-dera?",
+      });
+      const followUp = await useCase.execute(trip.id, {
+        text: "¿Qué tienen en común ellos?",
+      });
+
+      expect(followUp.intent).toBe("ask_about_place");
+      expect(followUp.reply).toContain("Kiyomizu-dera");
+      expect(followUp.reply).toContain("Kyoto National Museum");
+      expect(search).not.toHaveBeenCalled();
+    });
+
     it("falls back to the stored itinerary snapshot when the catalog was reset", async () => {
       const { useCase, trip } = setup({ itineraryPlaces: [kiyomizu] });
 
@@ -599,6 +644,38 @@ describe("HandleTripMessage", () => {
     expect(response.modelUsed).toBe(false);
     expect(response.reply).toContain("He quitado");
     expect(itinerariesRepository.saveRevision).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps referential follow-ups even when the model drops the place", async () => {
+    const model: LanguageModel = {
+      provider: "gemini",
+      generateReply: () => Promise.resolve("no"),
+      classifyIntent: () =>
+        Promise.resolve({
+          intent: "general_travel_question",
+          placeNameHint: null,
+        }),
+      explainPlace: () =>
+        Promise.resolve("Sobre Kiyomizu-dera desde el modelo."),
+      proposeItinerary: () =>
+        Promise.reject(new GeminiRequestError("unavailable")),
+    };
+    const { useCase, trip } = setup({
+      itineraryPlaces: [kiyomizu],
+      catalog: [kiyomizu],
+      model,
+    });
+
+    await useCase.execute(trip.id, {
+      text: "¿Qué sabes de Kiyomizu-dera?",
+    });
+    const followUp = await useCase.execute(trip.id, {
+      text: "¿Y desde ahí cuánto se tarda a pie al mercado?",
+    });
+
+    expect(followUp.intent).toBe("ask_about_place");
+    expect(followUp.modelUsed).toBe(true);
+    expect(followUp.reply).toContain("Kiyomizu-dera");
   });
 
   it("asks which place to add when the request names none", async () => {

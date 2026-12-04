@@ -11,9 +11,16 @@ import type {
 } from "@travelmind/contracts";
 import {
   LanguageModelRequestError,
+  maxRecentConversationMessages,
+  type ConversationTurn,
   type LanguageModel,
 } from "../../assistant/language-model.js";
-import { classifyIntentByRules } from "../../assistant/intent-rules.js";
+import {
+  classifyIntentByRules,
+  isPluralReferentialFollowUp,
+  isReferentialFollowUp,
+  recentPlaceHints,
+} from "../../assistant/intent-rules.js";
 import {
   buildPlaceFacts,
   sanitizeFactText,
@@ -101,6 +108,13 @@ export class HandleTripMessage {
       ? this.getPlace.execute(request.placeId)
       : null;
 
+    // Load prior turns before appending so the model sees continuity.
+    const prior = await this.conversation.listByTrip(
+      trip.id,
+      maxRecentConversationMessages,
+    );
+    const recentMessages = toConversationTurns(prior);
+
     const userMessage = await this.conversation.append({
       tripId: trip.id,
       role: "user",
@@ -117,6 +131,7 @@ export class HandleTripMessage {
       placeNames: known
         .map((place) => place.facts.name)
         .slice(0, maxKnownPlaceNames),
+      recentMessages,
     });
 
     const outcome = await this.dispatch(
@@ -126,6 +141,7 @@ export class HandleTripMessage {
       itinerary,
       known,
       selected,
+      recentMessages,
     );
 
     const intent = classified.classification.intent;
@@ -166,16 +182,20 @@ export class HandleTripMessage {
   private async classify(
     input: Parameters<LanguageModel["classifyIntent"]>[0],
   ): Promise<{ classification: IntentClassification; modelUsed: boolean }> {
+    const normalized = {
+      ...input,
+      recentMessages: input.recentMessages ?? [],
+    };
     if (this.model.provider === "mock") {
       return {
-        classification: await this.model.classifyIntent(input),
+        classification: await this.model.classifyIntent(normalized),
         modelUsed: false,
       };
     }
 
     try {
-      const classification = await this.model.classifyIntent(input);
-      const ruled = classifyIntentByRules(input);
+      const classification = await this.model.classifyIntent(normalized);
+      const ruled = classifyIntentByRules(normalized);
       // An explicit add/remove/move wins over a model that calls it a question.
       if (
         ruled.intent === "modify_itinerary" &&
@@ -189,10 +209,30 @@ export class HandleTripMessage {
           modelUsed: false,
         };
       }
+      // Deixis («ahí», «ellos», …): rules beat a model that drops the place.
+      if (
+        isReferentialFollowUp(normalized.text) &&
+        ruled.intent === "ask_about_place" &&
+        ruled.placeNameHint !== null &&
+        (classification.intent !== "ask_about_place" ||
+          classification.placeNameHint === null)
+      ) {
+        return {
+          classification: {
+            intent: "ask_about_place",
+            placeNameHint:
+              classification.placeNameHint ?? ruled.placeNameHint,
+          },
+          modelUsed: false,
+        };
+      }
       return { classification, modelUsed: true };
     } catch (error) {
       logModelFailure("classification", error);
-      return { classification: classifyIntentByRules(input), modelUsed: false };
+      return {
+        classification: classifyIntentByRules(normalized),
+        modelUsed: false,
+      };
     }
   }
 
@@ -203,6 +243,7 @@ export class HandleTripMessage {
     itinerary: Itinerary | null,
     known: KnownPlace[],
     selectedPlace: Place | null,
+    recentMessages: readonly ConversationTurn[],
   ): Promise<Outcome> {
     const selected = selectedPlace ? toResolved(selectedPlace) : null;
     switch (classification.intent) {
@@ -213,6 +254,7 @@ export class HandleTripMessage {
           classification.placeNameHint,
           known,
           selected,
+          recentMessages,
         );
       case "plan_trip":
         return planTrip(trip, itinerary);
@@ -225,7 +267,7 @@ export class HandleTripMessage {
           selectedPlace,
         );
       case "general_travel_question":
-        return this.generalQuestion(trip, request.text);
+        return this.generalQuestion(trip, request.text, recentMessages);
       case "unknown":
         return {
           reply:
@@ -274,7 +316,24 @@ export class HandleTripMessage {
     hint: string | null,
     known: KnownPlace[],
     selected: ResolvedPlace | null,
+    recentMessages: readonly ConversationTurn[],
   ): Promise<Outcome> {
+    const knownNames = known.map((place) => place.facts.name);
+    const pluralHints =
+      !selected && isPluralReferentialFollowUp(request.text)
+        ? recentPlaceHints(recentMessages, knownNames, 2)
+        : [];
+
+    if (pluralHints.length >= 2) {
+      return this.askAboutPlaces(
+        trip,
+        request,
+        pluralHints,
+        known,
+        recentMessages,
+      );
+    }
+
     const resolution: PlaceResolution = selected
       ? { kind: "found", place: selected }
       : await this.resolvePlace(trip, hint, known);
@@ -299,81 +358,143 @@ export class HandleTripMessage {
       };
     }
 
-    const sources = [...resolution.place.sources];
-    const localityHint =
-      trip.destinationName ??
-      trip.destinationQuery ??
-      resolution.place.facts.address;
-    // Optional Wikipedia / official museum / place website; failures leave base facts.
-    const [enrichment, officialSite, websitePage] = await Promise.all([
-      this.getPlaceDetails.enrich(resolution.place.facts, { localityHint }),
-      this.getPlaceDetails.enrichOfficialSite({
-        name: resolution.place.facts.name,
-        category: resolution.place.facts.category,
-      }),
-      this.getPlaceDetails.enrichWebsite({
-        name: resolution.place.facts.name,
-        website: resolution.place.facts.website ?? null,
-      }),
-    ]);
-    if (
-      enrichment?.sourceUrl &&
-      !sources.some((source) => source.url === enrichment.sourceUrl)
-    ) {
-      sources.push({
-        label: enrichment.sourceLabel,
-        url: enrichment.sourceUrl,
-      });
+    return this.explainResolvedPlaces(
+      trip,
+      request,
+      [resolution.place],
+      recentMessages,
+    );
+  }
+
+  /** Compare / summarize several places just named in the thread («ellos»). */
+  private async askAboutPlaces(
+    trip: Trip,
+    request: PostTripMessageRequest,
+    hints: readonly string[],
+    known: KnownPlace[],
+    recentMessages: readonly ConversationTurn[],
+  ): Promise<Outcome> {
+    const resolved: ResolvedPlace[] = [];
+    for (const name of hints) {
+      const resolution = await this.resolvePlace(trip, name, known);
+      if (resolution.kind === "found") {
+        resolved.push(resolution.place);
+      }
     }
-    if (officialSite?.sourceUrl) {
-      sources.push({
-        label: officialSite.sourceLabel,
-        url: officialSite.sourceUrl,
-      });
+    if (resolved.length === 0) {
+      return {
+        reply:
+          "¿Sobre qué lugares quieres que te cuente? Nómbralos o selecciónalos en el mapa.",
+        sources: [],
+        clarification: true,
+        modelUsed: false,
+      };
     }
-    if (websitePage?.sourceUrl) {
-      sources.push({
-        label: websitePage.sourceLabel,
-        url: websitePage.sourceUrl,
-      });
+    return this.explainResolvedPlaces(
+      trip,
+      request,
+      resolved,
+      recentMessages,
+    );
+  }
+
+  private async explainResolvedPlaces(
+    trip: Trip,
+    request: PostTripMessageRequest,
+    places: readonly ResolvedPlace[],
+    recentMessages: readonly ConversationTurn[],
+  ): Promise<Outcome> {
+    const localityHint = trip.destinationName ?? trip.destinationQuery;
+    const sources: AssistantSource[] = [];
+    const factBlocks: string[] = [];
+
+    for (const place of places) {
+      for (const source of place.sources) {
+        if (
+          source.url === null ||
+          !sources.some((entry) => entry.url === source.url)
+        ) {
+          sources.push(source);
+        }
+      }
+      const [enrichment, officialSite, websitePage] = await Promise.all([
+        this.getPlaceDetails.enrich(place.facts, {
+          localityHint: localityHint ?? place.facts.address,
+        }),
+        this.getPlaceDetails.enrichOfficialSite({
+          name: place.facts.name,
+          category: place.facts.category,
+        }),
+        this.getPlaceDetails.enrichWebsite({
+          name: place.facts.name,
+          website: place.facts.website ?? null,
+        }),
+      ]);
+      if (
+        enrichment?.sourceUrl &&
+        !sources.some((source) => source.url === enrichment.sourceUrl)
+      ) {
+        sources.push({
+          label: enrichment.sourceLabel,
+          url: enrichment.sourceUrl,
+        });
+      }
+      if (officialSite?.sourceUrl) {
+        sources.push({
+          label: officialSite.sourceLabel,
+          url: officialSite.sourceUrl,
+        });
+      }
+      if (websitePage?.sourceUrl) {
+        sources.push({
+          label: websitePage.sourceLabel,
+          url: websitePage.sourceUrl,
+        });
+      }
+      factBlocks.push(
+        buildPlaceFacts({
+          ...place.facts,
+          wikipediaUrl: enrichment?.sourceUrl ?? place.facts.wikipediaUrl,
+          wikipediaExtract: enrichment?.extract ?? null,
+          officialSiteExtract: officialSite?.extract ?? null,
+          officialSiteUrl: officialSite?.sourceUrl ?? null,
+          officialSiteLabel: officialSite?.sourceLabel ?? null,
+          websitePageExtract: websitePage?.extract ?? null,
+          websitePageUrl: websitePage?.sourceUrl ?? null,
+          websitePageLabel: websitePage?.sourceLabel ?? null,
+        }),
+      );
     }
-    const placeFacts = buildPlaceFacts({
-      ...resolution.place.facts,
-      wikipediaUrl:
-        enrichment?.sourceUrl ?? resolution.place.facts.wikipediaUrl,
-      wikipediaExtract: enrichment?.extract ?? null,
-      officialSiteExtract: officialSite?.extract ?? null,
-      officialSiteUrl: officialSite?.sourceUrl ?? null,
-      officialSiteLabel: officialSite?.sourceLabel ?? null,
-      websitePageExtract: websitePage?.extract ?? null,
-      websitePageUrl: websitePage?.sourceUrl ?? null,
-      websitePageLabel: websitePage?.sourceLabel ?? null,
-    });
+
+    const placeFacts = factBlocks.join("\n---\n");
+    const explainInput = {
+      question: request.text,
+      placeFacts,
+      sources: sources.slice(0, 8),
+      recentMessages,
+    };
     if (this.model.provider === "mock") {
       return {
-        reply: await this.model.explainPlace({
-          question: request.text,
-          placeFacts,
-          sources,
-        }),
-        sources,
+        reply: await this.model.explainPlace(explainInput),
+        sources: explainInput.sources,
         clarification: false,
         modelUsed: false,
       };
     }
 
     try {
-      const reply = await this.model.explainPlace({
-        question: request.text,
-        placeFacts,
-        sources,
-      });
-      return { reply, sources, clarification: false, modelUsed: true };
+      const reply = await this.model.explainPlace(explainInput);
+      return {
+        reply,
+        sources: explainInput.sources,
+        clarification: false,
+        modelUsed: true,
+      };
     } catch (error) {
       logModelFailure("place explanation", error);
       return {
         reply: `${summarizePlaceFacts(placeFacts)} ${modelFailedNote}`,
-        sources,
+        sources: explainInput.sources,
         clarification: false,
         modelUsed: false,
       };
@@ -437,11 +558,16 @@ export class HandleTripMessage {
   private async generalQuestion(
     trip: Trip,
     travelerText: string,
+    recentMessages: readonly ConversationTurn[],
   ): Promise<Outcome> {
     const facts = tripFacts(trip);
     if (this.model.provider === "mock") {
       return {
-        reply: await this.model.generateReply(facts, travelerText),
+        reply: await this.model.generateReply(
+          facts,
+          travelerText,
+          recentMessages,
+        ),
         sources: [],
         clarification: false,
         modelUsed: false,
@@ -449,7 +575,11 @@ export class HandleTripMessage {
     }
 
     try {
-      const reply = await this.model.generateReply(facts, travelerText);
+      const reply = await this.model.generateReply(
+        facts,
+        travelerText,
+        recentMessages,
+      );
       return { reply, sources: [], clarification: false, modelUsed: true };
     } catch (error) {
       logModelFailure("reply", error);
@@ -461,6 +591,17 @@ export class HandleTripMessage {
       };
     }
   }
+}
+
+function toConversationTurns(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+): ConversationTurn[] {
+  return messages.flatMap((message) => {
+    if (message.role !== "user" && message.role !== "assistant") {
+      return [];
+    }
+    return [{ role: message.role, content: message.content }];
+  });
 }
 
 function planTrip(trip: Trip, itinerary: Itinerary | null): Outcome {

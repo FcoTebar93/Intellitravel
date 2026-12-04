@@ -208,6 +208,14 @@ export function placeNameFromFacts(placeFacts: string): string | null {
   return name !== null && !containsInjection(name) ? name : null;
 }
 
+/** All place names across single or `---`-joined fact blocks. */
+export function placeNamesFromFacts(placeFacts: string): string[] {
+  return placeFacts
+    .split(/\n---\n/)
+    .map((block) => placeNameFromFacts(block.trim()))
+    .filter((name): name is string => name !== null);
+}
+
 /**
  * Turns a scraped exhibition page blob into a short readable list.
  * Keeps only text already present; does not invent shows or dates.
@@ -246,6 +254,17 @@ export function formatExhibitionDigest(extract: string): string {
  * Written as short traveler-facing Spanish, not a key dump.
  */
 export function summarizePlaceFacts(placeFacts: string): string {
+  const blocks = placeFacts
+    .split(/\n---\n/)
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0);
+  if (blocks.length > 1) {
+    return blocks.map((block) => summarizeSinglePlaceFacts(block)).join(" ");
+  }
+  return summarizeSinglePlaceFacts(placeFacts);
+}
+
+function summarizeSinglePlaceFacts(placeFacts: string): string {
   const name = placeNameFromFacts(placeFacts);
   if (name === null) {
     return noPlaceFactsReply;
