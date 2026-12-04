@@ -203,7 +203,7 @@ body {
 
 .landing-panel {
   width: min(64rem, 100%);
-  animation: landing-panel-in 280ms ease;
+  animation: landing-panel-in 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .landing-hero {
@@ -440,19 +440,18 @@ body {
 
 .landing-video-frame {
   width: 100%;
-  overflow: hidden;
-  border-radius: 0.9rem;
-  border: 1px solid var(--landing-line);
-  background: #18181b;
 }
 
 .landing-video {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: min(38vh, 22rem);
+  aspect-ratio: 16 / 10;
+  max-height: min(42vh, 22rem);
   object-fit: cover;
+  object-position: top center;
   background: #09090b;
+  /* Evita controles nativos / sensación de reproductor */
+  pointer-events: none;
 }
 
 .landing-dock {
@@ -511,7 +510,7 @@ body {
 @keyframes landing-panel-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -558,7 +557,8 @@ body {
     gap: 2rem;
   }
 
-  .landing-shot-try img {
+  .landing-shot-try img,
+  .landing-shot-try .landing-video {
     max-height: min(48vh, 26rem);
   }
 }

@@ -62,33 +62,17 @@ export function LandingPage() {
 
       <main className="landing-stage">
         <div
+          key={tab}
           role="tabpanel"
-          id={`${baseId}-explicar-panel`}
-          aria-labelledby={`${baseId}-explicar-tab`}
-          hidden={tab !== "explicar"}
+          id={`${baseId}-${tab}-panel`}
+          aria-labelledby={`${baseId}-${tab}-tab`}
           className="landing-panel"
         >
-          <ExplainPanel />
-        </div>
-
-        <div
-          role="tabpanel"
-          id={`${baseId}-features-panel`}
-          aria-labelledby={`${baseId}-features-tab`}
-          hidden={tab !== "features"}
-          className="landing-panel"
-        >
-          <FeaturesPanel />
-        </div>
-
-        <div
-          role="tabpanel"
-          id={`${baseId}-probar-panel`}
-          aria-labelledby={`${baseId}-probar-tab`}
-          hidden={tab !== "probar"}
-          className="landing-panel"
-        >
-          <TryPanel demoTripId={demoTripId} demoReadOnly={demoReadOnly} />
+          {tab === "explicar" ? <ExplainPanel /> : null}
+          {tab === "features" ? <FeaturesPanel /> : null}
+          {tab === "probar" ? (
+            <TryPanel demoTripId={demoTripId} demoReadOnly={demoReadOnly} />
+          ) : null}
         </div>
       </main>
 
@@ -353,17 +337,51 @@ function TryPanel({
         </div>
       </div>
 
-      <figure className="landing-shot landing-shot-try">
-        <img
-          src="/demo/02-viaje.png"
-          alt="Vista del viaje demo de Kioto en TravelMind"
-          width={1440}
-          height={900}
-          loading="lazy"
-          decoding="async"
-        />
+      <figure className="landing-shot landing-shot-try landing-video-frame">
+        <DemoPreviewVideo />
+        <figcaption>Recorrido rápido de la demo (sin audio)</figcaption>
       </figure>
     </section>
+  );
+}
+
+/** Preview silencioso en bucle (estilo GIF). Solo se monta en la pestaña Probar. */
+function DemoPreviewVideo() {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motionQuery.matches) {
+      video.pause();
+      video.removeAttribute("autoplay");
+      return;
+    }
+    const play = (): void => {
+      void video.play().catch(() => {
+        /* autoplay bloqueado: el poster cubre el fallback */
+      });
+    };
+    play();
+  }, []);
+
+  return (
+    <video
+      ref={videoRef}
+      className="landing-video"
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      poster="/demo/02-viaje.png"
+      aria-label="Vista animada del viaje demo de Kioto en TravelMind"
+    >
+      <source src="/demo/travelmind-demo-preview.webm" type="video/webm" />
+    </video>
   );
 }
 
