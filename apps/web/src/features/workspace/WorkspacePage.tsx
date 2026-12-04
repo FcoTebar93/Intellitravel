@@ -14,9 +14,6 @@ import {
 } from "../itinerary/use-current-itinerary.js";
 import { useEditItinerary } from "../itinerary/use-edit-itinerary.js";
 import { useGenerateItinerary } from "../itinerary/use-generate-itinerary.js";
-import { HealthStatus } from "../health/HealthStatus.js";
-import { toHealthView } from "../health/health-view.js";
-import { useHealth } from "../health/use-health.js";
 import { TripApiError } from "../trips/trip-api.js";
 import { useCreateTrip } from "../trips/use-create-trip.js";
 import { useTrip } from "../trips/use-trip.js";
@@ -95,13 +92,8 @@ export function WorkspacePage() {
   const editItinerary = useEditItinerary();
   const tripMessages = useTripMessages(trip.data?.id);
   const queryClient = useQueryClient();
-  const health = useHealth();
   const appConfig = useAppConfig();
   const demoReadOnly = appConfig.data?.demoReadOnly === true;
-  const healthView = toHealthView(
-    health.isPending ? "pending" : health.isError ? "error" : "success",
-    health.data,
-  );
   const [panel, setPanel] = useState<Panel>("chat");
   const [mobilePane, setMobilePane] = useState<MobilePane>("chat");
   const [draft, setDraft] = useState<TripDraft>(emptyDraft);
@@ -408,7 +400,6 @@ export function WorkspacePage() {
                 Cancelar
               </button>
             ) : null}
-            <HealthStatus view={healthView} />
           </div>
         </header>
         {demoReadOnly ? (

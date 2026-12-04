@@ -276,9 +276,9 @@ describe("GenerateItinerary", () => {
         );
       });
     }
-    expect(result.warnings).toContain(
-      "Opening hours were not verified for these places.",
-    );
+    expect(
+      result.warnings.some((warning) => /opening\s+hours/i.test(warning)),
+    ).toBe(false);
     expect(
       result.days
         .flatMap((d) => d.stops)

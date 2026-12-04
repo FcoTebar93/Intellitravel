@@ -1,14 +1,13 @@
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { Link } from "react-router";
 import { DEMO_TRIP_ID } from "@travelmind/contracts";
-import { HealthStatus } from "../health/HealthStatus.js";
-import { toHealthView } from "../health/health-view.js";
-import { useHealth } from "../health/use-health.js";
 import { useAppConfig } from "../app-config/use-app-config.js";
 
 type LandingTab = "explicar" | "features" | "probar";
@@ -53,28 +52,13 @@ const FEATURES: ReadonlyArray<{ title: string; body: string }> = [
 export function LandingPage() {
   const [tab, setTab] = useState<LandingTab>("explicar");
   const baseId = useId();
-  const health = useHealth();
   const appConfig = useAppConfig();
-  const healthView = toHealthView(
-    health.isPending ? "pending" : health.isError ? "error" : "success",
-    health.data,
-  );
   const demoReadOnly = appConfig.data?.demoReadOnly === true;
   const demoTripId = appConfig.data?.demoTripId ?? DEMO_TRIP_ID;
 
   return (
     <div className="landing-shell">
       <RouteRails />
-      <div className="landing-status">
-        <HealthStatus
-          view={healthView}
-          className={
-            healthView.kind === "network-error"
-              ? "text-xs text-rose-300"
-              : "text-xs text-zinc-500"
-          }
-        />
-      </div>
 
       <main className="landing-stage">
         <div
@@ -140,28 +124,22 @@ export function LandingPage() {
 
 const LEFT_RAIL_STOPS = [
   [50, 40],
-  [88, 130],
-  [12, 220],
-  [88, 310],
-  [12, 400],
-  [88, 490],
-  [12, 580],
-  [88, 670],
-  [12, 760],
-  [50, 850],
+  [88, 160],
+  [12, 280],
+  [88, 400],
+  [12, 520],
+  [88, 640],
+  [50, 760],
 ] as const;
 
 const RIGHT_RAIL_STOPS = [
   [50, 40],
-  [12, 130],
-  [88, 220],
-  [12, 310],
-  [88, 400],
-  [12, 490],
-  [88, 580],
-  [12, 670],
-  [88, 760],
-  [50, 850],
+  [12, 160],
+  [88, 280],
+  [12, 400],
+  [88, 520],
+  [12, 640],
+  [50, 760],
 ] as const;
 
 function railPath(stops: ReadonlyArray<readonly [number, number]>): string {
@@ -204,8 +182,67 @@ function RouteRail({
 }
 
 function RouteRails() {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) {
+      return;
+    }
+
+    const motionQuery = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    );
+    const widthQuery = window.matchMedia("(min-width: 901px)");
+    let visible = false;
+    let pageVisible = document.visibilityState === "visible";
+
+    const sync = (): void => {
+      const allow =
+        !motionQuery.matches &&
+        widthQuery.matches &&
+        visible &&
+        pageVisible;
+      setLive(allow);
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry?.isIntersecting === true;
+        sync();
+      },
+      { root: null, threshold: 0.05 },
+    );
+    observer.observe(root);
+
+    const onVisibility = (): void => {
+      pageVisible = document.visibilityState === "visible";
+      sync();
+    };
+    const onQueryChange = (): void => {
+      sync();
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    motionQuery.addEventListener("change", onQueryChange);
+    widthQuery.addEventListener("change", onQueryChange);
+    sync();
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      motionQuery.removeEventListener("change", onQueryChange);
+      widthQuery.removeEventListener("change", onQueryChange);
+    };
+  }, []);
+
   return (
-    <div className="landing-rails" aria-hidden="true">
+    <div
+      ref={rootRef}
+      className={`landing-rails${live ? " landing-rails--live" : ""}`}
+      aria-hidden="true"
+    >
       <RouteRail side="left" stops={LEFT_RAIL_STOPS} />
       <RouteRail side="right" stops={RIGHT_RAIL_STOPS} />
     </div>

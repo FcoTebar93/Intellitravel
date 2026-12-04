@@ -77,12 +77,6 @@ export function MapPanel({
             </p>
           ) : null}
           {!mapConfig.isError && geocoded && styleUrl ? (
-            <p className="mt-2 text-sm leading-6 text-stone-600">
-              Punto geocodificado: {lat.toFixed(5)}, {lon.toFixed(5)}.{" "}
-              {mapConfig.data?.attribution}
-            </p>
-          ) : null}
-          {!mapConfig.isError && geocoded && styleUrl ? (
             <PlacesNote
               loading={places.isLoading}
               failed={places.isError}

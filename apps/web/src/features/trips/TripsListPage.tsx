@@ -1,7 +1,4 @@
 import { Link, useNavigate } from "react-router";
-import { HealthStatus } from "../health/HealthStatus.js";
-import { toHealthView } from "../health/health-view.js";
-import { useHealth } from "../health/use-health.js";
 import { useAppConfig } from "../app-config/use-app-config.js";
 import { useDeleteTrip, useTrips } from "./use-trips.js";
 
@@ -15,13 +12,8 @@ export function TripsListPage() {
   const navigate = useNavigate();
   const trips = useTrips();
   const remove = useDeleteTrip();
-  const health = useHealth();
   const appConfig = useAppConfig();
   const demoReadOnly = appConfig.data?.demoReadOnly === true;
-  const healthView = toHealthView(
-    health.isPending ? "pending" : health.isError ? "error" : "success",
-    health.data,
-  );
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#e8f0f2_0%,_#d7e2e8_45%,_#c9d5dc_100%)] text-stone-900">
@@ -32,7 +24,6 @@ export function TripsListPage() {
           </Link>
           <h1 className="text-sm font-medium text-stone-500">Tus viajes</h1>
         </div>
-        <HealthStatus view={healthView} />
       </header>
 
       <main className="mx-auto max-w-3xl space-y-4 px-6 pb-16">

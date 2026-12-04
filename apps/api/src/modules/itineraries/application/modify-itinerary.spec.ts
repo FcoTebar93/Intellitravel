@@ -111,7 +111,7 @@ function itinerary(
       stops: day.places.map((place, index) => stop(place, index + 1)),
       segments: [],
     })),
-    warnings: ["Opening hours were not verified for these places."],
+    warnings: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   });
@@ -178,9 +178,7 @@ describe("ModifyItinerary", () => {
     );
     expect(route).not.toHaveBeenCalled();
     expect(saved?.planningSummary).toContain("Quitada");
-    expect(saved?.warnings).toContain(
-      "Opening hours were not verified for these places.",
-    );
+    expect(saved?.warnings).toEqual([]);
   });
 
   it("adds a searched place and routes the day that changed", async () => {

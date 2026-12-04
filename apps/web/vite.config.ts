@@ -9,6 +9,19 @@ export default defineConfig({
   envDir: workspaceRoot,
   envPrefix: "VITE_",
   plugins: [react(), tailwindcss()],
+  // Same-origin /api in dev (and via a public tunnel) avoids CORS and dual tunnels.
+  // host true: listen on IPv4 too (Windows often binds Vite to ::1 only).
+  // allowedHosts: Cloudflare quick tunnels send a *.trycloudflare.com Host header.
+  server: {
+    host: true,
+    allowedHosts: [".trycloudflare.com", ".loca.lt"],
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:3000",
+        changeOrigin: true,
+      },
+    },
+  },
   // MapLibre v6 ships a module worker; prebundling it breaks the worker URL in dev.
   optimizeDeps: {
     exclude: ["maplibre-gl"],

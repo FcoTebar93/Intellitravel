@@ -124,9 +124,8 @@ export class GenerateItinerary {
     });
     const perDay = stopsPerDayForPace(trip.pace);
 
-    const warnings: string[] = [
-      "Opening hours were not verified for these places.",
-    ];
+    // No avisar de horarios desconocidos en UI: openingStatus sigue en unknown.
+    const warnings: string[] = [];
     const plan = await this.selectStops({
       trip,
       request,

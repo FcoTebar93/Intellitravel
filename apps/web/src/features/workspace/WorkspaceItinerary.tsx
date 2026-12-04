@@ -20,6 +20,15 @@ const paceLabel = {
   balanced: "Equilibrado",
   intensive: "Intenso",
 } as const;
+
+/** Oculta avisos ambiguos de horarios (Epic 9.1 / UX): no hay fuente fiable aún. */
+function userFacingWarnings(warnings: readonly string[]): string[] {
+  return warnings.filter(
+    (warning) =>
+      !/opening\s+hours/i.test(warning) &&
+      !/horarios?\s+de\s+apertura/i.test(warning),
+  );
+}
 export function ItineraryPanel({
   trip,
   tripLoad,
@@ -222,6 +231,8 @@ function ItineraryDays({
     }
   }
 
+  const visibleWarnings = userFacingWarnings(itinerary.warnings);
+
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-stone-600">
@@ -235,12 +246,12 @@ function ItineraryDays({
       <p className="text-sm leading-6 text-stone-700">
         {itinerary.planningSummary}
       </p>
-      {itinerary.warnings.length > 0 ? (
+      {visibleWarnings.length > 0 ? (
         <ul
           className="rounded-2xl bg-amber-50 p-3 text-sm leading-6 text-amber-900"
           aria-label="Avisos del itinerario"
         >
-          {itinerary.warnings.map((warning, index) => (
+          {visibleWarnings.map((warning, index) => (
             <li key={`${index}-${warning}`}>{warning}</li>
           ))}
         </ul>
