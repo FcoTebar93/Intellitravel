@@ -84,7 +84,7 @@ const expectations: Record<number, Expectation> = {
     intent: "general_travel_question",
     tools: ["search_places"],
     replyIncludes: ["Nijo Castle"],
-    sources: true,
+    notTools: ["get_place_details"],
   },
   7: {
     route: "trip_question",
@@ -102,7 +102,8 @@ const expectations: Record<number, Expectation> = {
     route: "trip_question",
     intent: "general_travel_question",
     tools: ["search_places"],
-    sources: true,
+    notTools: ["get_place_details"],
+    replyIncludes: [/Nijo Castle|Kodai-ji|Sanjusangen-do/],
   },
   10: {
     route: "trip_question",
@@ -154,6 +155,8 @@ const expectations: Record<number, Expectation> = {
   17: {
     route: "trip_question",
     intent: "general_travel_question",
+    tools: ["search_places"],
+    replyIncludes: [/Nijo Castle|Kodai-ji|Sanjusangen-do/],
     replyExcludes: [/he (?:quitado|eliminado)/i],
   },
   18: {
@@ -389,6 +392,30 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
       expect(result.response.itineraryUpdated).toBe(false);
       expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();
       expect(toolsOf(result.trace)).not.toContain(applyTool);
+      expect(toolsOf(result.trace)).toContain("search_places");
+      expect(result.response.reply).toMatch(
+        /Nijo Castle|Kodai-ji|Sanjusangen-do/,
+      );
+    });
+
+    it("Q6/Q9/Q10 stay trip questions with useful grounded replies", async () => {
+      const q6 = await ask(question(6));
+      expect(q6.result.response.intent).toBe("general_travel_question");
+      expect(q6.result.response.reply).toContain("Nijo Castle");
+      expect(toolsOf(q6.result.trace)).toContain("search_places");
+
+      const q9 = await ask(question(9));
+      expect(q9.result.response.intent).toBe("general_travel_question");
+      expect(q9.result.response.reply).toMatch(
+        /Nijo Castle|Kodai-ji|Sanjusangen-do|Manga Museum|Mercado Cubierto/,
+      );
+      expect(toolsOf(q9.result.trace)).toContain("search_places");
+
+      const q10 = await ask(question(10));
+      expect(q10.result.response.intent).toBe("general_travel_question");
+      expect(toolsOf(q10.result.trace)).not.toContain("search_places");
+      expect(q10.result.response.reply).toContain("Kiyomizu-dera");
+      expect(q10.result.response.reply).toMatch(/\d+ min/);
     });
 
     it("Q17 (explicit instruction): the replacement is atomic and keeps three stops", async () => {

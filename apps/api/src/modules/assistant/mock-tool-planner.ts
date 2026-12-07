@@ -84,6 +84,15 @@ const encyclopediaTopic =
   /\b(?:acontecimiento|periodo|sengoku|historia de|diferencias? entre|budis|sinto|origen|caracteristicas? de|que es el)\b/;
 const placeListTopic =
   /\b(?:lugares?|visitar|visita|cerca|cercan|recomiend|deberia|templo cerca|otros lugares|menos turistic)\b/;
+/** Rank or justify stops already on the itinerary (no new place search). */
+const itineraryRankTopic =
+  /\b(?:valor cultural|mas valor|ordena(?:las|los)?|ordenalas|ordenalos|justifica tu seleccion|visitas de mi itinerario)\b/;
+/**
+ * Recommendation lists: keep the search result, do not open the first place
+ * (which would collapse the reply into a single place guide).
+ */
+const listRecommendationTopic =
+  /\b(?:otros lugares|deberia visitar|menos turistic\w*|que me recomend\w*|recomiendame|recomendarme|visita relacionada|relacionad[oa]s? con esta tematica|tematica)\b/;
 
 const clockPatterns: readonly RegExp[] = [
   /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b/,
@@ -228,7 +237,8 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   const detailed = input.observations.some(
     (observation) => observation.tool === "get_place_details",
   );
-  if (searched && !detailed) {
+  const questionFolded = fold(input.question);
+  if (searched && !detailed && !listRecommendationTopic.test(questionFolded)) {
     const placeId = firstSearchedPlaceId(searched.data);
     return placeId === null
       ? { kind: "final" }
@@ -238,7 +248,7 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     return { kind: "final" };
   }
 
-  const text = fold(input.question);
+  const text = questionFolded;
   if (input.hasItinerary) {
     const dayNumber = dayNumberIn(text);
     const day = dayNumber === null ? {} : { dayNumber };
@@ -257,6 +267,12 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
         tool: "calculate_day_schedule",
         arguments: { startTime, ...day },
       };
+    }
+    // Cultural ranking of current stops: use the injected trip context.
+    if (itineraryRankTopic.test(text)) {
+      return input.contextProvided
+        ? { kind: "final" }
+        : { kind: "tool", tool: "get_trip_context", arguments: {} };
     }
     if (orderTopic.test(text)) {
       const [positionA, positionB] = stopPositionsIn(text);

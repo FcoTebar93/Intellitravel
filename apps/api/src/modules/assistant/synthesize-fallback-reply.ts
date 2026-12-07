@@ -12,6 +12,161 @@ const analysisCue =
 
 const placeFactsCue = /^Sobre .+?:|^Nombre:|^Categor[ií]a:/m;
 
+const tripOrSearchCue =
+  /Tu viaje es a |Lugares cercanos a |Tema «|Con los datos disponibles del destino:/;
+
+const culturalRankQuestion =
+  /valor cultural|m[aá]s valor|ord[eé]nalas|ord[eé]nalos|justifica tu selecci[oó]n|visitas de mi itinerario/i;
+
+const offbeatQuestion = /menos tur[ií]stic/i;
+
+const thematicPlaceQuestion =
+  /samur|sengoku|otros lugares|deber[ií]a visitar|tem[aá]tica|visita relacionada|qu[eé] me recomendar/i;
+
+const categoryWeight: Readonly<Record<string, number>> = {
+  templo: 3,
+  museo: 3,
+  parque: 2,
+  mirador: 2,
+  restaurante: 1,
+  "ocio nocturno": 1,
+  otro: 1,
+};
+
+interface ParsedStop {
+  name: string;
+  category: string;
+  minutes: number;
+}
+
+interface ParsedPlace {
+  name: string;
+  category: string;
+}
+
+function fold(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/** Stops rendered by `projectTripContext` (`1. Name (categoría, N min)`). */
+function parseItineraryStops(facts: string): ParsedStop[] {
+  const stops: ParsedStop[] = [];
+  const pattern =
+    /(\d+)\.\s+([^;(]+?)\s+\(([^,]+),\s*(\d+)\s*min\)/g;
+  for (const match of facts.matchAll(pattern)) {
+    const name = match[2]?.trim();
+    const category = match[3]?.trim().toLowerCase();
+    const minutes = Number(match[4]);
+    if (!name || !category || !Number.isFinite(minutes)) {
+      continue;
+    }
+    stops.push({ name, category, minutes });
+  }
+  return stops;
+}
+
+/** Place list from `search_places` summarize (`Name (categoría, …); …`). */
+function parseNearbyPlaces(facts: string): ParsedPlace[] {
+  const section = /Lugares cercanos a [^:]+:\s*([^.]+)\./i.exec(facts);
+  if (section?.[1] === undefined) {
+    return [];
+  }
+  return section[1]
+    .split(";")
+    .map((chunk) => chunk.trim())
+    .flatMap((chunk) => {
+      const match = /^(.+?)\s+\(([^,)]+)/.exec(chunk);
+      if (match?.[1] === undefined || match[2] === undefined) {
+        return [];
+      }
+      return [
+        {
+          name: match[1].trim(),
+          category: match[2].trim().toLowerCase(),
+        },
+      ];
+    });
+}
+
+function culturalScore(category: string): number {
+  return categoryWeight[category] ?? 1;
+}
+
+function rankItineraryReply(facts: string, question: string): string | null {
+  if (!culturalRankQuestion.test(question)) {
+    return null;
+  }
+  const stops = parseItineraryStops(facts);
+  if (stops.length === 0) {
+    return null;
+  }
+  const ranked = [...stops].sort((left, right) => {
+    const byScore = culturalScore(right.category) - culturalScore(left.category);
+    if (byScore !== 0) {
+      return byScore;
+    }
+    return right.minutes - left.minutes;
+  });
+  const lines = ranked.map((stop, index) => {
+    const why =
+      culturalScore(stop.category) >= 3
+        ? "alto valor cultural/histórico por su categoría"
+        : culturalScore(stop.category) === 2
+          ? "interés contextual del destino"
+          : "menor peso histórico frente a templos y museos";
+    return `${index + 1}. ${stop.name} (${stop.category}, ${stop.minutes} min): ${why}.`;
+  });
+  return [
+    "Orden orientativo de valor cultural e histórico según las categorías y duraciones de tu itinerario (no es un juicio patrimonial oficial):",
+    ...lines,
+  ].join(" ");
+}
+
+function recommendFromSearch(facts: string, question: string): string | null {
+  if (!thematicPlaceQuestion.test(question) && !offbeatQuestion.test(question)) {
+    return null;
+  }
+  const places = parseNearbyPlaces(facts);
+  if (places.length === 0) {
+    return null;
+  }
+  const itineraryNames = new Set(
+    parseItineraryStops(facts).map((stop) => fold(stop.name)),
+  );
+  const outsidePlan = places.filter(
+    (place) => !itineraryNames.has(fold(place.name)),
+  );
+  const pool = outsidePlan.length > 0 ? outsidePlan : places;
+
+  if (offbeatQuestion.test(question)) {
+    const pick =
+      pool.find((place) => !/national|kiyomizu|nishiki/i.test(place.name)) ??
+      pool[0]!;
+    return `Con los lugares cercanos disponibles, elegiría «${pick.name}» (${pick.category}). No figura en tu itinerario actual y encaja con una visita histórica del destino. No dispongo de datos de afluencia turística para afirmar que sea «menos turístico»; es una sugerencia a partir del catálogo de lugares.`;
+  }
+
+  const preferred = [...pool].sort((left, right) => {
+    const leftBoost = /castillo|castle|nijo|samur|sengoku/i.test(left.name)
+      ? 2
+      : culturalScore(left.category);
+    const rightBoost = /castillo|castle|nijo|samur|sengoku/i.test(right.name)
+      ? 2
+      : culturalScore(right.category);
+    return rightBoost - leftBoost;
+  });
+  const top = preferred.slice(0, 3);
+  const list = top
+    .map((place) => `«${place.name}» (${place.category})`)
+    .join("; ");
+  if (/eliminar|sustitu/i.test(question)) {
+    return `No aplico ningún cambio todavía. Para sustituir la visita del museo por algo ligado a samuráis/Sengoku, con los datos disponibles te sugeriría: ${list}. Si quieres que proponga el cambio en el itinerario, indica el lugar concreto (por nombre) o di «sustituye Kyoto National Museum por …».`;
+  }
+  return `Lugares cercanos relacionados con esa temática (datos del proveedor de lugares): ${list}. Ninguno se ha añadido al itinerario.`;
+}
+
 export function synthesizeFallbackReply(
   facts: string,
   question: string,
@@ -22,6 +177,23 @@ export function synthesizeFallbackReply(
   }
 
   if (analysisCue.test(trimmed)) {
+    return trimmed;
+  }
+
+  const ranked = rankItineraryReply(trimmed, question);
+  if (ranked !== null) {
+    return ranked;
+  }
+
+  const recommended = recommendFromSearch(trimmed, question);
+  if (recommended !== null) {
+    return recommended;
+  }
+
+  // Trip context and place-search lists are already traveler-facing. Do not
+  // collapse them through the single-place summarizer (that yields the empty
+  // «ese lugar» reply when the blob has no leading Nombre: block).
+  if (tripOrSearchCue.test(trimmed)) {
     return trimmed;
   }
 

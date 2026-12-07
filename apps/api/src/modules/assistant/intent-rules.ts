@@ -50,6 +50,12 @@ const visitOrder =
 /** Destination themes that need search/topic tools, not «unknown». */
 const thematicTopic =
   /\b(?:sengoku|samur(?:a[ií]|áis)|periodo|acontecimiento|histori[ao]|gastronom|platos?|menos tur[ií]stic|recomienda|recomiendas|recomend|qu[eé] (?:otros )?lugares|tem[aá]tica)\b/i;
+/**
+ * Asks for other/thematic places or a cultural ranking of the plan — not a
+ * guide to one named stop (even if the message mentions a place to replace).
+ */
+const thematicRecommendation =
+  /\b(?:qu[eé] otros lugares|otros lugares|deber[ií]a visitar|relacionad[oa]s? con esta tem[aá]tica|menos tur[ií]stic\w*|visita relacionada|valor cultural|ord[eé]nalas|m[aá]s valor)\b/i;
 const foodTopic = /\b(?:platos?|comer|probar|gastronom|cocina|mercado)\b/i;
 const placeHint =
   /(?:sobre|acerca de|qu[eé] es|qu[eé] sabes de|cu[eé]ntame de|about)\s+(?:el |la |los |las |the )?(.+?)[\s?.!¿¡]*$/i;
@@ -225,6 +231,17 @@ export function classifyIntentByRules(
     return { intent: "ask_about_place", placeNameHint: mentioned };
   }
 
+  // Q6/Q9/Q10/Q17-like: thematic recommendations beat a bare place mention
+  // («eliminar el museo… ¿qué me recomendarías?» still asks for suggestions).
+  if (
+    input.hasTrip &&
+    (thematicRecommendation.test(text) ||
+      (thematicTopic.test(text) &&
+        /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica)\b/i.test(text)))
+  ) {
+    return { intent: "general_travel_question", placeNameHint: null };
+  }
+
   if (input.placeIdSelected || mentioned !== null) {
     return { intent: "ask_about_place", placeNameHint: mentioned };
   }
@@ -239,4 +256,20 @@ export function classifyIntentByRules(
   }
 
   return { intent: "unknown", placeNameHint: null };
+}
+
+/**
+ * True when the traveler's wording is a trip/theme recommendation, so a remote
+ * classifier that picks `ask_about_place` or `modify_itinerary` should yield
+ * to the deterministic `general_travel_question` rules.
+ */
+export function prefersGeneralTravelQuestion(text: string): boolean {
+  return (
+    asksHowToChange(text) ||
+    thematicRecommendation.test(text) ||
+    (thematicTopic.test(text) &&
+      /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica|acontecimiento|periodo)\b/i.test(
+        text,
+      ))
+  );
 }

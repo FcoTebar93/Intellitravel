@@ -42,8 +42,23 @@ describe("MockLanguageModel.planToolStep", () => {
   const plan = (overrides: Partial<PlanToolStepInput>) =>
     new MockLanguageModel().planToolStep(input(overrides));
 
-  it("searches museums and temples for a history question", async () => {
+  it("searches Wikipedia for a pure Sengoku history question", async () => {
     await expect(plan({})).resolves.toEqual({
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: "Qué pasó en la época Sengoku" },
+    });
+  });
+
+  it("searches museums and temples for samurai place recommendations", async () => {
+    await expect(
+      plan({
+        question:
+          "¿Qué otros lugares debería visitar en Kioto relacionados con samuráis?",
+        hasItinerary: true,
+        contextProvided: true,
+      }),
+    ).resolves.toEqual({
       kind: "tool",
       tool: "search_places",
       arguments: { categories: ["museum", "temple"], limit: 5 },
@@ -117,6 +132,36 @@ describe("MockLanguageModel.planToolStep", () => {
     await expect(
       plan({
         question: "¿Cuánto dura la visita de mañana?",
+        contextProvided: true,
+      }),
+    ).resolves.toEqual({ kind: "final" });
+  });
+
+  it("ranks itinerary stops with context instead of searching places", async () => {
+    await expect(
+      plan({
+        question:
+          "¿Qué visitas de mi itinerario tienen más valor cultural e histórico? Ordénalas y justifica tu selección.",
+        hasItinerary: true,
+        contextProvided: true,
+      }),
+    ).resolves.toEqual({ kind: "final" });
+  });
+
+  it("keeps a thematic place list without opening the first result", async () => {
+    const searched = {
+      tool: "search_places",
+      arguments: {},
+      ok: true,
+      summary: "x",
+      data: { places: [{ id: placeId }, { id: "other" }] },
+    };
+    await expect(
+      plan({
+        question:
+          "¿Qué otros lugares debería visitar relacionados con esta temática?",
+        observations: [searched],
+        hasItinerary: true,
         contextProvided: true,
       }),
     ).resolves.toEqual({ kind: "final" });

@@ -129,7 +129,14 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     const code = pgCode(exception);
-    console.error(`Unhandled API error: ${code}`);
+    const detail =
+      exception instanceof Error
+        ? `${exception.name}: ${exception.message}`
+        : String(exception);
+    console.error(`Unhandled API error: ${code} (${detail})`);
+    if (exception instanceof Error && exception.stack) {
+      console.error(exception.stack.split("\n").slice(0, 8).join("\n"));
+    }
     response
       .status(HttpStatus.INTERNAL_SERVER_ERROR)
       .json(

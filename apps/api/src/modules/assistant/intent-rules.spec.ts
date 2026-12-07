@@ -42,6 +42,38 @@ describe("classifyIntentByRules overrides", () => {
     ).toMatchObject({ intent: "general_travel_question" });
   });
 
+  it("Q6: samurai theme asks for other places, not a place guide", () => {
+    expect(
+      classify(
+        "Me interesa especialmente la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar en Kioto relacionados con esta temática?",
+      ),
+    ).toMatchObject({ intent: "general_travel_question", placeNameHint: null });
+  });
+
+  it("Q9: offbeat historic tip is a trip question", () => {
+    expect(
+      classify(
+        "Si tuvieses que recomendarme un lugar menos turístico de Kioto relacionado con su historia, ¿cuál elegirías y por qué?",
+      ),
+    ).toMatchObject({ intent: "general_travel_question", placeNameHint: null });
+  });
+
+  it("Q10: cultural ranking of itinerary stops is a trip question", () => {
+    expect(
+      classify(
+        "¿Qué visitas de mi itinerario tienen más valor cultural e histórico? Ordénalas y justifica tu selección.",
+      ),
+    ).toMatchObject({ intent: "general_travel_question" });
+  });
+
+  it("Q17: advisory replacement asks for suggestions, not modify_itinerary", () => {
+    expect(
+      classify(
+        "Quiero eliminar el Kyoto National Museum y sustituirlo por una visita relacionada con los samuráis. ¿Qué me recomendarías?",
+      ),
+    ).toMatchObject({ intent: "general_travel_question", placeNameHint: null });
+  });
+
   it("Q18: full replan stays plan_trip", () => {
     expect(
       classify(

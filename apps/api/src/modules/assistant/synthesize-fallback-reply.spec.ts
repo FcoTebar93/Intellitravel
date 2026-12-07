@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { synthesizeFallbackReply } from "./synthesize-fallback-reply.js";
 
+const tripContext =
+  "Tu viaje es a Kyoto, Japan durante 3 día(s), con ritmo equilibrado. Itinerario actual: revisión 1, 3 parada(s). Día 1: 3 parada(s), ~270 min de visita en total: 1. Kyoto National Museum (museo, 90 min); 2. Kiyomizu-dera (templo, 90 min); 3. Nishiki Market Restaurant (restaurante, 90 min).";
+
+const nearby =
+  "Con los datos disponibles del destino:\nLugares cercanos a Kyoto, Japan (datos del proveedor de lugares): Nijo Castle (museo, Kyoto, Japan); Kodai-ji (templo, Kyoto, Japan); Sanjusangen-do (templo, Kyoto, Japan).";
+
 describe("synthesizeFallbackReply", () => {
   it("returns analysis tool text without a model-failure suffix", () => {
     const facts =
@@ -30,5 +36,62 @@ describe("synthesizeFallbackReply", () => {
 
   it("handles empty facts", () => {
     expect(synthesizeFallbackReply("  ", "hola")).toMatch(/suficiente/i);
+  });
+
+  it("Q10: ranks itinerary stops by cultural category without inventing places", () => {
+    const reply = synthesizeFallbackReply(
+      tripContext,
+      "¿Qué visitas de mi itinerario tienen más valor cultural e histórico? Ordénalas y justifica tu selección.",
+    );
+    expect(reply).toContain("Kiyomizu-dera");
+    expect(reply).toContain("Kyoto National Museum");
+    expect(reply).toContain("Nishiki Market Restaurant");
+    expect(reply).toMatch(/90 min/);
+    expect(reply.indexOf("Kiyomizu-dera")).toBeLessThan(
+      reply.indexOf("Nishiki Market Restaurant"),
+    );
+    expect(reply).not.toMatch(/ese lugar/i);
+  });
+
+  it("Q9: picks an off-itinerary place from the search list", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${nearby}`,
+      "Si tuvieses que recomendarme un lugar menos turístico de Kioto relacionado con su historia, ¿cuál elegirías y por qué?",
+    );
+    expect(reply).toMatch(/Nijo Castle|Kodai-ji|Sanjusangen-do/);
+    expect(reply).toMatch(/no figura en tu itinerario/i);
+    expect(reply).not.toMatch(/ese lugar/i);
+  });
+
+  it("Q6: lists thematic places from the search summary", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${nearby}`,
+      "Me interesa especialmente la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar en Kioto relacionados con esta temática?",
+    );
+    expect(reply).toContain("Nijo Castle");
+    expect(reply).not.toMatch(/ese lugar/i);
+  });
+
+  it("Q17: suggests samurai-related places without applying a removal", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${nearby}`,
+      "Quiero eliminar el Kyoto National Museum y sustituirlo por una visita relacionada con los samuráis. ¿Qué me recomendarías?",
+    );
+    expect(reply).toMatch(/Nijo Castle|Kodai-ji|Sanjusangen-do/);
+    expect(reply).toMatch(/No aplico ningún cambio/i);
+    expect(reply).not.toMatch(/he (?:quitado|eliminado)/i);
+    expect(reply).not.toMatch(/ese lugar/i);
+  });
+
+  it("does not collapse a place-search blob into the empty place reply", () => {
+    const facts = `${tripContext}\n${nearby}\nSobre Kyoto National Museum: es un museo. Dirección: Kyoto, Japan.`;
+    const reply = synthesizeFallbackReply(
+      facts,
+      "¿Qué otros lugares debería visitar?",
+    );
+    expect(reply).not.toBe(
+      "No dispongo de información suficiente sobre ese lugar.",
+    );
+    expect(reply.length).toBeGreaterThan(40);
   });
 });

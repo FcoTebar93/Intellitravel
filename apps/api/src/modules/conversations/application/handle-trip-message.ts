@@ -22,16 +22,19 @@ import {
   classifyIntentByRules,
   isPluralReferentialFollowUp,
   isReferentialFollowUp,
+  prefersGeneralTravelQuestion,
   recentPlaceHints,
 } from "../../assistant/intent-rules.js";
 import {
   buildPlaceFacts,
+  declaresInsufficiency,
   sanitizeFactText,
   summarizePlaceFacts,
   type PlaceFactsSource,
 } from "../../assistant/place-facts.js";
 import { LANGUAGE_MODEL } from "../../assistant/reply-to-traveler.js";
 import {
+  asksHowToChange,
   classifyEditCommitment,
   isApplyConfirmation,
 } from "../../assistant/edit-commitment.js";
@@ -322,6 +325,33 @@ export class HandleTripMessage {
           },
         };
       }
+      // Conditional advice («¿qué me recomendarías?») must not become a write.
+      if (
+        asksHowToChange(normalized.text) &&
+        ruled.intent === "general_travel_question" &&
+        classification.intent === "modify_itinerary"
+      ) {
+        return {
+          classification: {
+            intent: "general_travel_question",
+            placeNameHint: null,
+          },
+        };
+      }
+      // Thematic / ranking / offbeat recommendations are trip questions, not a
+      // single place guide (Q6/Q9/Q10/Q17).
+      if (
+        prefersGeneralTravelQuestion(normalized.text) &&
+        ruled.intent === "general_travel_question" &&
+        classification.intent === "ask_about_place"
+      ) {
+        return {
+          classification: {
+            intent: "general_travel_question",
+            placeNameHint: null,
+          },
+        };
+      }
       // Deixis («ahí», «ellos», …): rules beat a model that drops the place.
       if (
         isReferentialFollowUp(normalized.text) &&
@@ -522,6 +552,17 @@ export class HandleTripMessage {
         travelerText,
         recentMessages,
       );
+      // If the model shrugs while tools already returned trip/search facts,
+      // prefer the deterministic synthesis (Q6/Q9/Q17 recommendation lists).
+      if (
+        declaresInsufficiency(reply) &&
+        /Lugares cercanos a |Tema «|Tu viaje es a /.test(facts)
+      ) {
+        return {
+          reply: synthesizeFallbackReply(facts, travelerText),
+          modelUsed: false,
+        };
+      }
       return { reply, modelUsed: true };
     } catch (error) {
       return {
