@@ -73,7 +73,7 @@ const mockTopicExtracts: ReadonlyArray<{
     },
   },
   {
-    needles: ["samurai", "samurái", "samurais"],
+    needles: ["samurai", "samurais"],
     extract: {
       extract:
         "Los samuráis fueron la clase militar dominante en el Japón feudal. En Kioto se conservan castillos, templos y museos vinculados a esa historia. (Texto de ejemplo del proveedor mock.)",
@@ -89,7 +89,7 @@ const mockTopicExtracts: ReadonlyArray<{
     },
   },
   {
-    needles: ["budis", "sinto", "shinto"],
+    needles: ["budis", "sinto", "shinto", "budismo y sintoismo", "religion in japan"],
     extract: {
       extract:
         "En Japón el budismo y el sintoísmo han coexistido durante siglos: templos budistas y santuarios sintoístas a menudo se visitan en el mismo recorrido cultural. (Texto de ejemplo del proveedor mock.)",
@@ -100,13 +100,21 @@ const mockTopicExtracts: ReadonlyArray<{
 
 function mockTopicHit(name: string): WikipediaExtract | null {
   const key = normalizeSearchKey(name);
-  // Place-name lookups stay short; `search_topic` appends the destination and
-  // the traveler's question, so topic fixtures must not steal POI resolves.
-  if (key.length < 48) {
-    return null;
-  }
+  // Short POI resolves must not steal topic fixtures (e.g. «Nishiki Market
+  // Restaurant» contains «nishiki market»). Exact needle match is allowed for
+  // compact `search_topic` queries; substring match only for long queries.
   for (const entry of mockTopicExtracts) {
-    if (entry.needles.some((needle) => key.includes(normalizeSearchKey(needle)))) {
+    const hit = entry.needles.some((needle) => {
+      const normalized = normalizeSearchKey(needle);
+      if (normalized.length === 0) {
+        return false;
+      }
+      if (key === normalized) {
+        return true;
+      }
+      return key.length >= 48 && key.includes(normalized);
+    });
+    if (hit) {
       return entry.extract;
     }
   }
@@ -189,6 +197,20 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
     const cacheKey = `${preferred}|${normalizeSearchKey(name)}|${normalizeSearchKey(query.localityHint ?? "")}`;
     if (this.resolveCache.has(cacheKey)) {
       return this.resolveCache.get(cacheKey) ?? null;
+    }
+
+    // Fast path: compact topic titles (e.g. «Período Sengoku») often are the
+    // page title already. REST summary avoids a slow OpenSearch cascade.
+    const directTitle = name.replace(/\s+/g, "_");
+    if (directTitle.length <= 80 && !directTitle.includes("/")) {
+      const languages = resolveSearchLanguages(preferred);
+      for (const lang of languages) {
+        const direct = await this.requestSummary({ lang, title: directTitle });
+        if (direct !== null) {
+          this.resolveCache.set(cacheKey, direct);
+          return direct;
+        }
+      }
     }
 
     const pageUrl = await this.searchPageUrl(preferred, name, query.localityHint);

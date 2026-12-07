@@ -128,6 +128,22 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
+    if (isTransientDatabaseError(exception)) {
+      const detail =
+        exception instanceof Error ? exception.message : String(exception);
+      console.error(`Transient database error: ${detail}`);
+      response
+        .status(HttpStatus.SERVICE_UNAVAILABLE)
+        .json(
+          errorBody(
+            "INTERNAL_ERROR",
+            "Temporary database issue. Please retry shortly.",
+            [],
+          ),
+        );
+      return;
+    }
+
     const code = pgCode(exception);
     const detail =
       exception instanceof Error
@@ -143,6 +159,39 @@ export class ApiExceptionFilter implements ExceptionFilter {
         errorBody("INTERNAL_ERROR", "The request could not be completed.", []),
       );
   }
+}
+
+/** Drizzle/pg blips (broken pipe, pool exhaustion) that deserve a 503 retry. */
+function isTransientDatabaseError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const message = error.message.toLowerCase();
+  if (
+    message.includes("failed query") ||
+    message.includes("connection terminated") ||
+    message.includes("connection refused") ||
+    message.includes("timeout expired") ||
+    message.includes("econnreset") ||
+    message.includes("broken pipe")
+  ) {
+    return true;
+  }
+  const code =
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
+      ? error.code
+      : "";
+  return (
+    code === "ECONNRESET" ||
+    code === "ECONNREFUSED" ||
+    code === "57P01" ||
+    code === "57P03" ||
+    code === "08006" ||
+    code === "08001"
+  );
 }
 
 function errorBody(

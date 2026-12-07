@@ -46,7 +46,7 @@ describe("MockLanguageModel.planToolStep", () => {
     await expect(plan({})).resolves.toEqual({
       kind: "tool",
       tool: "search_topic",
-      arguments: { query: "Qué pasó en la época Sengoku" },
+      arguments: { query: "Período Sengoku" },
     });
   });
 
@@ -62,6 +62,21 @@ describe("MockLanguageModel.planToolStep", () => {
       kind: "tool",
       tool: "search_places",
       arguments: { categories: ["museum", "temple"], limit: 5 },
+    });
+  });
+
+  it("searches only temples for an explicit nearby-temple ask", async () => {
+    await expect(
+      plan({
+        question:
+          "¿Hay algún templo cerca de Kiyomizu-dera que merezca la pena visitar y que tenga una importancia histórica?",
+        hasItinerary: true,
+        contextProvided: true,
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "search_places",
+      arguments: { categories: ["temple"], limit: 5 },
     });
   });
 

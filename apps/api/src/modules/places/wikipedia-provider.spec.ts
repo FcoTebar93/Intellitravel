@@ -53,6 +53,32 @@ describe("MockWikipediaProvider", () => {
       }),
     ).resolves.toBeNull();
   });
+
+  it("resolves compact search_topic titles without stealing POI names", async () => {
+    const provider = new MockWikipediaProvider();
+    await expect(
+      provider.resolveAndFetch({
+        name: "Período Sengoku",
+        localityHint: "Kyoto, Japan",
+      }),
+    ).resolves.toMatchObject({
+      canonicalUrl: "https://es.wikipedia.org/wiki/Per%C3%ADodo_Sengoku",
+    });
+    await expect(
+      provider.resolveAndFetch({
+        name: "Nishiki Market",
+        localityHint: "Kyoto, Japan",
+      }),
+    ).resolves.toMatchObject({
+      canonicalUrl: "https://es.wikipedia.org/wiki/Mercado_Nishiki",
+    });
+    await expect(
+      provider.resolveAndFetch({
+        name: "Nishiki Market Restaurant",
+        localityHint: "Kyoto",
+      }),
+    ).resolves.toBeNull();
+  });
 });
 
 describe("buildSearchQuery / pickOpenSearchUrl", () => {
@@ -190,9 +216,46 @@ describe("MediawikiWikipediaProvider", () => {
     await expect(failing.fetchExtract(url)).resolves.toBeNull();
   });
 
-  it("resolves a place via opensearch then summary", async () => {
+  it("resolves a compact title via REST summary without OpenSearch", async () => {
     const fetchImpl = vi.fn<FetchLike>((input) => {
-      if (String(input).includes("action=opensearch")) {
+      expect(String(input)).toContain("page/summary/");
+      return Promise.resolve(
+        jsonResponse({
+          extract: "Templo en Kioto.",
+          content_urls: {
+            desktop: { page: "https://es.wikipedia.org/wiki/Kiyomizu-dera" },
+          },
+        }),
+      );
+    });
+    const provider = new MediawikiWikipediaProvider(
+      { userAgent: "Test/1.0", minIntervalMs: 0 },
+      fetchImpl,
+    );
+
+    await expect(
+      provider.resolveAndFetch({
+        name: "Kiyomizu-dera",
+        localityHint: "Kyoto, Japan",
+      }),
+    ).resolves.toEqual({
+      extract: "Templo en Kioto.",
+      canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await provider.resolveAndFetch({
+      name: "Kiyomizu-dera",
+      localityHint: "Kyoto, Japan",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to OpenSearch when the direct summary misses", async () => {
+    let openSearchSeen = false;
+    const fetchImpl = vi.fn<FetchLike>((input) => {
+      const url = String(input);
+      if (url.includes("action=opensearch")) {
+        openSearchSeen = true;
         return Promise.resolve(
           jsonResponse([
             "Kiyomizu-dera",
@@ -201,6 +264,9 @@ describe("MediawikiWikipediaProvider", () => {
             ["https://es.wikipedia.org/wiki/Kiyomizu-dera"],
           ]),
         );
+      }
+      if (url.includes("page/summary/") && !openSearchSeen) {
+        return Promise.resolve(jsonResponse({}, false));
       }
       return Promise.resolve(
         jsonResponse({
@@ -225,24 +291,20 @@ describe("MediawikiWikipediaProvider", () => {
       extract: "Templo en Kioto.",
       canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
     });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-    const firstSearch = String(fetchImpl.mock.calls[0]?.[0] ?? "");
-    expect(firstSearch).toContain("search=Kiyomizu-dera");
-    expect(firstSearch).not.toContain("Kyoto");
-    await provider.resolveAndFetch({
-      name: "Kiyomizu-dera",
-      localityHint: "Kyoto, Japan",
-    });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const urls = fetchImpl.mock.calls.map((call) => String(call[0] ?? ""));
+    expect(urls.some((url) => url.includes("page/summary/"))).toBe(true);
+    expect(urls.some((url) => url.includes("action=opensearch"))).toBe(true);
   });
 
   it("falls back to English OpenSearch when Spanish returns nothing", async () => {
+    let openSearchHit = false;
     const fetchImpl = vi.fn<FetchLike>((input) => {
       const url = String(input);
       if (url.includes("action=opensearch") && url.includes("es.wikipedia")) {
         return Promise.resolve(jsonResponse(["q", [], [], []]));
       }
       if (url.includes("action=opensearch") && url.includes("en.wikipedia")) {
+        openSearchHit = true;
         return Promise.resolve(
           jsonResponse([
             "Kyoto National Museum",
@@ -251,6 +313,9 @@ describe("MediawikiWikipediaProvider", () => {
             ["https://en.wikipedia.org/wiki/Kyoto_National_Museum"],
           ]),
         );
+      }
+      if (url.includes("page/summary/") && !openSearchHit) {
+        return Promise.resolve(jsonResponse({}, false));
       }
       return Promise.resolve(
         jsonResponse({

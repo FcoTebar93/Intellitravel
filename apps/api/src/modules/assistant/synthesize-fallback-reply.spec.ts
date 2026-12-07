@@ -94,6 +94,53 @@ describe("synthesizeFallbackReply", () => {
     expect(reply).not.toMatch(/Itinerario actual/);
   });
 
+  it("Q5: refuses to answer encyclopedia asks with only trip context", () => {
+    const reply = synthesizeFallbackReply(
+      tripContext,
+      "¿Qué acontecimientos históricos importantes sucedieron en Kioto durante el período Sengoku?",
+    );
+    expect(reply).toMatch(/no he podido verificar|fuente enciclop/i);
+    expect(reply).not.toMatch(/Itinerario actual/);
+  });
+
+  it("Q7: encyclopedia miss with nearby places does not dump the itinerary", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${nearby}`,
+      "¿Qué platos tradicionales debería probar en Nishiki Market? Explícame su origen y características.",
+    );
+    expect(reply).toMatch(/no he podido verificar|fuente enciclop/i);
+    expect(reply).not.toMatch(/Itinerario actual/);
+    expect(reply).toMatch(/Kodai-ji|Sanjusangen-do|Nishiki|Kyoto/i);
+  });
+
+  it("Q5: encyclopedia miss does not become a thematic place list", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${nearby}`,
+      "¿Qué acontecimientos históricos importantes sucedieron en Kioto durante el período Sengoku?",
+    );
+    expect(reply).toMatch(/no he podido verificar|fuente enciclop/i);
+    expect(reply).not.toMatch(/Lugares cercanos relacionados/);
+    expect(reply).not.toMatch(/Itinerario actual/);
+  });
+
+  it("Q6: place-list asks still recommend nearby stops after a topic miss", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${nearby}`,
+      "Me interesa la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar?",
+    );
+    expect(reply).toMatch(/Kodai-ji|Sanjusangen-do|relacionados/i);
+    expect(reply).not.toMatch(/Itinerario actual/);
+  });
+
+  it("Q8: recommends nearby temples excluding the anchor stop", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${nearby}`,
+      "¿Hay algún templo cerca de Kiyomizu-dera que merezca la pena visitar?",
+    );
+    expect(reply).toMatch(/Kodai-ji|Sanjusangen-do/);
+    expect(reply).not.toMatch(/«Kiyomizu-dera»/);
+  });
+
   it("does not collapse a place-search blob into the empty place reply", () => {
     const facts = `${tripContext}\n${nearby}\nSobre Kyoto National Museum: es un museo. Dirección: Kyoto, Japan.`;
     const reply = synthesizeFallbackReply(

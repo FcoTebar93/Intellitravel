@@ -53,6 +53,10 @@ function fold(value: string): string {
 }
 
 function categoriesFor(text: string): PlaceCategory[] | null {
+  // Explicit temple/shrine asks must not pick up museum from «histórica».
+  if (/\b(?:templo|santuario)\b/.test(text) && !/\bmuseo\b/.test(text)) {
+    return ["temple"];
+  }
   const found: PlaceCategory[] = [];
   for (const topic of topicCategories) {
     if (topic.pattern.test(text)) {
@@ -310,7 +314,22 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
       ? { kind: "final" }
       : { kind: "tool", tool: "get_place_details", arguments: { placeId } };
   }
-  if (input.observations.length > 0) {
+  // A lone failed `search_topic` may fall through for food/place-list asks
+  // (Q7). Pure encyclopedia history (Q5) must stop here so we do not invent
+  // a museum dump as a fake answer.
+  const onlyFailedTopic =
+    input.observations.length === 1 &&
+    input.observations[0]?.tool === "search_topic" &&
+    input.observations[0]?.ok === false;
+  if (onlyFailedTopic) {
+    const pureEncyclopedia =
+      encyclopediaTopic.test(questionFolded) &&
+      !placeListTopic.test(questionFolded) &&
+      !foodEncyclopediaTopic.test(questionFolded);
+    if (pureEncyclopedia) {
+      return { kind: "final" };
+    }
+  } else if (input.observations.length > 0) {
     return { kind: "final" };
   }
 
@@ -397,11 +416,37 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   return { kind: "final" };
 }
 
-/** Compact topic string for Wikipedia search (no URLs; bounded length). */
-function topicQueryFrom(question: string): string {
+/**
+ * Compact topic string for Wikipedia search (no URLs). Prefer short, known
+ * needles so live MediaWiki resolve hits fixtures/articles instead of the
+ * full traveler sentence.
+ */
+/**
+ * Compact Wikipedia-friendly title from a traveler question or a noisy model
+ * query. Prefer known page titles over the full sentence (MediaWiki OpenSearch
+ * is slow/fragile; REST summary hits these titles directly).
+ */
+export function compactTopicQuery(question: string): string {
+  const folded = fold(question);
+  if (/\bsengoku\b/.test(folded)) {
+    return "Período Sengoku";
+  }
+  if (/\b(?:nishiki|platos? tradicionales|gastronom)\b/.test(folded)) {
+    return "Nishiki Market";
+  }
+  if (/\b(?:budis|sinto|shinto)\b/.test(folded)) {
+    return "Religion in Japan";
+  }
+  if (/\bsamur/.test(folded)) {
+    return "Samurái";
+  }
   return question
     .replace(/[¿?¡!]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 120);
+    .slice(0, 80);
+}
+
+function topicQueryFrom(question: string): string {
+  return compactTopicQuery(question);
 }

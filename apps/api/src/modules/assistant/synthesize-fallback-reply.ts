@@ -167,7 +167,19 @@ function recommendFromSearch(facts: string, question: string): string | null {
     return `Con los lugares cercanos disponibles, elegiría «${pick.name}» (${pick.category}). No figura en tu itinerario actual y encaja con una visita histórica del destino. No dispongo de datos de afluencia turística para afirmar que sea «menos turístico»; es una sugerencia a partir del catálogo de lugares.`;
   }
 
-  const preferred = [...pool].sort((left, right) => {
+  // «templo cerca de Kiyomizu-dera» → drop the anchor stop from suggestions.
+  const nearMatch =
+    /cerca de (?:el |la |los |las )?([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ.'\- ]{2,60}?)(?:\s+que|\s*\?|$)/i.exec(
+      question,
+    );
+  const anchor = nearMatch?.[1]?.trim();
+  const withoutAnchor =
+    anchor === undefined
+      ? pool
+      : pool.filter((place) => !fold(place.name).includes(fold(anchor)));
+  const candidates = withoutAnchor.length > 0 ? withoutAnchor : pool;
+
+  const preferred = [...candidates].sort((left, right) => {
     const leftBoost = /castillo|castle|nijo|samur|sengoku/i.test(left.name)
       ? 2
       : culturalScore(left.category);
@@ -182,6 +194,25 @@ function recommendFromSearch(facts: string, question: string): string | null {
     .join("; ");
   if (/eliminar|sustitu/i.test(question)) {
     return `No aplico ningún cambio todavía. Para sustituir la visita del museo por algo ligado a samuráis/Sengoku, con los datos disponibles te sugeriría: ${list}. Si quieres que proponga el cambio en el itinerario, indica el lugar concreto (por nombre) o di «sustituye Kyoto National Museum por …».`;
+  }
+  if (/templo cerca|cerca de/i.test(question)) {
+    const templeLike = preferred.filter(
+      (place) =>
+        /templo|santuario|dera|\bji\b|jinja|shrine|寺|神社/i.test(
+          `${place.name} ${place.category}`,
+        ) &&
+        !/church|iglesia|教会|christian|クリスチャン|islamic|mezquita|chabad|synagogue|sinagoga|mosque|mustard seed/i.test(
+          place.name,
+        ),
+    );
+    if (templeLike.length === 0) {
+      return "No he encontrado un templo tradicional cercano con los datos del proveedor de lugares (sin inventar nombres). Si quieres, pregunta por un templo concreto o amplía la zona.";
+    }
+    const templeList = templeLike
+      .slice(0, 3)
+      .map((place) => `«${place.name}» (${place.category})`)
+      .join("; ");
+    return `Cerca de esa zona, con los datos del proveedor de lugares, destacan: ${templeList}. No están en tu itinerario; si quieres añadir uno, dímelo por nombre.`;
   }
   return `Lugares cercanos relacionados con esa temática (datos del proveedor de lugares): ${list}. Ninguno se ha añadido al itinerario.`;
 }
@@ -207,6 +238,30 @@ export function synthesizeFallbackReply(
   const ranked = rankItineraryReply(trimmed, question);
   if (ranked !== null) {
     return ranked;
+  }
+
+  // Pure encyclopedia asks (Q5) and food-origin asks (Q7) before place lists.
+  // Place-list asks that also mention Sengoku/historia (Q6) fall through to
+  // recommendFromSearch instead of an encyclopedia framing.
+  if (encyclopediaQuestion.test(question) && !/Tema «/.test(trimmed)) {
+    const wantsPlaceList =
+      /otros lugares|deber[ií]a visitar|tem[aá]tica|visita relacionada|cerca de|templo cerca|recomiend/i.test(
+        question,
+      );
+    if (!wantsPlaceList) {
+      const nearby = parseNearbyPlaces(trimmed);
+      if (
+        nearby.length > 0 &&
+        /platos? tradicionales|origen|caracter[ií]sticas?/i.test(question)
+      ) {
+        const list = nearby
+          .slice(0, 3)
+          .map((place) => `«${place.name}» (${place.category})`)
+          .join("; ");
+        return `No he podido verificar con una fuente enciclopédica el detalle que pides. Con datos del proveedor de lugares destacan: ${list}. No invento el origen histórico; pregunta por un sitio concreto si quieres más detalle.`;
+      }
+      return "No he podido verificar con una fuente enciclopédica el detalle histórico que pides. No invento hechos; pregunta por un lugar concreto de tu itinerario o reintenta más tarde.";
+    }
   }
 
   const recommended = recommendFromSearch(trimmed, question);

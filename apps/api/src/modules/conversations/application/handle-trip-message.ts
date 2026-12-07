@@ -954,8 +954,36 @@ export class HandleTripMessage {
         !result.empty &&
         result.tool === agentToolNames.searchTopic,
     );
+    const topicAttempted = loop.calls.some(
+      (call) => call.tool === agentToolNames.searchTopic,
+    );
+    // Q5/Q7: never answer an encyclopedia ask with a bare itinerary dump.
+    const encyclopediaAsk = isEncyclopediaAsk(travelerText);
+    if (encyclopediaAsk && !topical && !analysed) {
+      const placeHits = loop.results.some(
+        (result) =>
+          result.ok &&
+          !result.empty &&
+          (result.tool === agentToolNames.searchPlaces ||
+            result.tool === agentToolNames.getPlaceDetails),
+      );
+      if (!placeHits) {
+        return {
+          reply: topicAttempted
+            ? "No he podido recuperar un extracto verificado sobre ese tema (Wikipedia u otra fuente enciclopédica) para tu destino. No invento el detalle histórico; dime un lugar concreto o pregunta por tu itinerario."
+            : "Para ese tema necesito una fuente enciclopédica verificada y no la tengo disponible ahora. No invento el detalle; puedo hablar de un lugar de tu itinerario si lo nombras.",
+          sources: [],
+          clarification: false,
+          modelUsed: false,
+          toolCalls: loop.calls,
+          modelFailureReason: loop.modelFailureReason,
+        };
+      }
+    }
+    // Encyclopedia without a topic hit: places-only facts (no trip dump).
+    const omitTripContext = analysed || topical || (encyclopediaAsk && !topical);
     const facts = composeFacts(
-      analysed || topical ? null : context.text,
+      omitTripContext ? null : context.text,
       loop.results,
       { skipTripContext: true },
     );
@@ -969,11 +997,17 @@ export class HandleTripMessage {
       sources: sanitizeSources(loop.sources),
       clarification: false,
       toolCalls: loop.calls,
-      ...(analysed || topical ? {} : { contextFields: context.fields }),
+      ...(omitTripContext ? {} : { contextFields: context.fields }),
       modelFailureReason:
         answered.modelFailureReason ?? loop.modelFailureReason,
     };
   }
+}
+
+function isEncyclopediaAsk(text: string): boolean {
+  return /acontecimiento|periodo|sengoku|historia de|diferencias? entre|budis|sinto|origen|caracter[ií]sticas?|platos? tradicionales|que es el/i.test(
+    text,
+  );
 }
 
 /** Drops invalid labels/URLs so metadata Zod never rejects the assistant turn. */

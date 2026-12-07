@@ -5,6 +5,7 @@ import {
   type PlaceCategory,
 } from "@travelmind/contracts";
 import { z } from "zod";
+import { compactTopicQuery } from "../../../assistant/mock-tool-planner.js";
 import {
   buildPlaceFacts,
   categoryLabel,
@@ -112,9 +113,28 @@ export function createAgentToolRegistry(
         limit: providerSearchLimit,
       });
 
-      const places = found.places
+      const wantsTemple =
+        /\b(?:templo|santuario)\b/i.test(context.question) &&
+        !/\bmuseo\b/i.test(context.question);
+      const nonTempleReligion =
+        /church|iglesia|教会|christian|クリスチャン|islamic|mezquita|chabad|synagogue|sinagoga|mosque|mustard seed/i;
+      const ranked = found.places
         // Provider text is untrusted: a name that gives orders is dropped.
         .filter((place) => !containsInjection(place.name))
+        .filter((place) =>
+          wantsTemple ? !nonTempleReligion.test(place.name) : true,
+        )
+        .sort((left, right) => {
+          if (!wantsTemple) {
+            return 0;
+          }
+          const score = (name: string) =>
+            /dera|\bji\b|jinja|shrine|templo|santuario|寺|神社/i.test(name)
+              ? 1
+              : 0;
+          return score(right.name) - score(left.name);
+        });
+      const places = ranked
         .slice(0, input.limit ?? defaultSearchLimit)
         .map((place) => ({
           id: place.id,
@@ -252,9 +272,13 @@ export function createAgentToolRegistry(
         context.trip.destinationName ?? context.trip.destinationQuery,
         80,
       );
-      const topic = sanitizeFactText(input.query, 120);
+      // Compact even if the remote planner passed the full traveler sentence.
+      const topic = sanitizeFactText(compactTopicQuery(input.query), 120);
+      // Pass the topic alone; localityHint already drives the city cascade.
+      // Appending the destination into `name` broke MediaWiki OpenSearch
+      // (long noisy queries) and mocked short titles alike.
       const found = await deps.wikipedia.resolveAndFetch({
-        name: `${topic} ${destination}`.trim(),
+        name: topic,
         localityHint: destination || null,
       });
       if (found === null || containsInjection(found.extract)) {
