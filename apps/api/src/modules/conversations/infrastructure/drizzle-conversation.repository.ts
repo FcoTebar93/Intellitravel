@@ -22,15 +22,18 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
   async append(input: NewConversationMessage): Promise<ConversationMessage> {
     // Parsing drops unknown keys so only the documented metadata is stored.
-    const metadata = conversationMessageMetadataSchema.parse(
+    // Invalid metadata must not tumble the traveler-facing turn into HTTP 500.
+    const parsed = conversationMessageMetadataSchema.safeParse(
       input.metadata ?? {},
     );
+    const metadata = parsed.success ? parsed.data : {};
+    const content = input.content.slice(0, 4000);
     const rows = await this.database
       .insert(conversationMessages)
       .values({
         tripId: input.tripId,
         role: input.role,
-        content: input.content,
+        content,
         metadata,
       })
       .returning();
@@ -64,12 +67,24 @@ export class DrizzleConversationRepository implements ConversationRepository {
 function toMessage(
   row: typeof conversationMessages.$inferSelect,
 ): ConversationMessage {
-  return conversationMessageSchema.parse({
+  const parsed = conversationMessageSchema.safeParse({
     id: row.id,
     tripId: row.tripId,
     role: row.role,
     content: row.content,
     metadata: row.metadata,
+    createdAt: row.createdAt.toISOString(),
+  });
+  if (parsed.success) {
+    return parsed.data;
+  }
+  // Legacy / partially invalid rows: keep the turn usable.
+  return conversationMessageSchema.parse({
+    id: row.id,
+    tripId: row.tripId,
+    role: row.role,
+    content: String(row.content).slice(0, 4000),
+    metadata: {},
     createdAt: row.createdAt.toISOString(),
   });
 }

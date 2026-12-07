@@ -54,16 +54,22 @@ export function decodeHtmlEntities(value: string): string {
     .replace(/&mdash;|&#8212;|&#x2014;/gi, "—")
     .replace(/&#(\d+);/g, (_match, digits: string) => {
       const code = Number(digits);
-      return Number.isFinite(code) && code > 31 && code < 0x110000
-        ? String.fromCodePoint(code)
-        : " ";
+      return isSafeUnicodeCodePoint(code) ? String.fromCodePoint(code) : " ";
     })
     .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => {
       const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) && code > 31 && code < 0x110000
-        ? String.fromCodePoint(code)
-        : " ";
+      return isSafeUnicodeCodePoint(code) ? String.fromCodePoint(code) : " ";
     });
+}
+
+/** Avoid RangeError from surrogate code points in `String.fromCodePoint`. */
+function isSafeUnicodeCodePoint(code: number): boolean {
+  return (
+    Number.isFinite(code) &&
+    code > 31 &&
+    code < 0x110000 &&
+    !(code >= 0xd800 && code <= 0xdfff)
+  );
 }
 
 /** Strips control characters, collapses whitespace and bounds the length. */

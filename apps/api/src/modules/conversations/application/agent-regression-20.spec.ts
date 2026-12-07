@@ -89,13 +89,15 @@ const expectations: Record<number, Expectation> = {
   7: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_places"],
+    tools: ["search_topic"],
+    replyIncludes: [/Nishiki|tsukemono|tofu|platos?/i],
     replyExcludes: [/No he entendido/i],
   },
   8: {
     route: "trip_question",
     intent: "general_travel_question",
     tools: ["search_places"],
+    notTools: ["get_place_details"],
     replyIncludes: [/Sanjusangen-do|Kodai-ji/],
   },
   9: {
@@ -155,8 +157,8 @@ const expectations: Record<number, Expectation> = {
   17: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_places"],
-    replyIncludes: [/Nijo Castle|Kodai-ji|Sanjusangen-do/],
+    tools: ["search_places", "propose_itinerary_changes"],
+    replyIncludes: [/todavía NO aplicada|Nijo Castle|Kodai-ji|Sanjusangen-do/],
     replyExcludes: [/he (?:quitado|eliminado)/i],
   },
   18: {
@@ -290,8 +292,8 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
       return found;
     };
 
-    it("Q5–Q7 and Q9 never answer with the fixed unknown text and use tools", async () => {
-      for (const n of [5, 6, 7, 9]) {
+    it("Q5–Q9 never answer with the fixed unknown text and use tools", async () => {
+      for (const n of [5, 6, 7, 8, 9]) {
         const { result } = await ask(question(n));
         expect(result.response.reply).not.toContain(fixedUnknownText);
         expect(result.response.intent).not.toBe("unknown");
@@ -393,9 +395,9 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
       expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();
       expect(toolsOf(result.trace)).not.toContain(applyTool);
       expect(toolsOf(result.trace)).toContain("search_places");
-      expect(result.response.reply).toMatch(
-        /Nijo Castle|Kodai-ji|Sanjusangen-do/,
-      );
+      expect(toolsOf(result.trace)).toContain("propose_itinerary_changes");
+      expect(result.trace.proposalPending).toBe(true);
+      expect(result.response.reply).toMatch(/todavía NO aplicada/);
     });
 
     it("Q6/Q9/Q10 stay trip questions with useful grounded replies", async () => {
@@ -469,7 +471,7 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
     "Q15: no public-transport estimate exists in the mock (no transit provider); the reply only gives the stored walking time",
   );
   it.todo(
-    "Q17 (literal): «eliminar … sustituirlo … ¿qué me recomendarías?» is answered with place suggestions but no replacement proposal",
+    "Q17 (literal): remote models may still omit propose_itinerary_changes; heuristics propose a day-1 replace after search",
   );
   it.todo(
     "Q20: official opening hours and closing days are not retrieved (openingStatus stays unknown; ADR-0015); no alternative is proposed",

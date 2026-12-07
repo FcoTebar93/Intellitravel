@@ -13,9 +13,18 @@ export class DatabaseService implements OnModuleDestroy {
       max: 5,
       connectionTimeoutMillis: 15000,
       idleTimeoutMillis: 10000,
+      // Survive brief Postgres blips (broken pipe / restart) without wedging.
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+      allowExitOnIdle: false,
     });
     this.pool.on("error", (error: Error & { code?: string }) => {
       console.error(`PostgreSQL pool error: ${error.code ?? "UNKNOWN"}`);
+    });
+    this.pool.on("connect", (client) => {
+      client.on("error", (error: Error & { code?: string }) => {
+        console.error(`PostgreSQL client error: ${error.code ?? "UNKNOWN"}`);
+      });
     });
   }
 

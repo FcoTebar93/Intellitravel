@@ -231,11 +231,12 @@ export function classifyIntentByRules(
     return { intent: "ask_about_place", placeNameHint: mentioned };
   }
 
-  // Q6/Q9/Q10/Q17-like: thematic recommendations beat a bare place mention
-  // («eliminar el museo… ¿qué me recomendarías?» still asks for suggestions).
+  // Q6/Q8/Q9/Q10/Q17-like: thematic or nearby recommendations beat a bare
+  // place mention («templo cerca de Kiyomizu…», «eliminar el museo…»).
   if (
     input.hasTrip &&
     (thematicRecommendation.test(text) ||
+      /\b(?:templo cerca|cerca de|otro templo|algun templo)\b/i.test(text) ||
       (thematicTopic.test(text) &&
         /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica)\b/i.test(text)))
   ) {
@@ -267,8 +268,10 @@ export function prefersGeneralTravelQuestion(text: string): boolean {
   return (
     asksHowToChange(text) ||
     thematicRecommendation.test(text) ||
+    foodTopic.test(text) ||
+    /\b(?:templo cerca|cerca de|otro templo|algun templo)\b/i.test(text) ||
     (thematicTopic.test(text) &&
-      /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica|acontecimiento|periodo)\b/i.test(
+      /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica|acontecimiento|periodo|cerca)\b/i.test(
         text,
       ))
   );

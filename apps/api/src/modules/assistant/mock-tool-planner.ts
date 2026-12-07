@@ -81,9 +81,12 @@ const orderTopic =
   /\borden\b|al reves|invert|antes (?:de|que)|despues|primero|reorden|intercambi|en vez de ir|tiene sentido visitar|cambiar el orden/;
 /** Narrative / encyclopedia topics better served by Wikipedia than a place list. */
 const encyclopediaTopic =
-  /\b(?:acontecimiento|periodo|sengoku|historia de|diferencias? entre|budis|sinto|origen|caracteristicas? de|que es el)\b/;
+  /\b(?:acontecimiento|periodo|sengoku|historia de|diferencias? entre|budis|sinto|origen|caracteristicas?(?: de)?|que es el|platos? tradicionales)\b/;
 const placeListTopic =
-  /\b(?:lugares?|visitar|visita|cerca|cercan|recomiend|deberia|templo cerca|otros lugares|menos turistic)\b/;
+  /\b(?:lugares?|visitar|visita|cerca|cercan|recomiend|deberia visitar|templo cerca|otros lugares|menos turistic)\b/;
+/** Food / dish origin questions: Wikipedia topic beats a restaurant POI list. */
+const foodEncyclopediaTopic =
+  /\b(?:platos? tradicionales|origen|caracteristicas|gastronom)\b/;
 /** Rank or justify stops already on the itinerary (no new place search). */
 const itineraryRankTopic =
   /\b(?:valor cultural|mas valor|ordena(?:las|los)?|ordenalas|ordenalos|justifica tu seleccion|visitas de mi itinerario)\b/;
@@ -92,7 +95,10 @@ const itineraryRankTopic =
  * (which would collapse the reply into a single place guide).
  */
 const listRecommendationTopic =
-  /\b(?:otros lugares|deberia visitar|menos turistic\w*|que me recomend\w*|recomiendame|recomendarme|visita relacionada|relacionad[oa]s? con esta tematica|tematica)\b/;
+  /\b(?:otros lugares|deberia visitar|menos turistic\w*|que me recomend\w*|recomiendame|recomendarme|visita relacionada|relacionad[oa]s? con esta tematica|tematica|templo cerca|cerca de)\b/;
+/** Advisory «elimina X / sustituye por tema» → search then propose, never apply. */
+const replacementAdviceTopic =
+  /\b(?:eliminar|elimina|sustituir|sustituye|sustituirlo|reemplazar)\b.*\b(?:recomend|sugier|visita relacionada|samur|sengoku)\b|\b(?:recomend|sugier)\b.*\b(?:eliminar|sustitu)/;
 
 const clockPatterns: readonly RegExp[] = [
   /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b/,
@@ -201,6 +207,27 @@ function proposeFromAlternatives(data: unknown): AgentStep {
 }
 
 function firstSearchedPlaceId(data: unknown): string | null {
+  return placeIdsFromSearch(data)[0] ?? null;
+}
+
+function placeIdsFromSearch(data: unknown): string[] {
+  if (typeof data !== "object" || data === null || !("places" in data)) {
+    return [];
+  }
+  const places: unknown = data.places;
+  if (!Array.isArray(places)) {
+    return [];
+  }
+  return places.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null || !("id" in entry)) {
+      return [];
+    }
+    return typeof entry.id === "string" ? [entry.id] : [];
+  });
+}
+
+/** Prefer castle/samurai-sounding names when proposing a thematic replacement. */
+function preferredReplacementPlaceId(data: unknown): string | null {
   if (typeof data !== "object" || data === null || !("places" in data)) {
     return null;
   }
@@ -208,11 +235,24 @@ function firstSearchedPlaceId(data: unknown): string | null {
   if (!Array.isArray(places)) {
     return null;
   }
-  const first: unknown = places[0];
-  if (typeof first !== "object" || first === null || !("id" in first)) {
-    return null;
-  }
-  return typeof first.id === "string" ? first.id : null;
+  const scored = places.flatMap((entry: unknown) => {
+    if (
+      typeof entry !== "object" ||
+      entry === null ||
+      !("id" in entry) ||
+      typeof entry.id !== "string"
+    ) {
+      return [];
+    }
+    const name =
+      "name" in entry && typeof entry.name === "string"
+        ? fold(entry.name)
+        : "";
+    const boost = /castillo|castle|nijo|samur|sengoku/.test(name) ? 2 : 0;
+    return [{ id: entry.id, boost }];
+  });
+  scored.sort((left, right) => right.boost - left.boost);
+  return scored[0]?.id ?? null;
 }
 
 export function planMockToolStep(input: PlanToolStepInput): AgentStep {
@@ -238,6 +278,32 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     (observation) => observation.tool === "get_place_details",
   );
   const questionFolded = fold(input.question);
+  // Q17-like: after searching replacements, propose (never apply) using the
+  // first stop of day 1 as the named removal target when the wording matches.
+  if (
+    searched &&
+    !proposed &&
+    input.hasItinerary &&
+    replacementAdviceTopic.test(questionFolded)
+  ) {
+    const withPlaceId = preferredReplacementPlaceId(searched.data);
+    if (withPlaceId !== null) {
+      return {
+        kind: "tool",
+        tool: "propose_itinerary_changes",
+        arguments: {
+          changes: [
+            {
+              action: "replace",
+              dayNumber: 1,
+              position: 1,
+              withPlaceId,
+            },
+          ],
+        },
+      };
+    }
+  }
   if (searched && !detailed && !listRecommendationTopic.test(questionFolded)) {
     const placeId = firstSearchedPlaceId(searched.data);
     return placeId === null
@@ -300,8 +366,8 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   );
   if (
     !topicDone &&
-    encyclopediaTopic.test(text) &&
-    !placeListTopic.test(text)
+    (foodEncyclopediaTopic.test(text) ||
+      (encyclopediaTopic.test(text) && !placeListTopic.test(text)))
   ) {
     return {
       kind: "tool",

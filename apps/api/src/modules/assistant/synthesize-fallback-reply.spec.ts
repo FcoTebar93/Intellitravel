@@ -83,6 +83,17 @@ describe("synthesizeFallbackReply", () => {
     expect(reply).not.toMatch(/ese lugar/i);
   });
 
+  it("Q5: prefers the Wikipedia topic extract over trip context", () => {
+    const facts = `${tripContext}\nTema «Período Sengoku» (Wikipedia): El período Sengoku fue una era de conflictos civiles en Japón.`;
+    const reply = synthesizeFallbackReply(
+      facts,
+      "¿Qué acontecimientos históricos importantes sucedieron en Kioto durante el período Sengoku?",
+    );
+    expect(reply).toMatch(/Sengoku/);
+    expect(reply).toMatch(/Wikipedia/);
+    expect(reply).not.toMatch(/Itinerario actual/);
+  });
+
   it("does not collapse a place-search blob into the empty place reply", () => {
     const facts = `${tripContext}\n${nearby}\nSobre Kyoto National Museum: es un museo. Dirección: Kyoto, Japan.`;
     const reply = synthesizeFallbackReply(

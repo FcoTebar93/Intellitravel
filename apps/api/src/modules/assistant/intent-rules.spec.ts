@@ -42,6 +42,14 @@ describe("classifyIntentByRules overrides", () => {
     ).toMatchObject({ intent: "general_travel_question" });
   });
 
+  it("Q8: temple near a named stop is a trip recommendation, not place guide", () => {
+    expect(
+      classify(
+        "¿Hay algún templo cerca de Kiyomizu-dera que merezca la pena visitar y que tenga una importancia histórica o espiritual especial?",
+      ),
+    ).toMatchObject({ intent: "general_travel_question", placeNameHint: null });
+  });
+
   it("Q6: samurai theme asks for other places, not a place guide", () => {
     expect(
       classify(

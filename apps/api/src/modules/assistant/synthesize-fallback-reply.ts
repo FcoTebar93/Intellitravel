@@ -21,7 +21,10 @@ const culturalRankQuestion =
 const offbeatQuestion = /menos tur[ií]stic/i;
 
 const thematicPlaceQuestion =
-  /samur|sengoku|otros lugares|deber[ií]a visitar|tem[aá]tica|visita relacionada|qu[eé] me recomendar/i;
+  /samur|sengoku|otros lugares|deber[ií]a visitar|tem[aá]tica|visita relacionada|qu[eé] me recomendar|templo cerca|cerca de/i;
+
+const encyclopediaQuestion =
+  /acontecimiento|periodo|sengoku|historia de|diferencias? entre|budis|sinto|origen|caracter[ií]sticas?|platos? tradicionales/i;
 
 const categoryWeight: Readonly<Record<string, number>> = {
   templo: 3,
@@ -125,6 +128,22 @@ function rankItineraryReply(facts: string, question: string): string | null {
   ].join(" ");
 }
 
+/** Prefer the Wikipedia topic extract over a raw trip-context dump (Q5/Q7). */
+function topicExtractReply(facts: string, question: string): string | null {
+  if (!encyclopediaQuestion.test(question) && !/Tema «/.test(facts)) {
+    return null;
+  }
+  const match = /Tema «([^»]+)» \(Wikipedia\):\s*(.+)/s.exec(facts);
+  if (match?.[1] === undefined || match[2] === undefined) {
+    return null;
+  }
+  const extract = match[2].trim();
+  if (extract.length < 20) {
+    return null;
+  }
+  return `${extract} (Fuente: Wikipedia — ${match[1]}).`;
+}
+
 function recommendFromSearch(facts: string, question: string): string | null {
   if (!thematicPlaceQuestion.test(question) && !offbeatQuestion.test(question)) {
     return null;
@@ -178,6 +197,11 @@ export function synthesizeFallbackReply(
 
   if (analysisCue.test(trimmed)) {
     return trimmed;
+  }
+
+  const topic = topicExtractReply(trimmed, question);
+  if (topic !== null) {
+    return topic;
   }
 
   const ranked = rankItineraryReply(trimmed, question);

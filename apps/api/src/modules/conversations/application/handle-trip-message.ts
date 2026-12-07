@@ -238,7 +238,7 @@ export class HandleTripMessage {
     // The public intent is the primary goal; tools may answer an `unknown`.
     const intent = outcome.intent ?? classified.classification.intent;
     const reply = outcome.reply.slice(0, maxReplyLength);
-    const sources = outcome.sources.slice(0, 8);
+    const sources = sanitizeSources(outcome.sources);
     const modelFailureReason =
       outcome.modelFailureReason ?? classified.modelFailureReason;
     const trace = buildAgentTrace({
@@ -756,46 +756,50 @@ export class HandleTripMessage {
 
     for (const place of places) {
       for (const source of place.sources) {
-        if (
-          source.url === null ||
-          !sources.some((entry) => entry.url === source.url)
-        ) {
-          sources.push(source);
-        }
+        pushSafeSource(sources, source.label, source.url);
       }
-      const [enrichment, officialSite, websitePage] = await Promise.all([
-        this.getPlaceDetails.enrich(place.facts, {
-          localityHint: localityHint ?? place.facts.address,
-        }),
-        this.getPlaceDetails.enrichOfficialSite({
-          name: place.facts.name,
-          category: place.facts.category,
-        }),
-        this.getPlaceDetails.enrichWebsite({
-          name: place.facts.name,
-          website: place.facts.website ?? null,
-        }),
-      ]);
-      if (
-        enrichment?.sourceUrl &&
-        !sources.some((source) => source.url === enrichment.sourceUrl)
-      ) {
-        sources.push({
-          label: enrichment.sourceLabel,
-          url: enrichment.sourceUrl,
-        });
+      let enrichment: Awaited<
+        ReturnType<GetPlaceDetails["enrich"]>
+      > = null;
+      let officialSite: Awaited<
+        ReturnType<GetPlaceDetails["enrichOfficialSite"]>
+      > = null;
+      let websitePage: Awaited<
+        ReturnType<GetPlaceDetails["enrichWebsite"]>
+      > = null;
+      try {
+        [enrichment, officialSite, websitePage] = await Promise.all([
+          this.getPlaceDetails.enrich(place.facts, {
+            localityHint: localityHint ?? place.facts.address,
+          }),
+          this.getPlaceDetails.enrichOfficialSite({
+            name: place.facts.name,
+            category: place.facts.category,
+          }),
+          this.getPlaceDetails.enrichWebsite({
+            name: place.facts.name,
+            website: place.facts.website ?? null,
+          }),
+        ]);
+      } catch {
+        // Enrichment is optional: OSM facts alone still answer the traveler.
+      }
+      if (enrichment?.sourceUrl) {
+        pushSafeSource(sources, enrichment.sourceLabel, enrichment.sourceUrl);
       }
       if (officialSite?.sourceUrl) {
-        sources.push({
-          label: officialSite.sourceLabel,
-          url: officialSite.sourceUrl,
-        });
+        pushSafeSource(
+          sources,
+          officialSite.sourceLabel,
+          officialSite.sourceUrl,
+        );
       }
       if (websitePage?.sourceUrl) {
-        sources.push({
-          label: websitePage.sourceLabel,
-          url: websitePage.sourceUrl,
-        });
+        pushSafeSource(
+          sources,
+          websitePage.sourceLabel,
+          websitePage.sourceUrl,
+        );
       }
       factBlocks.push(
         buildPlaceFacts({
@@ -819,6 +823,9 @@ export class HandleTripMessage {
       sources: sources.slice(0, 8),
       recentMessages,
     };
+    const deterministic = summarizePlaceFacts(placeFacts, {
+      question: request.text,
+    });
     if (this.model.provider === "mock") {
       return {
         reply: await this.model.explainPlace(explainInput),
@@ -830,11 +837,16 @@ export class HandleTripMessage {
 
     try {
       const reply = await this.model.explainPlace(explainInput);
+      if (declaresInsufficiency(reply)) {
+        return {
+          reply: synthesizeFallbackReply(placeFacts, request.text),
+          sources: explainInput.sources,
+          clarification: false,
+          modelUsed: false,
+        };
+      }
       // A reply identical to the deterministic summary means the provider fell
       // back (ungrounded model text): the model did not write the answer.
-      const deterministic = summarizePlaceFacts(placeFacts, {
-        question: request.text,
-      });
       return {
         reply,
         sources: explainInput.sources,
@@ -903,7 +915,11 @@ export class HandleTripMessage {
       if (error instanceof PlacesRequestError) {
         return { kind: "provider-unavailable" };
       }
-      throw error;
+      // Any other search failure is treated as unavailable: never 500 here.
+      console.error(
+        `Place search failed: ${error instanceof Error ? error.message : "unknown"}`,
+      );
+      return { kind: "provider-unavailable" };
     }
   }
 
@@ -927,14 +943,22 @@ export class HandleTripMessage {
       recentMessages,
       true,
     );
-    // Analysis tools (evaluation, schedule, route, proposal) carry their own
-    // figures and caveats; the generic context would only crowd the reply.
+    // Analysis tools (evaluation, schedule, route, proposal) and encyclopedia
+    // topics carry their own answer; the generic context would only crowd them.
     const analysed = loop.results.some(
       (result) => result.ok && analysisTools.has(result.tool),
     );
-    const facts = composeFacts(analysed ? null : context.text, loop.results, {
-      skipTripContext: true,
-    });
+    const topical = loop.results.some(
+      (result) =>
+        result.ok &&
+        !result.empty &&
+        result.tool === agentToolNames.searchTopic,
+    );
+    const facts = composeFacts(
+      analysed || topical ? null : context.text,
+      loop.results,
+      { skipTripContext: true },
+    );
     const answered = await this.replyFromFacts(
       facts,
       travelerText,
@@ -942,14 +966,47 @@ export class HandleTripMessage {
     );
     return {
       ...answered,
-      sources: loop.sources,
+      sources: sanitizeSources(loop.sources),
       clarification: false,
       toolCalls: loop.calls,
-      ...(analysed ? {} : { contextFields: context.fields }),
+      ...(analysed || topical ? {} : { contextFields: context.fields }),
       modelFailureReason:
         answered.modelFailureReason ?? loop.modelFailureReason,
     };
   }
+}
+
+/** Drops invalid labels/URLs so metadata Zod never rejects the assistant turn. */
+function pushSafeSource(
+  sources: AssistantSource[],
+  label: string | null | undefined,
+  url: string | null | undefined,
+): void {
+  const safeLabel = sanitizeFactText(label ?? "", 120) || "Fuente";
+  if (url !== null && url !== undefined && url.length > 0) {
+    try {
+      // Reject non-absolute URLs before they reach the contracts schema.
+      new URL(url);
+    } catch {
+      return;
+    }
+    if (sources.some((entry) => entry.url === url)) {
+      return;
+    }
+    sources.push({ label: safeLabel, url });
+    return;
+  }
+  if (!sources.some((entry) => entry.label === safeLabel && entry.url === null)) {
+    sources.push({ label: safeLabel, url: null });
+  }
+}
+
+function sanitizeSources(sources: readonly AssistantSource[]): AssistantSource[] {
+  const out: AssistantSource[] = [];
+  for (const source of sources) {
+    pushSafeSource(out, source.label, source.url);
+  }
+  return out.slice(0, 8);
 }
 
 /** Which orchestrator path answered; derived from the classification and outcome. */

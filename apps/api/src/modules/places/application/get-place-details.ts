@@ -60,8 +60,8 @@ export class GetPlaceDetails {
     place: Pick<Place, "name" | "address" | "wikipediaUrl">,
     options: PlaceEnrichOptions = {},
   ): Promise<PlaceEnrichment | null> {
-    let found: Awaited<ReturnType<WikipediaProvider["fetchExtract"]>> = null;
     try {
+      let found: Awaited<ReturnType<WikipediaProvider["fetchExtract"]>> = null;
       if (place.wikipediaUrl) {
         found = await this.wikipedia.fetchExtract(place.wikipediaUrl);
       } else {
@@ -73,37 +73,36 @@ export class GetPlaceDetails {
           return null;
         }
       }
-    } catch {
-      found = null;
-    }
 
-    if (!place.wikipediaUrl && found === null) {
-      return null;
-    }
+      if (!place.wikipediaUrl && found === null) {
+        return null;
+      }
 
-    const extract =
-      found === null ? "" : sanitizeFactText(found.extract, maxExtractLength);
-    const sourceUrl =
-      found?.canonicalUrl ?? place.wikipediaUrl ?? null;
-    if (sourceUrl === null) {
-      return null;
-    }
+      const extract =
+        found === null ? "" : sanitizeFactText(found.extract, maxExtractLength);
+      const sourceUrl = found?.canonicalUrl ?? place.wikipediaUrl ?? null;
+      if (sourceUrl === null) {
+        return null;
+      }
 
-    if (found === null || extract.length === 0 || containsInjection(extract)) {
+      if (found === null || extract.length === 0 || containsInjection(extract)) {
+        return {
+          extract: null,
+          sourceUrl,
+          sourceLabel: wikipediaLabel,
+          fetchedAt: null,
+        };
+      }
+
       return {
-        extract: null,
-        sourceUrl,
+        extract,
+        sourceUrl: found.canonicalUrl,
         sourceLabel: wikipediaLabel,
-        fetchedAt: null,
+        fetchedAt: new Date().toISOString(),
       };
+    } catch {
+      return null;
     }
-
-    return {
-      extract,
-      sourceUrl: found.canonicalUrl,
-      sourceLabel: wikipediaLabel,
-      fetchedAt: new Date().toISOString(),
-    };
   }
 
   /**
