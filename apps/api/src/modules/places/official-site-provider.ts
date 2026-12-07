@@ -3,6 +3,7 @@ import {
   isAllowedOfficialPage,
   type MuseumOfficialSite,
 } from "./museum-official-sites.js";
+import { extractReadableText } from "./readable-text.js";
 
 export interface OfficialSiteExtract {
   extract: string;
@@ -165,34 +166,4 @@ export class HttpOfficialSiteProvider implements OfficialSiteProvider {
   }
 }
 
-/** Strip scripts/styles and prefer blocks that look like exhibition content. */
-export function extractReadableText(html: string): string {
-  const withoutNoise = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ");
-
-  const exhibitionChunk = withoutNoise.match(
-    /<(?:section|article|main|div)[^>]*(?:id|class)\s*=\s*["'][^"']*(?:exhibition|exposición|exposicion|exhibits|mostra|current)[^"']*["'][^>]*>[\s\S]{0,12000}/i,
-  );
-  const chunk = exhibitionChunk?.[0] ?? withoutNoise;
-  return chunk
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;|&#39;/gi, "'")
-    .replace(/&ndash;|&#8211;|&#x2013;/gi, "–")
-    .replace(/&mdash;|&#8212;|&#x2014;/gi, "—")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&#(\d+);/g, (_match, digits: string) => {
-      const code = Number(digits);
-      return Number.isFinite(code) && code > 31 && code < 0x110000
-        ? String.fromCodePoint(code)
-        : " ";
-    })
-    .replace(/\s+/g, " ")
-    .trim();
-}
+export { extractReadableText } from "./readable-text.js";

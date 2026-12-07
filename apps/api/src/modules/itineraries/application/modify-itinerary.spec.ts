@@ -361,3 +361,229 @@ describe("ModifyItinerary", () => {
     expect(repository.saved).toHaveLength(0);
   });
 });
+
+const sanjusangendo = buildPlace("node:4", {
+  name: "Sanjusangen-do",
+  category: "temple",
+  latitude: 34.988,
+  longitude: 135.772,
+});
+
+describe("ModifyItinerary: names typed in the message (Q13)", () => {
+  it("adds the place named in the text, not the museum mentioned earlier in the thread", async () => {
+    const { useCase, repository } = setup([sanjusangendo, museum]);
+    const current = itinerary([
+      { dayNumber: 1, places: [temple] },
+      { dayNumber: 2, places: [shrine] },
+    ]);
+
+    const result = await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Añade Sanjusangen-do al día 1",
+      // The orchestrator never passes the thread hint over a typed name, but
+      // the parser must also ignore it if it does.
+      placeNameHint: museum.name,
+      selectedPlace: null,
+    });
+
+    expect(result.kind).toBe("updated");
+    expect(
+      repository.saved[0]?.days[0]?.stops.map((item) => item.place.name),
+    ).toEqual([temple.name, sanjusangendo.name]);
+  });
+});
+
+describe("ModifyItinerary: replacement as one change (Q17)", () => {
+  const current = itinerary([
+    { dayNumber: 1, places: [museum, temple] },
+    { dayNumber: 2, places: [shrine] },
+  ]);
+
+  it("removes and adds with a single saved revision", async () => {
+    const { useCase, repository } = setup([sanjusangendo]);
+
+    const result = await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Elimina Kyoto National Museum y sustituye por Sanjusangen-do",
+      placeNameHint: null,
+      selectedPlace: null,
+    });
+
+    expect(result.kind).toBe("updated");
+    expect(repository.saved).toHaveLength(1);
+    expect(
+      repository.saved[0]?.days[0]?.stops.map((item) => item.place.name),
+    ).toEqual([sanjusangendo.name, temple.name]);
+    expect(
+      repository.saved[0]?.days[1]?.stops.map((item) => item.place.name),
+    ).toEqual([shrine.name]);
+  });
+
+  it("never leaves only the removal when the replacement cannot be found", async () => {
+    const { useCase, repository } = setup([]);
+
+    const result = await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Elimina Kyoto National Museum y sustituye por Sanjusangen-do",
+      placeNameHint: null,
+      selectedPlace: null,
+    });
+
+    expect(result.kind).toBe("unchanged");
+    expect(repository.saved).toHaveLength(0);
+    expect(result.kind === "unchanged" && result.reply).toContain(
+      "No he quitado",
+    );
+  });
+
+  it("does not remove anything when the stop to replace is not in the itinerary", async () => {
+    const { useCase, repository } = setup([sanjusangendo]);
+
+    const result = await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Sustituye Torre Eiffel por Sanjusangen-do",
+      placeNameHint: null,
+      selectedPlace: null,
+    });
+
+    expect(result.kind).toBe("unchanged");
+    expect(repository.saved).toHaveLength(0);
+  });
+
+  it("rejects a replacement that would duplicate a stop", async () => {
+    const { useCase, repository } = setup([shrine]);
+
+    const result = await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Sustituye Kyoto National Museum por Fushimi Inari",
+      placeNameHint: null,
+      selectedPlace: null,
+    });
+
+    expect(result.kind).toBe("unchanged");
+    expect(repository.saved).toHaveLength(0);
+  });
+
+  it("moves the replacement to another day atomically when asked", async () => {
+    const { useCase, repository } = setup([sanjusangendo]);
+
+    await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Quita Kyoto National Museum del día 1 y añade Sanjusangen-do al día 2",
+      placeNameHint: null,
+      selectedPlace: null,
+    });
+
+    expect(repository.saved).toHaveLength(1);
+    expect(
+      repository.saved[0]?.days[0]?.stops.map((item) => item.place.name),
+    ).toEqual([temple.name]);
+    expect(
+      repository.saved[0]?.days[1]?.stops.map((item) => item.place.name),
+    ).toEqual([shrine.name, sanjusangendo.name]);
+  });
+});
+
+describe("ModifyItinerary: propose and commit", () => {
+  const current = itinerary([
+    { dayNumber: 1, places: [museum, temple] },
+    { dayNumber: 2, places: [shrine] },
+  ]);
+
+  it("proposes the diff and the time budget without storing anything", async () => {
+    const { useCase, repository, route } = setup([sanjusangendo]);
+
+    const result = await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Sustituye Kyoto National Museum por Sanjusangen-do",
+      placeNameHint: null,
+      selectedPlace: null,
+      mode: "propose",
+    });
+
+    expect(result.kind).toBe("proposed");
+    expect(repository.saved).toHaveLength(0);
+    expect(route).not.toHaveBeenCalled();
+    if (result.kind !== "proposed") {
+      return;
+    }
+    expect(result.proposal.baseRevision).toBe(current.revisionNumber);
+    expect(result.proposal.diff).toEqual([
+      { kind: "removed", name: museum.name, dayNumber: 1 },
+      { kind: "added", name: sanjusangendo.name, dayNumber: 1 },
+    ]);
+    expect(result.proposal.before).toHaveLength(1);
+    expect(result.proposal.after).toHaveLength(1);
+    expect(result.reply).toContain("todavía NO aplicada");
+    expect(result.reply).toContain("aplica los cambios");
+  });
+
+  it("commits a proposal as exactly one revision", async () => {
+    const { useCase, repository } = setup([sanjusangendo]);
+    const result = await useCase.execute({
+      trip: buildTrip(),
+      itinerary: current,
+      text: "Sustituye Kyoto National Museum por Sanjusangen-do",
+      placeNameHint: null,
+      selectedPlace: null,
+      mode: "propose",
+    });
+    if (result.kind !== "proposed") {
+      throw new Error("expected a proposal");
+    }
+
+    const committed = await useCase.commit(result.proposal.prepared);
+
+    expect(committed.kind).toBe("updated");
+    expect(repository.saved).toHaveLength(1);
+  });
+
+  it("validates structured changes as one unit and rejects a partial set", () => {
+    const { useCase } = setup();
+    const trip = buildTrip();
+
+    const partial = useCase.prepareChanges({
+      trip,
+      itinerary: current,
+      changes: [
+        { action: "remove", dayNumber: 1, position: 1 },
+        { action: "remove", dayNumber: 1, position: 9 },
+      ],
+    });
+    expect(partial.kind).toBe("unchanged");
+
+    const twice = useCase.prepareChanges({
+      trip,
+      itinerary: current,
+      changes: [
+        { action: "remove", dayNumber: 1, position: 1 },
+        { action: "move", dayNumber: 1, position: 1, toDayNumber: 2 },
+      ],
+    });
+    expect(twice.kind).toBe("unchanged");
+
+    const none = useCase.prepareChanges({
+      trip,
+      itinerary: current,
+      changes: [],
+    });
+    expect(none.kind).toBe("unchanged");
+
+    const valid = useCase.prepareChanges({
+      trip,
+      itinerary: current,
+      changes: [
+        { action: "remove", dayNumber: 1, position: 1 },
+        { action: "add", dayNumber: 2, place: sanjusangendo },
+      ],
+    });
+    expect(valid.kind).toBe("prepared");
+  });
+});

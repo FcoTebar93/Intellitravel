@@ -20,6 +20,64 @@ export const assistantSourceSchema = z.object({
   url: z.url().nullable(),
 });
 
+/** Which path of the orchestrator answered the turn. */
+export const agentTraceRouteSchema = z.enum([
+  "place_guide",
+  "plan_redirect",
+  "itinerary_edit",
+  "apply_confirmation",
+  "trip_question",
+  "clarification",
+]);
+
+export const agentTraceToolStatusSchema = z.enum([
+  "ok",
+  "empty",
+  "invalid_input",
+  "failed",
+]);
+
+/** One tool attempt: sanitized argument digest and a short result digest. */
+export const agentTraceToolCallSchema = z.object({
+  tool: z.string().min(1).max(64),
+  /** Sanitized, truncated JSON of the arguments (never raw model output). */
+  arguments: z.string().max(300),
+  status: agentTraceToolStatusSchema,
+  resultDigest: z.string().max(200),
+});
+
+/**
+ * Per-turn diagnostic trace of the orchestrator (docs/04, «Trazas del
+ * agente»). It never stores the traveler's text (only length + a short hash),
+ * secrets, coordinates or provider payloads; every string is length-bounded.
+ */
+export const agentTraceSchema = z.object({
+  version: z.literal(1),
+  route: agentTraceRouteSchema,
+  /** Characters in the traveler's message (the text itself is the user message). */
+  messageChars: z.number().int().min(0).max(2000),
+  /** First 12 hex chars of SHA-256 of the traveler's message, to correlate turns. */
+  messageDigest: z.string().max(12),
+  classifiedIntent: assistantIntentSchema,
+  publicIntent: assistantIntentSchema,
+  placeSelected: z.boolean(),
+  hasPlaceHint: z.boolean(),
+  /** Trip context fields included in the answer's facts. */
+  contextFields: z.array(z.string().max(24)).max(8),
+  toolCalls: z.array(agentTraceToolCallSchema).max(8),
+  provider: llmProviderSchema,
+  modelUsed: z.boolean(),
+  modelFailureReason: z
+    .enum(["rate-limited", "unavailable", "malformed"])
+    .optional(),
+  clarification: z.boolean(),
+  itineraryUpdated: z.boolean(),
+  /** A proposal is waiting for the traveler's confirmation after this turn. */
+  proposalPending: z.boolean(),
+  replyChars: z.number().int().min(0).max(4000),
+  sourcesCount: z.number().int().min(0).max(8),
+});
+
 /**
  * Bounded, secret-free metadata. Known keys are typed; any other key is
  * dropped on parse so arbitrary payloads never reach the database.
@@ -27,6 +85,8 @@ export const assistantSourceSchema = z.object({
 export const conversationMessageMetadataSchema = z.object({
   intent: assistantIntentSchema.optional(),
   sources: z.array(assistantSourceSchema).max(8).optional(),
+  /** Diagnostic trace of the assistant turn; absent on older messages. */
+  trace: agentTraceSchema.optional(),
 });
 
 export const conversationMessageSchema = z.object({
@@ -72,6 +132,10 @@ export type ConversationMessageRole = z.infer<
   typeof conversationMessageRoleSchema
 >;
 export type AssistantSource = z.infer<typeof assistantSourceSchema>;
+export type AgentTraceRoute = z.infer<typeof agentTraceRouteSchema>;
+export type AgentTraceToolStatus = z.infer<typeof agentTraceToolStatusSchema>;
+export type AgentTraceToolCall = z.infer<typeof agentTraceToolCallSchema>;
+export type AgentTrace = z.infer<typeof agentTraceSchema>;
 export type ConversationMessageMetadata = z.infer<
   typeof conversationMessageMetadataSchema
 >;

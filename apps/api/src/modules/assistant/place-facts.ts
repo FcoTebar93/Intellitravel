@@ -253,18 +253,68 @@ export function formatExhibitionDigest(extract: string): string {
  * Values that look like injected instructions are replaced, never echoed.
  * Written as short traveler-facing Spanish, not a key dump.
  */
-export function summarizePlaceFacts(placeFacts: string): string {
+export function summarizePlaceFacts(
+  placeFacts: string,
+  options: SummarizePlaceFactsOptions = {},
+): string {
   const blocks = placeFacts
     .split(/\n---\n/)
     .map((block) => block.trim())
     .filter((block) => block.length > 0);
   if (blocks.length > 1) {
-    return blocks.map((block) => summarizeSinglePlaceFacts(block)).join(" ");
+    return blocks
+      .map((block) => summarizeSinglePlaceFacts(block, options.question))
+      .join(" ");
   }
-  return summarizeSinglePlaceFacts(placeFacts);
+  return summarizeSinglePlaceFacts(placeFacts, options.question);
 }
 
-function summarizeSinglePlaceFacts(placeFacts: string): string {
+export interface SummarizePlaceFactsOptions {
+  /** Traveler question; an exhibitions question prefers the official page. */
+  question?: string | undefined;
+}
+
+const maxSummaryExtractLength = 600;
+const exhibitionQuestion =
+  /exposici|exhibi|muestra|en cartel|programaci[oó]n|special show/i;
+
+/**
+ * Cuts at the last complete sentence within `maxLength`; without a usable
+ * sentence end it cuts at a word boundary and adds an ellipsis.
+ */
+export function truncateAtSentence(text: string, maxLength: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLength) {
+    return trimmed;
+  }
+
+  const window = trimmed.slice(0, maxLength);
+  let end = -1;
+  for (const match of window.matchAll(/[.!?。！？](?=\s|$)/g)) {
+    end = match.index;
+  }
+  if (end >= maxLength * 0.4) {
+    return window.slice(0, end + 1);
+  }
+
+  const space = window.lastIndexOf(" ");
+  const cut = space > maxLength * 0.4 ? window.slice(0, space) : window;
+  return `${cut.replace(/[\s,;:–—-]+$/, "")}…`;
+}
+
+/** Prose heuristic: menus and link lists have no sentence punctuation. */
+function looksLikeProse(text: string): boolean {
+  return text.length >= 40 && /[.!?。！？]/.test(text);
+}
+
+function withoutTrailingPunctuation(text: string): string {
+  return text.replace(/[\s.;:,]+$/, "");
+}
+
+function summarizeSinglePlaceFacts(
+  placeFacts: string,
+  question: string | undefined,
+): string {
   const name = placeNameFromFacts(placeFacts);
   if (name === null) {
     return noPlaceFactsReply;
@@ -281,35 +331,58 @@ function summarizeSinglePlaceFacts(placeFacts: string): string {
 
   const category = safe("Categoría") ?? "lugar";
   const address = safe("Dirección");
-  const wikipedia = safe("Extracto de Wikipedia");
-  const websitePage = safe("Extracto de la web del lugar");
-  const officialRaw = safe("Extracto del sitio oficial");
+  const extract = (key: string): string | null => {
+    const value = safe(key);
+    return value === null || value === redacted ? null : value;
+  };
+  const wikipedia = extract("Extracto de Wikipedia");
+  const websiteRaw = extract("Extracto de la web del lugar");
+  const websitePage =
+    websiteRaw !== null && looksLikeProse(websiteRaw) ? websiteRaw : null;
+  const officialRaw = extract("Extracto del sitio oficial");
   const official =
     officialRaw !== null ? formatExhibitionDigest(officialRaw) : null;
 
+  // One preferred source, never a concatenation of all of them. Order:
+  // Wikipedia > official exhibitions > the place's website home; a question
+  // about exhibitions puts the official page first.
+  const askedExhibitions = question !== undefined && exhibitionQuestion.test(question);
+  const order: Array<"wikipedia" | "official" | "website"> = askedExhibitions
+    ? ["official", "wikipedia", "website"]
+    : ["wikipedia", "official", "website"];
+  const preferred = order.find((source) =>
+    source === "wikipedia"
+      ? wikipedia !== null
+      : source === "official"
+        ? official !== null && official.length > 0
+        : websitePage !== null,
+  );
+
   const parts: string[] = [];
 
-  if (official !== null) {
+  if (preferred === "official" && official !== null) {
     parts.push(
-      `En ${name} (${category}), según su sitio oficial, figuran estas exposiciones o muestras: ${official}.`,
+      `En ${name} (${category}), según su sitio oficial, figuran estas exposiciones o muestras: ${withoutTrailingPunctuation(truncateAtSentence(official, maxSummaryExtractLength))}.`,
     );
     if (address !== null) {
       parts.push(`Está en ${address}.`);
     }
     parts.push(officialConfirmNote);
-  } else {
-    parts.push(`Sobre ${name}: es un ${category}.`);
-    if (address !== null) {
-      parts.push(`Dirección: ${address}.`);
-    }
-    if (wikipedia !== null) {
-      parts.push(wikipedia);
-    }
-    if (websitePage !== null) {
-      parts.push(websitePage);
-    }
-    parts.push(summaryDisclaimer);
+    return parts.join(" ");
   }
+
+  parts.push(`Sobre ${name}: es un ${category}.`);
+  if (address !== null) {
+    parts.push(`Dirección: ${address}.`);
+  }
+  if (preferred === "wikipedia" && wikipedia !== null) {
+    parts.push(truncateAtSentence(wikipedia, maxSummaryExtractLength));
+  } else if (preferred === "website" && websitePage !== null) {
+    parts.push(
+      `Según la web del lugar: ${truncateAtSentence(websitePage, maxSummaryExtractLength)}`,
+    );
+  }
+  parts.push(summaryDisclaimer);
 
   return parts.join(" ");
 }

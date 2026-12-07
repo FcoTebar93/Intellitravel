@@ -7,14 +7,18 @@ import {
   explainPlacePromptFor,
   groundedExplanation,
   LanguageModelRequestError,
+  parseAgentStep,
   parseIntentClassification,
   parseItineraryProposal,
+  planToolPromptFor,
   proposalPromptFor,
   replyPromptFor,
+  type AgentStep,
   type ClassifyIntentInput,
   type ConversationTurn,
   type ExplainPlaceInput,
   type LanguageModel,
+  type PlanToolStepInput,
   type ProposeItineraryInput,
 } from "./language-model.js";
 
@@ -63,6 +67,18 @@ export const groqClassifySchema = {
     placeNameHint: { type: ["string", "null"] },
   },
   required: ["intent", "placeNameHint"],
+} as const;
+
+/** JSON Schema (strict) for tool selection; arguments travel as a JSON string. */
+export const groqAgentStepSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    action: { type: "string", enum: ["tool", "final"] },
+    tool: { type: ["string", "null"] },
+    argumentsJson: { type: ["string", "null"] },
+  },
+  required: ["action", "tool", "argumentsJson"],
 } as const;
 
 /**
@@ -144,7 +160,32 @@ export class GroqLanguageModel implements LanguageModel {
       throw new LanguageModelRequestError("malformed");
     }
 
-    return groundedExplanation(text, input.placeFacts);
+    return groundedExplanation(text, input.placeFacts, input.question);
+  }
+
+  async planToolStep(input: PlanToolStepInput): Promise<AgentStep> {
+    const body = await this.chat(
+      {
+        messages: [{ role: "user", content: planToolPromptFor(input) }],
+        max_tokens: 256,
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "agent_step",
+            strict: true,
+            schema: groqAgentStepSchema,
+          },
+        },
+      },
+      20_000,
+    );
+
+    const text = readGroqText(body);
+    if (!text) {
+      throw new LanguageModelRequestError("malformed");
+    }
+
+    return parseAgentStep(text);
   }
 
   async proposeItinerary(

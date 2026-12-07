@@ -114,10 +114,18 @@ describe("conversation persistence", () => {
     ]);
     expect(stored[0]?.content).toBe("Cuéntame sobre Kiyomizu-dera");
     expect(stored[1]).toEqual(body.message);
+    // Known keys survive the Zod filter, including the typed turn trace.
     expect(stored[1]?.metadata).toEqual({
       intent: "ask_about_place",
       sources: body.sources,
+      trace: expect.objectContaining({
+        version: 1,
+        route: "place_guide",
+        publicIntent: "ask_about_place",
+        modelUsed: false,
+      }),
     });
+    expect(stored[1]?.metadata.trace).toEqual(body.message.metadata.trace);
   });
 
   it("resolves itinerary stops after generating an itinerary", async () => {

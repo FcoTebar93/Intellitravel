@@ -1,4 +1,5 @@
 import type { IntentClassification } from "@travelmind/contracts";
+import { asksHowToChange, isAdvisoryChangeRequest } from "./edit-commitment.js";
 
 export interface ConversationTurn {
   role: "user" | "assistant";
@@ -12,15 +13,32 @@ export interface ClassifyIntentInput {
   placeNames: readonly string[];
   /** Previous turns (oldest → newest), excluding the current user message. */
   recentMessages: readonly ConversationTurn[];
+  /**
+   * Compact digest of the current itinerary stops (names, minutes per day), or
+   * null/undefined when there is none. Untrusted data; context for the model.
+   */
+  itinerarySummary?: string | null;
 }
 
 const askAboutPlace = /qu[eé] (?:es|sabes)|cu[eé]ntame|tell me about/i;
 const modifyItinerary =
-  /\b(?:a[ñn]ade|a[ñn]adir|agrega|agregar|incluye|incluir|quita|quitar|elimina|eliminar|borra|borrar|saca|sacar|mueve|mover|add|include|remove|drop|move)\b/i;
+  /\b(?:a[ñn]ade|a[ñn]adir|agrega|agregar|incluye|incluir|quita|quitar|elimina|eliminar|borra|borrar|saca|sacar|mueve|mover|sustituye|sustituir|sustit[uú]yelo|reemplaza|reemplazar|reempl[aá]zalo|add|include|remove|drop|move|replace|swap)\b|\bcambia(?:r|lo)?\b[^.?!]*\b(?:por|con)\b/i;
+/** Asks to check the plan against durations and travel («revisa si…»). */
+const evaluateRequest =
+  /\b(?:revisa|revisar|eval[uú]a|evaluar|comprueba|comprobar|verifica|verificar|analiza|analizar|valida|validar|review|evaluate|check)\b/i;
 const planTrip =
   /\b(?:itinerario|planifica|planificar|genera|generar|ruta|rutas|itinerary|plan my|generate)\b/i;
 const tripContext =
   /\b(?:cu[aá]nt[oa]s?|d[ií]as?|ritmo|destino|intereses|cu[aá]ndo|qu[eé] hacer|recomienda|recomiendas|clima|how many|pace|interests|destination)\b/i;
+/**
+ * Informational question about the itinerary already built («¿qué visitas hay
+ * en mi itinerario?»). Wins over the planning words unless the traveler asks
+ * to generate/re-plan.
+ */
+const itineraryQuestion =
+  /\b(?:qu[eé](?!\w)|(?:cu[aá]l(?:es)?|cu[aá]nt[oa]s?|d[oó]nde|dime|mu[eé]strame|lista|what|which|how long)\b)[^.?!]*\b(?:itinerario|paradas?|visitas?|visitar|trayectos?|recorrido|itinerary|stops?)\b/i;
+const generateVerb =
+  /\b(?:genera|generar|planifica|planificar|crea|crear|replanifica|nuevo|nueva|generate|plan my)\b/i;
 const placeHint =
   /(?:sobre|acerca de|qu[eé] es|qu[eé] sabes de|cu[eé]ntame de|about)\s+(?:el |la |los |las |the )?(.+?)[\s?.!¿¡]*$/i;
 /**
@@ -132,11 +150,37 @@ export function classifyIntentByRules(
     };
   }
 
+  if (input.hasTrip && !generateVerb.test(text) && asksHowToChange(text)) {
+    return { intent: "general_travel_question", placeNameHint: null };
+  }
+
   if (modifyItinerary.test(text)) {
     return {
       intent: "modify_itinerary",
-      placeNameHint: mentioned ?? fromRecent,
+      // The last place in the thread is only a referent for «ese», «ahí»…: a
+      // name typed in this message must never be replaced by it.
+      placeNameHint:
+        mentioned ?? (isReferentialFollowUp(text) ? fromRecent : null),
     };
+  }
+
+  // Advice about changes («¿cómo modificarías…?», «si llueve…») and requests
+  // to review the plan are informational: they use the read/propose tools and
+  // never reach the planning branch below.
+  if (
+    input.hasTrip &&
+    !generateVerb.test(text) &&
+    (isAdvisoryChangeRequest(text) || evaluateRequest.test(text))
+  ) {
+    return { intent: "general_travel_question", placeNameHint: null };
+  }
+
+  if (
+    input.hasTrip &&
+    itineraryQuestion.test(text) &&
+    !generateVerb.test(text)
+  ) {
+    return { intent: "general_travel_question", placeNameHint: null };
   }
 
   if (planTrip.test(text)) {

@@ -51,7 +51,8 @@ export class ApplyItineraryEdit {
 
     return {
       reply: result.reply,
-      clarification: result.clarification,
+      // UI edits never request a proposal, so only `unchanged` is expected.
+      clarification: result.kind === "unchanged" ? result.clarification : false,
       itineraryUpdated: false,
       itinerary,
     };

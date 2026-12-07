@@ -11,6 +11,10 @@ export type {
   LlmProviderName,
 } from "./assistant.js";
 export {
+  agentTraceRouteSchema,
+  agentTraceSchema,
+  agentTraceToolCallSchema,
+  agentTraceToolStatusSchema,
   assistantIntentSchema,
   assistantSourceSchema,
   conversationMessageMetadataSchema,
@@ -22,6 +26,10 @@ export {
   postTripMessageResponseSchema,
 } from "./conversation.js";
 export type {
+  AgentTrace,
+  AgentTraceRoute,
+  AgentTraceToolCall,
+  AgentTraceToolStatus,
   AssistantIntent,
   AssistantSource,
   ConversationMessage,

@@ -1,0 +1,288 @@
+import type { PlaceCategory } from "@travelmind/contracts";
+import type { AgentStep, PlanToolStepInput } from "./agent-step.js";
+
+/**
+ * Deterministic tool selection for `MockLanguageModel` (no network, no keys).
+ * Keyword heuristics stand in for a model: they only choose between the
+ * allowlisted tools and never invent ids, URLs or coordinates.
+ */
+
+const itineraryTopic =
+  /itinerari|parada|visita|trayecto|recorrido|manana|tarde|duracion|cuanto tiempo|cuanto dura/;
+
+const topicCategories: ReadonlyArray<{
+  pattern: RegExp;
+  categories: PlaceCategory[];
+}> = [
+  {
+    pattern:
+      /gastronom|\bcomer\b|comida|restaurante|cenar|almorzar|desayun|plato|ramen|sushi|tapas|cocina|mercado/,
+    categories: ["restaurant"],
+  },
+  {
+    pattern:
+      /sengoku|histori|samurai|castillo|periodo|epoca|\bera\b|cultur|\barte\b|museo|exposicion/,
+    categories: ["museum", "temple"],
+  },
+  {
+    pattern: /templo|santuario|budis|sinto|shinto|religio/,
+    categories: ["temple"],
+  },
+  {
+    pattern: /parque|naturaleza|jardin|paseo/,
+    categories: ["park"],
+  },
+  {
+    pattern: /mirador|vistas|atardecer|panoram/,
+    categories: ["viewpoint"],
+  },
+  {
+    pattern: /noche|nocturn|copas|\bbar\b|nightlife/,
+    categories: ["nightlife"],
+  },
+];
+
+const recommendationTopic =
+  /recomiend|recomendaci|sugier|sugerenc|que hacer|que ver|imprescindible|merece la pena|curiosidad/;
+
+function fold(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function categoriesFor(text: string): PlaceCategory[] | null {
+  const found: PlaceCategory[] = [];
+  for (const topic of topicCategories) {
+    if (topic.pattern.test(text)) {
+      for (const category of topic.categories) {
+        if (!found.includes(category)) {
+          found.push(category);
+        }
+      }
+    }
+  }
+  if (found.length > 0) {
+    return found.slice(0, 4);
+  }
+  return recommendationTopic.test(text) ? [] : null;
+}
+
+/** Rain or another restriction that calls for alternatives (never an automatic apply). */
+const restrictionTopic =
+  /llueve|lluvia|llover|lloviendo|mal tiempo|tormenta|bajo techo|cubiert|indoor|plan b/;
+/** Time questions that include travel between stops. */
+const durationTopic =
+  /desplazamiento|trayecto|cuanto tiempo|tiempo total|cuantas horas|cuantos minutos|duracion(?:es)?\b|realista|jornada|agotador|apretad|cargad|sobrecarg/;
+const evaluateTopic =
+  /\b(?:revisa|revisar|evalua|evaluar|comprueba|comprobar|verifica|verificar|analiza|analizar|valida|validar|review|evaluate|check)\b/;
+const orderTopic =
+  /\borden\b|al reves|invert|antes (?:de|que)|reorden|intercambi|en vez de ir/;
+
+const clockPatterns: readonly RegExp[] = [
+  /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b/,
+  /\b(?:a|desde|sobre|hacia) las? ([01]?\d|2[0-3])\b/,
+  /\b([01]?\d|2[0-3]) ?(?:h|horas)\b/,
+];
+
+/** `HH:MM` from phrases such as «a las 9», «9:30», «9h»; null when none. */
+function clockTimeIn(text: string): string | null {
+  for (const pattern of clockPatterns) {
+    const match = pattern.exec(text);
+    if (match?.[1] === undefined) {
+      continue;
+    }
+    let hours = Number(match[1]);
+    const minutes = match[2] ?? "00";
+    if (/\b(?:pm|de la tarde|de la noche)\b/.test(text) && hours < 12) {
+      hours += 12;
+    }
+    return `${String(hours).padStart(2, "0")}:${minutes}`;
+  }
+  return null;
+}
+
+function dayNumberIn(text: string): number | null {
+  const match = /\b(?:dia|day) ?([1-7])\b/.exec(text);
+  return match?.[1] === undefined ? null : Number(match[1]);
+}
+
+/** «paradas 1 y 3» → [1, 3]; the first two stops when none are named. */
+function stopPositionsIn(text: string): [number, number] {
+  const match =
+    /\b(?:paradas?|stops?|entre) (?:la |las )?([1-8]) (?:y|and|con|a) (?:la |las )?([1-8])\b/.exec(
+      text,
+    );
+  return match?.[1] !== undefined && match[2] !== undefined
+    ? [Number(match[1]), Number(match[2])]
+    : [1, 2];
+}
+
+interface AlternativesData {
+  candidates: string[];
+  replaceable: Array<{ dayNumber: number; position: number }>;
+}
+
+/** Narrows the validated `search_alternatives` output the registry hands to the planner. */
+function alternativesIn(data: unknown): AlternativesData | null {
+  if (typeof data !== "object" || data === null) {
+    return null;
+  }
+  const candidates: unknown = "candidates" in data ? data.candidates : null;
+  const replaceable: unknown =
+    "replaceableStops" in data ? data.replaceableStops : null;
+  if (!Array.isArray(candidates) || !Array.isArray(replaceable)) {
+    return null;
+  }
+  const ids = candidates.flatMap((entry: unknown) =>
+    typeof entry === "object" &&
+    entry !== null &&
+    "id" in entry &&
+    typeof entry.id === "string"
+      ? [entry.id]
+      : [],
+  );
+  const stops = replaceable.flatMap((entry: unknown) =>
+    typeof entry === "object" &&
+    entry !== null &&
+    "dayNumber" in entry &&
+    "position" in entry &&
+    typeof entry.dayNumber === "number" &&
+    typeof entry.position === "number"
+      ? [{ dayNumber: entry.dayNumber, position: entry.position }]
+      : [],
+  );
+  return { candidates: ids, replaceable: stops };
+}
+
+/** Replaces up to two outdoor stops with the best new alternatives; nothing is applied. */
+function proposeFromAlternatives(data: unknown): AgentStep {
+  const found = alternativesIn(data);
+  if (found === null) {
+    return { kind: "final" };
+  }
+  const changes = found.replaceable
+    .slice(0, Math.min(2, found.candidates.length))
+    .flatMap((stop, index) => {
+      const withPlaceId = found.candidates[index];
+      return withPlaceId === undefined
+        ? []
+        : [
+            {
+              action: "replace",
+              dayNumber: stop.dayNumber,
+              position: stop.position,
+              withPlaceId,
+            },
+          ];
+    });
+  return changes.length === 0
+    ? { kind: "final" }
+    : {
+        kind: "tool",
+        tool: "propose_itinerary_changes",
+        arguments: { changes },
+      };
+}
+
+function firstSearchedPlaceId(data: unknown): string | null {
+  if (typeof data !== "object" || data === null || !("places" in data)) {
+    return null;
+  }
+  const places: unknown = data.places;
+  if (!Array.isArray(places)) {
+    return null;
+  }
+  const first: unknown = places[0];
+  if (typeof first !== "object" || first === null || !("id" in first)) {
+    return null;
+  }
+  return typeof first.id === "string" ? first.id : null;
+}
+
+export function planMockToolStep(input: PlanToolStepInput): AgentStep {
+  if (input.remainingToolCalls <= 0) {
+    return { kind: "final" };
+  }
+
+  const alternatives = input.observations.find(
+    (observation) =>
+      observation.tool === "search_alternatives" && observation.ok,
+  );
+  const proposed = input.observations.some(
+    (observation) => observation.tool === "propose_itinerary_changes",
+  );
+  if (alternatives && !proposed) {
+    return proposeFromAlternatives(alternatives.data);
+  }
+
+  const searched = input.observations.find(
+    (observation) => observation.tool === "search_places" && observation.ok,
+  );
+  const detailed = input.observations.some(
+    (observation) => observation.tool === "get_place_details",
+  );
+  if (searched && !detailed) {
+    const placeId = firstSearchedPlaceId(searched.data);
+    return placeId === null
+      ? { kind: "final" }
+      : { kind: "tool", tool: "get_place_details", arguments: { placeId } };
+  }
+  if (input.observations.length > 0) {
+    return { kind: "final" };
+  }
+
+  const text = fold(input.question);
+  if (input.hasItinerary) {
+    const dayNumber = dayNumberIn(text);
+    const day = dayNumber === null ? {} : { dayNumber };
+
+    if (restrictionTopic.test(text)) {
+      return {
+        kind: "tool",
+        tool: "search_alternatives",
+        arguments: { indoor: true, limit: 5, ...day },
+      };
+    }
+    const startTime = clockTimeIn(text);
+    if (startTime !== null) {
+      return {
+        kind: "tool",
+        tool: "calculate_day_schedule",
+        arguments: { startTime, ...day },
+      };
+    }
+    if (orderTopic.test(text)) {
+      const [positionA, positionB] = stopPositionsIn(text);
+      return {
+        kind: "tool",
+        tool: "get_route",
+        arguments: { dayNumber: dayNumber ?? 1, positionA, positionB },
+      };
+    }
+    if (durationTopic.test(text) || evaluateTopic.test(text)) {
+      return {
+        kind: "tool",
+        tool: "evaluate_itinerary",
+        arguments: { ...day },
+      };
+    }
+  }
+
+  if (!input.contextProvided && itineraryTopic.test(text)) {
+    return { kind: "tool", tool: "get_trip_context", arguments: {} };
+  }
+
+  const categories = categoriesFor(text);
+  if (categories !== null) {
+    return {
+      kind: "tool",
+      tool: "search_places",
+      arguments:
+        categories.length > 0 ? { categories, limit: 5 } : { limit: 5 },
+    };
+  }
+
+  return { kind: "final" };
+}

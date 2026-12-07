@@ -1,5 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type {
+  AgentTrace,
+  AgentTraceRoute,
+  AssistantIntent,
   AssistantSource,
   IntentClassification,
   Itinerary,
@@ -28,15 +31,40 @@ import {
   type PlaceFactsSource,
 } from "../../assistant/place-facts.js";
 import { LANGUAGE_MODEL } from "../../assistant/reply-to-traveler.js";
+import {
+  classifyEditCommitment,
+  isApplyConfirmation,
+} from "../../assistant/edit-commitment.js";
+import { CompareRouteOrder } from "../../itineraries/application/compare-route-order.js";
 import { GetCurrentItinerary } from "../../itineraries/application/get-current-itinerary.js";
+import { GetTripContext } from "../../itineraries/application/get-trip-context.js";
+import { SearchAlternatives } from "../../itineraries/application/search-alternatives.js";
 import { ItineraryNotFoundError } from "../../itineraries/application/itinerary-errors.js";
 import { ModifyItinerary } from "../../itineraries/application/modify-itinerary.js";
+import { itineraryStopsDigest } from "../../itineraries/application/trip-context.js";
 import { GetPlace } from "../../places/application/get-place.js";
 import { GetPlaceDetails } from "../../places/application/get-place-details.js";
 import { PlaceNotFoundError } from "../../places/application/place-not-found.error.js";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { PlacesRequestError } from "../../places/places-provider.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
+import type {
+  AgentToolContext,
+  AgentToolRegistry,
+} from "./agent-tools/agent-tool.js";
+import {
+  agentToolNames,
+  createAgentToolRegistry,
+} from "./agent-tools/agent-tools.js";
+import { PendingProposalStore } from "./agent-tools/pending-proposals.js";
+import {
+  composeFacts,
+  runToolLoop,
+  type ModelFailureReason,
+  type ToolLoopCall,
+  type ToolLoopResult,
+} from "./agent-tools/run-tool-loop.js";
+import { buildAgentTrace } from "./agent-trace.js";
 import {
   CONVERSATION_REPOSITORY,
   type ConversationRepository,
@@ -53,6 +81,12 @@ const searchCategories: PlaceCategory[] = [
   "viewpoint",
 ];
 const maxReplyLength = 3500;
+const analysisTools: ReadonlySet<string> = new Set([
+  agentToolNames.evaluateItinerary,
+  agentToolNames.calculateDaySchedule,
+  agentToolNames.getRoute,
+  agentToolNames.proposeChanges,
+]);
 const maxKnownPlaceNames = 30;
 const modelFailedNote = "El modelo de lenguaje no ha respondido.";
 
@@ -75,14 +109,34 @@ interface Outcome {
   reply: string;
   sources: AssistantSource[];
   clarification: boolean;
-  /** True when a language-model call contributed to the answer. */
+  /** True only when the language model wrote the final reply text. */
   modelUsed: boolean;
   /** True when this turn stored a new itinerary revision. */
   itineraryUpdated?: boolean;
+  /** Public intent when it differs from the classification (e.g. `unknown` answered with tools). */
+  intent?: AssistantIntent;
+  /** Why a model call failed during the turn; internal, never sent to the client. */
+  modelFailureReason?: ModelFailureReason;
+  /** Tool attempts of this turn, for the trace. */
+  toolCalls?: ToolLoopCall[];
+  /** Trip context fields included in the facts, for the trace. */
+  contextFields?: readonly string[];
+}
+
+/** Response plus internal diagnostics that are not part of the public contract. */
+export interface TripMessageResult {
+  response: PostTripMessageResponse;
+  modelFailureReason?: ModelFailureReason;
+  /** Same trace persisted in the assistant message metadata. */
+  trace: AgentTrace;
 }
 
 @Injectable()
 export class HandleTripMessage {
+  private readonly tools: AgentToolRegistry;
+  /** Last proposal shown per trip, so an explicit confirmation applies exactly it. */
+  private readonly pendingProposals = new PendingProposalStore();
+
   constructor(
     @Inject(GetTrip) private readonly getTrip: GetTrip,
     @Inject(GetPlace) private readonly getPlace: GetPlace,
@@ -96,12 +150,35 @@ export class HandleTripMessage {
     private readonly getPlaceDetails: GetPlaceDetails,
     @Inject(ModifyItinerary)
     private readonly modifyItinerary: ModifyItinerary,
-  ) {}
+    @Inject(GetTripContext)
+    private readonly getTripContext: GetTripContext,
+    @Inject(CompareRouteOrder) compareRouteOrder: CompareRouteOrder,
+    @Inject(SearchAlternatives) searchAlternatives: SearchAlternatives,
+  ) {
+    this.tools = createAgentToolRegistry({
+      getTripContext,
+      searchPlaces,
+      getPlace,
+      getPlaceDetails,
+      getCurrentItinerary,
+      modifyItinerary,
+      compareRouteOrder,
+      searchAlternatives,
+      pendingProposals: this.pendingProposals,
+    });
+  }
 
   async execute(
     tripId: string,
     request: PostTripMessageRequest,
   ): Promise<PostTripMessageResponse> {
+    return (await this.executeWithDiagnostics(tripId, request)).response;
+  }
+
+  async executeWithDiagnostics(
+    tripId: string,
+    request: PostTripMessageRequest,
+  ): Promise<TripMessageResult> {
     const trip = await this.getTrip.execute(tripId);
     // Resolved before persisting anything: an unknown placeId is a 404.
     const selected = request.placeId
@@ -132,38 +209,72 @@ export class HandleTripMessage {
         .map((place) => place.facts.name)
         .slice(0, maxKnownPlaceNames),
       recentMessages,
+      itinerarySummary: itineraryStopsDigest(trip, itinerary),
     });
 
-    const outcome = await this.dispatch(
-      trip,
-      request,
-      classified.classification,
-      itinerary,
-      known,
-      selected,
-      recentMessages,
-    );
+    // An explicit «aplica los cambios» with a proposal pending applies exactly
+    // that proposal; it is decided from the traveler's text, not by the model.
+    const confirming =
+      this.pendingProposals.get(trip.id) !== null &&
+      isApplyConfirmation(request.text);
+    const outcome = confirming
+      ? await this.applyPendingProposal(trip, request.text, known)
+      : await this.dispatch(
+          trip,
+          request,
+          classified.classification,
+          itinerary,
+          known,
+          selected,
+          recentMessages,
+        );
 
-    const intent = classified.classification.intent;
+    // The public intent is the primary goal; tools may answer an `unknown`.
+    const intent = outcome.intent ?? classified.classification.intent;
     const reply = outcome.reply.slice(0, maxReplyLength);
     const sources = outcome.sources.slice(0, 8);
+    const modelFailureReason =
+      outcome.modelFailureReason ?? classified.modelFailureReason;
+    const trace = buildAgentTrace({
+      route: routeOf(confirming, classified.classification.intent, outcome),
+      messageText: request.text,
+      classifiedIntent: classified.classification.intent,
+      publicIntent: intent,
+      placeSelected: selected !== null,
+      hasPlaceHint: classified.classification.placeNameHint !== null,
+      contextFields: outcome.contextFields ?? [],
+      toolCalls: outcome.toolCalls ?? [],
+      provider: this.model.provider,
+      modelUsed: outcome.modelUsed,
+      modelFailureReason,
+      clarification: outcome.clarification,
+      itineraryUpdated: outcome.itineraryUpdated === true,
+      proposalPending: this.pendingProposals.get(trip.id) !== null,
+      reply,
+      sources,
+    });
     const message = await this.conversation.append({
       tripId: trip.id,
       role: "assistant",
       content: reply,
-      metadata: { intent, sources },
+      metadata: { intent, sources, trace },
     });
 
     return {
-      reply,
-      intent,
-      sources,
-      message,
-      userMessage,
-      provider: this.model.provider,
-      modelUsed: classified.modelUsed || outcome.modelUsed,
-      clarification: outcome.clarification,
-      itineraryUpdated: outcome.itineraryUpdated === true,
+      response: {
+        reply,
+        intent,
+        sources,
+        message,
+        userMessage,
+        provider: this.model.provider,
+        // Only the model writing the reply counts; classifying is not enough.
+        modelUsed: outcome.modelUsed,
+        clarification: outcome.clarification,
+        itineraryUpdated: outcome.itineraryUpdated === true,
+      },
+      ...(modelFailureReason ? { modelFailureReason } : {}),
+      trace,
     };
   }
 
@@ -181,16 +292,16 @@ export class HandleTripMessage {
   /** Model output is untrusted; on any failure fall back to the rules. */
   private async classify(
     input: Parameters<LanguageModel["classifyIntent"]>[0],
-  ): Promise<{ classification: IntentClassification; modelUsed: boolean }> {
+  ): Promise<{
+    classification: IntentClassification;
+    modelFailureReason?: ModelFailureReason;
+  }> {
     const normalized = {
       ...input,
       recentMessages: input.recentMessages ?? [],
     };
     if (this.model.provider === "mock") {
-      return {
-        classification: await this.model.classifyIntent(normalized),
-        modelUsed: false,
-      };
+      return { classification: await this.model.classifyIntent(normalized) };
     }
 
     try {
@@ -206,7 +317,6 @@ export class HandleTripMessage {
             intent: "modify_itinerary",
             placeNameHint: classification.placeNameHint ?? ruled.placeNameHint,
           },
-          modelUsed: false,
         };
       }
       // Deixis («ahí», «ellos», …): rules beat a model that drops the place.
@@ -220,18 +330,16 @@ export class HandleTripMessage {
         return {
           classification: {
             intent: "ask_about_place",
-            placeNameHint:
-              classification.placeNameHint ?? ruled.placeNameHint,
+            placeNameHint: classification.placeNameHint ?? ruled.placeNameHint,
           },
-          modelUsed: false,
         };
       }
-      return { classification, modelUsed: true };
+      return { classification };
     } catch (error) {
-      logModelFailure("classification", error);
+      const modelFailureReason = logModelFailure("classification", error);
       return {
         classification: classifyIntentByRules(normalized),
-        modelUsed: false,
+        modelFailureReason,
       };
     }
   }
@@ -267,18 +375,165 @@ export class HandleTripMessage {
           selectedPlace,
         );
       case "general_travel_question":
-        return this.generalQuestion(trip, request.text, recentMessages);
+        return this.generalQuestion(
+          trip,
+          itinerary,
+          known,
+          request.text,
+          recentMessages,
+        );
       case "unknown":
-        return {
-          reply:
-            "No he entendido bien tu mensaje. ¿Quieres saber algo de un lugar concreto (dime su nombre o selecciónalo en el mapa), planificar el itinerario o consultar los datos de tu viaje?",
-          sources: [],
-          clarification: true,
-          modelUsed: false,
-        };
+        return this.unknownTurn(
+          trip,
+          itinerary,
+          known,
+          request.text,
+          recentMessages,
+        );
     }
   }
 
+  /**
+   * `unknown` is no longer a dead end when there is a trip: informational
+   * tools get a chance first. The fixed clarification remains only when the
+   * planner chose no tool at all.
+   */
+  private async unknownTurn(
+    trip: Trip,
+    itinerary: Itinerary | null,
+    known: KnownPlace[],
+    travelerText: string,
+    recentMessages: readonly ConversationTurn[],
+  ): Promise<Outcome> {
+    const loop = await this.runTools(
+      trip,
+      itinerary,
+      known,
+      travelerText,
+      recentMessages,
+      false,
+    );
+    if (loop.results.length === 0) {
+      return {
+        reply: unknownReply,
+        sources: [],
+        clarification: true,
+        modelUsed: false,
+        toolCalls: loop.calls,
+        ...(loop.modelFailureReason
+          ? { modelFailureReason: loop.modelFailureReason }
+          : {}),
+      };
+    }
+
+    if (!loop.results.some((result) => result.ok && !result.empty)) {
+      return {
+        reply: `No dispongo de información suficiente sobre eso con las fuentes disponibles para tu viaje a ${destinationLabel(trip)}. Puedo ayudarte con un lugar concreto (dime su nombre o selecciónalo en el mapa), con tu itinerario o con los datos del viaje.`,
+        sources: [],
+        clarification: true,
+        modelUsed: false,
+        intent: "general_travel_question",
+        toolCalls: loop.calls,
+        ...(loop.modelFailureReason
+          ? { modelFailureReason: loop.modelFailureReason }
+          : {}),
+      };
+    }
+
+    const facts = composeFacts(null, loop.results, { skipTripContext: false });
+    const answered = await this.replyFromFacts(
+      facts,
+      travelerText,
+      recentMessages,
+    );
+    return {
+      ...answered,
+      sources: loop.sources,
+      clarification: false,
+      intent: "general_travel_question",
+      toolCalls: loop.calls,
+      modelFailureReason:
+        answered.modelFailureReason ?? loop.modelFailureReason,
+    };
+  }
+
+  /** Runs the bounded tool loop for this turn (empty for models without tools). */
+  private async runTools(
+    trip: Trip,
+    itinerary: Itinerary | null,
+    known: KnownPlace[],
+    travelerText: string,
+    recentMessages: readonly ConversationTurn[],
+    contextProvided: boolean,
+  ): Promise<ToolLoopResult> {
+    const context: AgentToolContext = {
+      trip,
+      question: travelerText,
+      knownPlaceIds: new Set(known.map((place) => place.id)),
+      // Writes need an explicit confirmation, handled before the tool loop.
+      writeAuthorized: false,
+      effects: { itineraryUpdated: false },
+    };
+    const loop = await runToolLoop({
+      model: this.model,
+      registry: this.tools,
+      context,
+      recentMessages,
+      contextProvided,
+      hasItinerary:
+        itinerary !== null &&
+        itinerary.days.some((day) => day.stops.length > 0),
+    });
+    if (loop.modelFailureReason && this.model.provider !== "mock") {
+      console.error(
+        `Language model tool planning failed: ${loop.modelFailureReason}`,
+      );
+    }
+    return loop;
+  }
+
+  /** Writes the reply from facts; a failing remote model degrades to the facts. */
+  private async replyFromFacts(
+    facts: string,
+    travelerText: string,
+    recentMessages: readonly ConversationTurn[],
+  ): Promise<{
+    reply: string;
+    modelUsed: boolean;
+    modelFailureReason?: ModelFailureReason;
+  }> {
+    if (this.model.provider === "mock") {
+      return {
+        reply: await this.model.generateReply(
+          facts,
+          travelerText,
+          recentMessages,
+        ),
+        modelUsed: false,
+      };
+    }
+
+    try {
+      const reply = await this.model.generateReply(
+        facts,
+        travelerText,
+        recentMessages,
+      );
+      return { reply, modelUsed: true };
+    } catch (error) {
+      return {
+        reply: `${facts} ${modelFailedNote}`,
+        modelUsed: false,
+        modelFailureReason: logModelFailure("reply", error),
+      };
+    }
+  }
+
+  /**
+   * Explicit instructions are applied; advice and hypotheses («¿cómo
+   * modificarías…?») are only proposed and wait for a confirmation. A
+   * replacement is a single atomic revision, never just its removal.
+   */
   private async modifyItineraryTurn(
     trip: Trip,
     text: string,
@@ -292,8 +547,10 @@ export class HandleTripMessage {
       text,
       placeNameHint,
       selectedPlace,
+      mode: classifyEditCommitment(text),
     });
     if (result.kind === "updated") {
+      this.pendingProposals.clear(trip.id);
       return {
         reply: result.reply,
         sources: [],
@@ -302,11 +559,61 @@ export class HandleTripMessage {
         itineraryUpdated: true,
       };
     }
+    if (result.kind === "proposed") {
+      this.pendingProposals.set(trip.id, {
+        change: result.proposal.prepared,
+        baseRevision: result.proposal.baseRevision,
+      });
+      return {
+        reply: result.reply,
+        sources: [],
+        clarification: false,
+        modelUsed: false,
+      };
+    }
     return {
       reply: result.reply,
       sources: [],
       clarification: result.clarification,
       modelUsed: false,
+    };
+  }
+
+  /**
+   * Runs `apply_itinerary_changes` with write authorization granted because
+   * the traveler's own message confirmed the pending proposal.
+   */
+  private async applyPendingProposal(
+    trip: Trip,
+    travelerText: string,
+    known: KnownPlace[],
+  ): Promise<Outcome> {
+    const effects = { itineraryUpdated: false };
+    const result = await this.tools.run(
+      agentToolNames.applyChanges,
+      { confirm: true },
+      {
+        trip,
+        question: travelerText,
+        knownPlaceIds: new Set(known.map((place) => place.id)),
+        writeAuthorized: true,
+        effects,
+      },
+    );
+    return {
+      reply: result.summary,
+      sources: [],
+      clarification: !effects.itineraryUpdated,
+      modelUsed: false,
+      intent: "modify_itinerary",
+      itineraryUpdated: effects.itineraryUpdated,
+      toolCalls: [
+        {
+          tool: agentToolNames.applyChanges,
+          arguments: { confirm: true },
+          result,
+        },
+      ],
     };
   }
 
@@ -390,12 +697,7 @@ export class HandleTripMessage {
         modelUsed: false,
       };
     }
-    return this.explainResolvedPlaces(
-      trip,
-      request,
-      resolved,
-      recentMessages,
-    );
+    return this.explainResolvedPlaces(trip, request, resolved, recentMessages);
   }
 
   private async explainResolvedPlaces(
@@ -484,19 +786,25 @@ export class HandleTripMessage {
 
     try {
       const reply = await this.model.explainPlace(explainInput);
+      // A reply identical to the deterministic summary means the provider fell
+      // back (ungrounded model text): the model did not write the answer.
+      const deterministic = summarizePlaceFacts(placeFacts, {
+        question: request.text,
+      });
       return {
         reply,
         sources: explainInput.sources,
         clarification: false,
-        modelUsed: true,
+        modelUsed: reply !== deterministic,
       };
     } catch (error) {
-      logModelFailure("place explanation", error);
+      const modelFailureReason = logModelFailure("place explanation", error);
       return {
-        reply: `${summarizePlaceFacts(placeFacts)} ${modelFailedNote}`,
+        reply: `${summarizePlaceFacts(placeFacts, { question: request.text })} ${modelFailedNote}`,
         sources: explainInput.sources,
         clarification: false,
         modelUsed: false,
+        modelFailureReason,
       };
     }
   }
@@ -555,42 +863,81 @@ export class HandleTripMessage {
     }
   }
 
+  /**
+   * Trip questions start from the compact trip + itinerary projection (stops,
+   * days, durations, walking segments) and may add informational tool results.
+   */
   private async generalQuestion(
     trip: Trip,
+    itinerary: Itinerary | null,
+    known: KnownPlace[],
     travelerText: string,
     recentMessages: readonly ConversationTurn[],
   ): Promise<Outcome> {
-    const facts = tripFacts(trip);
-    if (this.model.provider === "mock") {
-      return {
-        reply: await this.model.generateReply(
-          facts,
-          travelerText,
-          recentMessages,
-        ),
-        sources: [],
-        clarification: false,
-        modelUsed: false,
-      };
-    }
-
-    try {
-      const reply = await this.model.generateReply(
-        facts,
-        travelerText,
-        recentMessages,
-      );
-      return { reply, sources: [], clarification: false, modelUsed: true };
-    } catch (error) {
-      logModelFailure("reply", error);
-      return {
-        reply: `${facts} ${modelFailedNote}`,
-        sources: [],
-        clarification: false,
-        modelUsed: false,
-      };
-    }
+    const context = this.getTripContext.project(trip, itinerary);
+    const loop = await this.runTools(
+      trip,
+      itinerary,
+      known,
+      travelerText,
+      recentMessages,
+      true,
+    );
+    // Analysis tools (evaluation, schedule, route, proposal) carry their own
+    // figures and caveats; the generic context would only crowd the reply.
+    const analysed = loop.results.some(
+      (result) => result.ok && analysisTools.has(result.tool),
+    );
+    const facts = composeFacts(analysed ? null : context.text, loop.results, {
+      skipTripContext: true,
+    });
+    const answered = await this.replyFromFacts(
+      facts,
+      travelerText,
+      recentMessages,
+    );
+    return {
+      ...answered,
+      sources: loop.sources,
+      clarification: false,
+      toolCalls: loop.calls,
+      ...(analysed ? {} : { contextFields: context.fields }),
+      modelFailureReason:
+        answered.modelFailureReason ?? loop.modelFailureReason,
+    };
   }
+}
+
+/** Which orchestrator path answered; derived from the classification and outcome. */
+function routeOf(
+  confirming: boolean,
+  classified: AssistantIntent,
+  outcome: Outcome,
+): AgentTraceRoute {
+  if (confirming) {
+    return "apply_confirmation";
+  }
+  switch (classified) {
+    case "ask_about_place":
+      return "place_guide";
+    case "plan_trip":
+      return "plan_redirect";
+    case "modify_itinerary":
+      return "itinerary_edit";
+    case "general_travel_question":
+      return "trip_question";
+    case "unknown":
+      return outcome.intent === "general_travel_question"
+        ? "trip_question"
+        : "clarification";
+  }
+}
+
+const unknownReply =
+  "No he entendido bien tu mensaje. ¿Quieres saber algo de un lugar concreto (dime su nombre o selecciónalo en el mapa), planificar el itinerario o consultar los datos de tu viaje?";
+
+function destinationLabel(trip: Trip): string {
+  return sanitizeFactText(trip.destinationName ?? trip.destinationQuery, 200);
 }
 
 function toConversationTurns(
@@ -633,24 +980,6 @@ function planTrip(trip: Trip, itinerary: Itinerary | null): Outcome {
     clarification: false,
     modelUsed: false,
   };
-}
-
-const paceLabels: Record<Trip["pace"], string> = {
-  relaxed: "relajado",
-  balanced: "equilibrado",
-  intensive: "intenso",
-};
-
-function tripFacts(trip: Trip): string {
-  const destination = sanitizeFactText(
-    trip.destinationName ?? trip.destinationQuery,
-    200,
-  );
-  const interests = trip.interests
-    .map((interest) => sanitizeFactText(interest, 80))
-    .join(", ");
-
-  return `Tu viaje es a ${destination} durante ${trip.durationDays} día(s), con ritmo ${paceLabels[trip.pace]} e intereses: ${interests}. Con estos datos no puedo recomendar lugares concretos; para eso usa «Generar itinerario».`;
 }
 
 function knownPlaces(
@@ -725,8 +1054,9 @@ function namesMatch(candidate: string, wanted: string): boolean {
   );
 }
 
-function logModelFailure(stage: string, error: unknown): void {
-  const reason =
+function logModelFailure(stage: string, error: unknown): ModelFailureReason {
+  const reason: ModelFailureReason =
     error instanceof LanguageModelRequestError ? error.reason : "unavailable";
   console.error(`Language model ${stage} failed: ${reason}`);
+  return reason;
 }

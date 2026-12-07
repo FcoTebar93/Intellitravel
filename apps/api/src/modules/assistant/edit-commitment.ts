@@ -1,0 +1,85 @@
+/**
+ * How firmly the traveler asked for a change. Deterministic and based only on
+ * the traveler's own text: a model can never promote a suggestion to a write.
+ *
+ * - `apply`: an explicit instruction («quita X», «sustituye X por Y»).
+ * - `propose`: advice or a hypothesis («¿cómo modificarías…?», «si llueve…»):
+ *   show the diff and its time budget, change nothing.
+ */
+export type EditCommitment = "apply" | "propose";
+
+function fold(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+const conditionalVerb =
+  "(?:modificarias|cambiarias|ajustarias|reorganizarias|mejorarias|recomendarias|sugeririas|propondrias|quitarias|anadirias|sustituirias|reemplazarias)";
+
+/** Conditional wording: «¿cómo modificarías…?», «what would you change». */
+const howToChangePatterns: readonly RegExp[] = [
+  new RegExp(`\\b${conditionalVerb}\\b`),
+  /\b(?:what|how) would you (?:change|modify|adjust|improve|recommend|replace|reorganize)\b/,
+  /\bshould i (?:change|modify|adjust|replace|remove|swap)\b/,
+];
+
+/** A constraint such as rain, which calls for alternatives rather than an order. */
+const constraintPatterns: readonly RegExp[] = [
+  /\b(?:llueve|llover|lloviera|llovera|lluvia|lloviendo|mal tiempo|tormenta|rain|raining)\b/,
+];
+
+const adviceAboutChangesPatterns: readonly RegExp[] = [
+  ...howToChangePatterns,
+  ...constraintPatterns,
+];
+
+/** True for conditional wording about changing the plan. */
+export function asksHowToChange(text: string): boolean {
+  const folded = fold(text);
+  return howToChangePatterns.some((pattern) => pattern.test(folded));
+}
+
+/** Other wording that asks for an opinion instead of ordering a change. */
+const softerAdvicePatterns: readonly RegExp[] = [
+  /\b(?:recomiendas|recomiendes|sugieres|propones|propon|proponme|proponer|propuesta|simula|simular)\b/,
+  /\b(?:recommend|suggest|propose)\b/,
+  /\b(?:seria mejor|convendria|deberia|podria|podrias|me conviene|vale la pena)\b/,
+];
+
+/**
+ * True when the message asks how the plan could change («¿cómo modificarías
+ * el día 2?», «si llueve…») rather than ordering an edit.
+ */
+export function isAdvisoryChangeRequest(text: string): boolean {
+  const folded = fold(text);
+  return adviceAboutChangesPatterns.some((pattern) => pattern.test(folded));
+}
+
+export function classifyEditCommitment(text: string): EditCommitment {
+  const folded = fold(text);
+  return isAdvisoryChangeRequest(text) ||
+    softerAdvicePatterns.some((pattern) => pattern.test(folded))
+    ? "propose"
+    : "apply";
+}
+
+/**
+ * A whole-message confirmation of a pending proposal («sí, aplícalo»,
+ * «aplica los cambios», «confirmo»). Anything longer or mixed with another
+ * request is not a confirmation, and neither is a plain acknowledgement such
+ * as «perfecto».
+ */
+const confirmation =
+  /^(?:(?:si|dale|yes|sure)[ ,.!]*)?(?:(?:aplica|aplicalo|aplicalos|aplicala|aplicar|aplicarlo|aplicarlos|confirmalo|confirmalos|confirma|apply|do it|go ahead)(?: (?:los|esos|estos|el|ese|este|la|esa|esta|todos los)? ?(?:cambios?|propuesta|todo))?|adelante|confirmo|hazlo)?(?: por favor| please| gracias)?[ ,.!]*$/;
+const confirmationCue =
+  /\b(?:si|dale|yes|sure|aplic\w*|confirm\w*|apply|do it|go ahead|adelante|hazlo)\b/;
+
+export function isApplyConfirmation(text: string): boolean {
+  const folded = fold(text).replace(/[¿?¡]/g, " ").replace(/\s+/g, " ").trim();
+  if (folded.length === 0 || folded.length > 60) {
+    return false;
+  }
+  return confirmation.test(folded) && confirmationCue.test(folded);
+}
