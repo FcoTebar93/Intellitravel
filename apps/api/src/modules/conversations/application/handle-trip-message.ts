@@ -35,6 +35,7 @@ import {
   classifyEditCommitment,
   isApplyConfirmation,
 } from "../../assistant/edit-commitment.js";
+import { synthesizeFallbackReply } from "../../assistant/synthesize-fallback-reply.js";
 import { CompareRouteOrder } from "../../itineraries/application/compare-route-order.js";
 import { GetCurrentItinerary } from "../../itineraries/application/get-current-itinerary.js";
 import { GetTripContext } from "../../itineraries/application/get-trip-context.js";
@@ -47,6 +48,8 @@ import { GetPlaceDetails } from "../../places/application/get-place-details.js";
 import { PlaceNotFoundError } from "../../places/application/place-not-found.error.js";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { PlacesRequestError } from "../../places/places-provider.js";
+import { WIKIPEDIA_PROVIDER } from "../../places/places.tokens.js";
+import type { WikipediaProvider } from "../../places/wikipedia-provider.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import type {
   AgentToolContext,
@@ -88,8 +91,6 @@ const analysisTools: ReadonlySet<string> = new Set([
   agentToolNames.proposeChanges,
 ]);
 const maxKnownPlaceNames = 30;
-const modelFailedNote = "El modelo de lenguaje no ha respondido.";
-
 interface KnownPlace {
   id: string;
   facts: PlaceFactsSource;
@@ -154,12 +155,14 @@ export class HandleTripMessage {
     private readonly getTripContext: GetTripContext,
     @Inject(CompareRouteOrder) compareRouteOrder: CompareRouteOrder,
     @Inject(SearchAlternatives) searchAlternatives: SearchAlternatives,
+    @Inject(WIKIPEDIA_PROVIDER) wikipedia: WikipediaProvider,
   ) {
     this.tools = createAgentToolRegistry({
       getTripContext,
       searchPlaces,
       getPlace,
       getPlaceDetails,
+      wikipedia,
       getCurrentItinerary,
       modifyItinerary,
       compareRouteOrder,
@@ -522,7 +525,7 @@ export class HandleTripMessage {
       return { reply, modelUsed: true };
     } catch (error) {
       return {
-        reply: `${facts} ${modelFailedNote}`,
+        reply: synthesizeFallbackReply(facts, travelerText),
         modelUsed: false,
         modelFailureReason: logModelFailure("reply", error),
       };
@@ -800,7 +803,7 @@ export class HandleTripMessage {
     } catch (error) {
       const modelFailureReason = logModelFailure("place explanation", error);
       return {
-        reply: `${summarizePlaceFacts(placeFacts, { question: request.text })} ${modelFailedNote}`,
+        reply: synthesizeFallbackReply(placeFacts, request.text),
         sources: explainInput.sources,
         clarification: false,
         modelUsed: false,

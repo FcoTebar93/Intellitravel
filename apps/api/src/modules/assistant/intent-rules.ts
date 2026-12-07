@@ -38,7 +38,19 @@ const tripContext =
 const itineraryQuestion =
   /\b(?:qu[eé](?!\w)|(?:cu[aá]l(?:es)?|cu[aá]nt[oa]s?|d[oó]nde|dime|mu[eé]strame|lista|what|which|how long)\b)[^.?!]*\b(?:itinerario|paradas?|visitas?|visitar|trayectos?|recorrido|itinerary|stops?)\b/i;
 const generateVerb =
-  /\b(?:genera|generar|planifica|planificar|crea|crear|replanifica|nuevo|nueva|generate|plan my)\b/i;
+  /\b(?:genera|generar|planifica|planificar|crea|crear|replanifica|nuevo|nueva|generate|plan my|reorganiza|reorganizar)\b/i;
+/** Cultural/religious comparison that may mention «itinerario» without asking to plan. */
+const culturalTopic =
+  /\b(?:budis|sinto|shinto|tradicion(?:es)?|religi[oó]n|espiritual)\b/i;
+const nearPlan =
+  /\b(?:cerca|cercan[oa]s?|itinerario|paradas?|visitas?|recorrido)\b/i;
+/** Order / sequence comparison between stops («primero… después…»). */
+const visitOrder =
+  /\b(?:primero|despu[eé]s|cambiar el orden|al rev[eé]s|tiene sentido visitar|mejor .+ orden|antes (?:de|que)|en vez de)\b/i;
+/** Destination themes that need search/topic tools, not «unknown». */
+const thematicTopic =
+  /\b(?:sengoku|samur(?:a[ií]|áis)|periodo|acontecimiento|histori[ao]|gastronom|platos?|menos tur[ií]stic|recomienda|recomiendas|recomend|qu[eé] (?:otros )?lugares|tem[aá]tica)\b/i;
+const foodTopic = /\b(?:platos?|comer|probar|gastronom|cocina|mercado)\b/i;
 const placeHint =
   /(?:sobre|acerca de|qu[eé] es|qu[eé] sabes de|cu[eé]ntame de|about)\s+(?:el |la |los |las |the )?(.+?)[\s?.!¿¡]*$/i;
 /**
@@ -183,6 +195,21 @@ export function classifyIntentByRules(
     return { intent: "general_travel_question", placeNameHint: null };
   }
 
+  // Q4-like: traditions/religion + itinerary mention is informational, not planning.
+  if (
+    input.hasTrip &&
+    !generateVerb.test(text) &&
+    culturalTopic.test(text) &&
+    nearPlan.test(text)
+  ) {
+    return { intent: "general_travel_question", placeNameHint: null };
+  }
+
+  // Q12-like: visiting order beats a bare place mention.
+  if (input.hasTrip && !generateVerb.test(text) && visitOrder.test(text)) {
+    return { intent: "general_travel_question", placeNameHint: mentioned };
+  }
+
   if (planTrip.test(text)) {
     return { intent: "plan_trip", placeNameHint: null };
   }
@@ -193,11 +220,21 @@ export function classifyIntentByRules(
     return { intent: "ask_about_place", placeNameHint: fromRecent };
   }
 
+  // Q7-like: food question about a known place → place guide.
+  if (mentioned !== null && foodTopic.test(text)) {
+    return { intent: "ask_about_place", placeNameHint: mentioned };
+  }
+
   if (input.placeIdSelected || mentioned !== null) {
     return { intent: "ask_about_place", placeNameHint: mentioned };
   }
 
   if (input.hasTrip && tripContext.test(text)) {
+    return { intent: "general_travel_question", placeNameHint: null };
+  }
+
+  // Thematic destination questions (Sengoku, samurai, offbeat tips…) with a trip.
+  if (input.hasTrip && thematicTopic.test(text)) {
     return { intent: "general_travel_question", placeNameHint: null };
   }
 

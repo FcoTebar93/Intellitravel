@@ -78,7 +78,12 @@ const durationTopic =
 const evaluateTopic =
   /\b(?:revisa|revisar|evalua|evaluar|comprueba|comprobar|verifica|verificar|analiza|analizar|valida|validar|review|evaluate|check)\b/;
 const orderTopic =
-  /\borden\b|al reves|invert|antes (?:de|que)|reorden|intercambi|en vez de ir/;
+  /\borden\b|al reves|invert|antes (?:de|que)|despues|primero|reorden|intercambi|en vez de ir|tiene sentido visitar|cambiar el orden/;
+/** Narrative / encyclopedia topics better served by Wikipedia than a place list. */
+const encyclopediaTopic =
+  /\b(?:acontecimiento|periodo|sengoku|historia de|diferencias? entre|budis|sinto|origen|caracteristicas? de|que es el)\b/;
+const placeListTopic =
+  /\b(?:lugares?|visitar|visita|cerca|cercan|recomiend|deberia|templo cerca|otros lugares|menos turistic)\b/;
 
 const clockPatterns: readonly RegExp[] = [
   /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b/,
@@ -274,6 +279,21 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     return { kind: "tool", tool: "get_trip_context", arguments: {} };
   }
 
+  const topicDone = input.observations.some(
+    (observation) => observation.tool === "search_topic",
+  );
+  if (
+    !topicDone &&
+    encyclopediaTopic.test(text) &&
+    !placeListTopic.test(text)
+  ) {
+    return {
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: topicQueryFrom(input.question) },
+    };
+  }
+
   const categories = categoriesFor(text);
   if (categories !== null) {
     return {
@@ -284,5 +304,22 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     };
   }
 
+  if (!topicDone && encyclopediaTopic.test(text)) {
+    return {
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: topicQueryFrom(input.question) },
+    };
+  }
+
   return { kind: "final" };
+}
+
+/** Compact topic string for Wikipedia search (no URLs; bounded length). */
+function topicQueryFrom(question: string): string {
+  return question
+    .replace(/[¿?¡!]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
 }

@@ -32,13 +32,25 @@ describe("provider comparison harness (offline)", () => {
 
   it("reports a divergent model instead of hiding it", async () => {
     const mock = await runQuestions(() => new MockLanguageModel());
+    // Empty `final` is healed by the heuristic fallback; a wrong tool is not.
     const lazy = await runQuestions(() =>
-      createRemoteLikeModel({ plan: () => Promise.resolve({ kind: "final" }) }),
+      createRemoteLikeModel({
+        plan: () =>
+          Promise.resolve({
+            kind: "tool",
+            tool: "search_places",
+            arguments: { limit: 3 },
+          }),
+      }),
     );
 
     const differences = businessDiff(mock, lazy);
     expect(differences.length).toBeGreaterThan(0);
-    expect(differences.some((line) => line.startsWith("Q5: tools"))).toBe(true);
+    expect(
+      differences.some(
+        (line) => line.startsWith("Q11:") || line.startsWith("Q14:"),
+      ),
+    ).toBe(true);
   });
 
   it("keeps business rules when a remote-like model misclassifies an explicit edit", async () => {
@@ -136,9 +148,8 @@ describe("a real remote adapter with an offline transport", () => {
       expect(result.modelFailureReason).toBe("rate-limited");
       expect(result.trace.modelFailureReason).toBe("rate-limited");
       expect(result.response.modelUsed).toBe(false);
-      expect(result.response.reply).toContain(
-        "El modelo de lenguaje no ha respondido.",
-      );
+      expect(result.response.reply).toMatch(/Kyoto|día/i);
+      expect(result.response.reply).not.toMatch(/no ha respondido/i);
       expect(result.response.itineraryUpdated).toBe(false);
     } finally {
       spy.mockRestore();

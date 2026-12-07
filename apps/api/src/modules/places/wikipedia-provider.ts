@@ -59,6 +59,60 @@ const mockResolvedByName: ReadonlyMap<string, WikipediaExtract> = new Map([
   ],
 ]);
 
+/** Deterministic topic extracts for the agent `search_topic` tool (offline). */
+const mockTopicExtracts: ReadonlyArray<{
+  needles: readonly string[];
+  extract: WikipediaExtract;
+}> = [
+  {
+    needles: ["sengoku", "periodo sengoku"],
+    extract: {
+      extract:
+        "El período Sengoku fue una era de conflictos civiles en Japón (aprox. 1467–1615). Kioto, sede de la corte imperial, sufrió guerras entre clanes samurái y cambios de poder que marcaron la unificación posterior. (Texto de ejemplo del proveedor mock.)",
+      canonicalUrl: "https://es.wikipedia.org/wiki/Per%C3%ADodo_Sengoku",
+    },
+  },
+  {
+    needles: ["samurai", "samurái", "samurais"],
+    extract: {
+      extract:
+        "Los samuráis fueron la clase militar dominante en el Japón feudal. En Kioto se conservan castillos, templos y museos vinculados a esa historia. (Texto de ejemplo del proveedor mock.)",
+      canonicalUrl: "https://es.wikipedia.org/wiki/Samur%C3%A1i",
+    },
+  },
+  {
+    needles: ["mercado nishiki", "nishiki market", "platos tradicionales"],
+    extract: {
+      extract:
+        "El mercado Nishiki de Kioto es conocido por productos frescos y platos locales como tsukemono, tofu y pescado preparado. (Texto de ejemplo del proveedor mock.)",
+      canonicalUrl: "https://es.wikipedia.org/wiki/Mercado_Nishiki",
+    },
+  },
+  {
+    needles: ["budis", "sinto", "shinto"],
+    extract: {
+      extract:
+        "En Japón el budismo y el sintoísmo han coexistido durante siglos: templos budistas y santuarios sintoístas a menudo se visitan en el mismo recorrido cultural. (Texto de ejemplo del proveedor mock.)",
+      canonicalUrl: "https://es.wikipedia.org/wiki/Religi%C3%B3n_en_Jap%C3%B3n",
+    },
+  },
+];
+
+function mockTopicHit(name: string): WikipediaExtract | null {
+  const key = normalizeSearchKey(name);
+  // Place-name lookups stay short; `search_topic` appends the destination and
+  // the traveler's question, so topic fixtures must not steal POI resolves.
+  if (key.length < 48) {
+    return null;
+  }
+  for (const entry of mockTopicExtracts) {
+    if (entry.needles.some((needle) => key.includes(normalizeSearchKey(needle)))) {
+      return entry.extract;
+    }
+  }
+  return null;
+}
+
 export class MockWikipediaProvider implements WikipediaProvider {
   readonly provider = "mock" as const;
 
@@ -71,7 +125,9 @@ export class MockWikipediaProvider implements WikipediaProvider {
     if (key.length === 0) {
       return Promise.resolve(null);
     }
-    return Promise.resolve(mockResolvedByName.get(key) ?? null);
+    return Promise.resolve(
+      mockResolvedByName.get(key) ?? mockTopicHit(query.name) ?? null,
+    );
   }
 }
 

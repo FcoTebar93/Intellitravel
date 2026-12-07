@@ -4,12 +4,14 @@ import {
   maxAgentToolCalls,
   type AgentObservation,
   type AgentStep,
+  type PlanToolStepInput,
 } from "../../../assistant/agent-step.js";
 import {
   LanguageModelRequestError,
   type ConversationTurn,
   type LanguageModel,
 } from "../../../assistant/language-model.js";
+import { planMockToolStep } from "../../../assistant/mock-tool-planner.js";
 import type {
   AgentToolContext,
   AgentToolRegistry,
@@ -69,27 +71,55 @@ export async function runToolLoop(
     return { results, calls, sources };
   }
 
+  // Remote providers only: if planning fails or returns an empty plan, finish
+  // with deterministic heuristics. Mock (and test doubles with provider
+  // "mock") keep their own `planToolStep` so suites can stub it.
+  const allowHeuristicFallback = input.model.provider !== "mock";
+  let heuristicFallback = false;
+  let modelFailureReason: ModelFailureReason | undefined;
+
   for (let attempt = 0; attempt < limit; attempt += 1) {
+    const planInput: PlanToolStepInput = {
+      question: input.context.question,
+      recentMessages: input.recentMessages,
+      tools: input.registry.describe(),
+      observations,
+      remainingToolCalls: limit - attempt,
+      contextProvided: input.contextProvided,
+      hasItinerary: input.hasItinerary,
+    };
+
     let step: AgentStep;
-    try {
-      step = agentStepSchema.parse(
-        await plan({
-          question: input.context.question,
-          recentMessages: input.recentMessages,
-          tools: input.registry.describe(),
-          observations,
-          remainingToolCalls: limit - attempt,
-          contextProvided: input.contextProvided,
-          hasItinerary: input.hasItinerary,
-        }),
-      );
-    } catch (error) {
-      return {
-        results,
-        calls,
-        sources,
-        modelFailureReason: failureReasonOf(error),
-      };
+    if (heuristicFallback) {
+      step = planMockToolStep(planInput);
+    } else {
+      try {
+        step = agentStepSchema.parse(await plan(planInput));
+      } catch (error) {
+        if (!allowHeuristicFallback) {
+          return {
+            results,
+            calls,
+            sources,
+            modelFailureReason: failureReasonOf(error),
+          };
+        }
+        modelFailureReason = failureReasonOf(error);
+        heuristicFallback = true;
+        step = planMockToolStep(planInput);
+      }
+
+      if (
+        allowHeuristicFallback &&
+        step.kind === "final" &&
+        observations.length === 0
+      ) {
+        const heuristic = planMockToolStep(planInput);
+        if (heuristic.kind === "tool") {
+          step = heuristic;
+          heuristicFallback = true;
+        }
+      }
     }
 
     if (step.kind === "final") {
@@ -125,7 +155,12 @@ export async function runToolLoop(
     }
   }
 
-  return { results, calls, sources };
+  return {
+    results,
+    calls,
+    sources,
+    ...(modelFailureReason ? { modelFailureReason } : {}),
+  };
 }
 
 const toolIntro = "Con los datos disponibles del destino:";
@@ -156,7 +191,8 @@ export function composeFacts(
   const hasPlaces = extra.some(
     (result) =>
       result.tool === agentToolNames.searchPlaces ||
-      result.tool === agentToolNames.getPlaceDetails,
+      result.tool === agentToolNames.getPlaceDetails ||
+      result.tool === agentToolNames.searchTopic,
   );
   if (hasPlaces) {
     parts.push(toolIntro);

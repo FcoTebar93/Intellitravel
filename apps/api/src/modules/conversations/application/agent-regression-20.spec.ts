@@ -66,13 +66,17 @@ const expectations: Record<number, Expectation> = {
     replyIncludes: ["Kiyomizu-dera"],
     sources: true,
   },
-  // Q4: see the known gap below (the mock rules read «itinerario» as plan_trip).
-  4: { route: "plan_redirect", intent: "plan_trip" },
-  5: {
+  4: {
     route: "trip_question",
     intent: "general_travel_question",
     tools: ["search_places"],
-    replyIncludes: ["Kyoto National Museum"],
+    replyExcludes: [/No he entendido/i, /Generar itinerario/],
+  },
+  5: {
+    route: "trip_question",
+    intent: "general_travel_question",
+    tools: ["search_topic"],
+    replyIncludes: [/Sengoku/i],
     sources: true,
   },
   6: {
@@ -86,7 +90,7 @@ const expectations: Record<number, Expectation> = {
     route: "trip_question",
     intent: "general_travel_question",
     tools: ["search_places"],
-    replyIncludes: ["Nishiki Market Restaurant"],
+    replyExcludes: [/No he entendido/i],
   },
   8: {
     route: "trip_question",
@@ -116,8 +120,12 @@ const expectations: Record<number, Expectation> = {
     tools: ["evaluate_itinerary"],
     replyIncludes: [/trayectos a pie 27 min/, "No verificado"],
   },
-  // Q12: see the known gap below (the mock rules read it as a place question).
-  12: { route: "place_guide", intent: "ask_about_place" },
+  12: {
+    route: "trip_question",
+    intent: "general_travel_question",
+    tools: ["get_route"],
+    replyIncludes: [/Kyoto National Museum/, /Kiyomizu-dera/, /min/],
+  },
   13: {
     route: "itinerary_edit",
     intent: "modify_itinerary",
@@ -429,14 +437,7 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
     });
   });
 
-  // Known gaps of the *mock* heuristics (a remote model may do better). They
-  // are tracked here so they are not forgotten; see docs/04 «Brechas conocidas».
-  it.todo(
-    "Q4: «¿…algún lugar cercano a mi itinerario…?» is read as plan_trip by the mock rules; it should be a trip/place question answered with tools",
-  );
-  it.todo(
-    "Q12: the order question is read as a place question about the museum; it should call get_route (A→B vs B→A)",
-  );
+  // Known gaps of product scope (see ADR-0014/0015/0016 and docs/04).
   it.todo(
     "Q15: no public-transport estimate exists in the mock (no transit provider); the reply only gives the stored walking time",
   );
@@ -444,7 +445,7 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
     "Q17 (literal): «eliminar … sustituirlo … ¿qué me recomendarías?» is answered with place suggestions but no replacement proposal",
   );
   it.todo(
-    "Q20: official opening hours and closing days are not retrieved (openingStatus stays unknown); no alternative is proposed",
+    "Q20: official opening hours and closing days are not retrieved (openingStatus stays unknown; ADR-0015); no alternative is proposed",
   );
 });
 

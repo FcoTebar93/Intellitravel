@@ -20,6 +20,7 @@ import {
 import type { GetPlace } from "../../../places/application/get-place.js";
 import type { GetPlaceDetails } from "../../../places/application/get-place-details.js";
 import type { SearchPlaces } from "../../../places/application/search-places.js";
+import type { WikipediaProvider } from "../../../places/wikipedia-provider.js";
 import { AgentToolRegistry, defineAgentTool } from "./agent-tool.js";
 import {
   createItineraryTools,
@@ -32,12 +33,14 @@ export interface AgentToolDependencies extends ItineraryToolDependencies {
   searchPlaces: SearchPlaces;
   getPlace: GetPlace;
   getPlaceDetails: GetPlaceDetails;
+  wikipedia: WikipediaProvider;
 }
 
 export const agentToolNames = {
   getTripContext: "get_trip_context",
   searchPlaces: "search_places",
   getPlaceDetails: "get_place_details",
+  searchTopic: "search_topic",
   ...itineraryToolNames,
 } as const;
 
@@ -229,10 +232,60 @@ export function createAgentToolRegistry(
     sources: (output) => output.sources,
   });
 
+  const searchTopic = defineAgentTool({
+    name: agentToolNames.searchTopic,
+    description:
+      "Busca un extracto enciclopédico (Wikipedia) sobre un tema ligado al destino del viaje: historia, periodos, gastronomía, tradiciones. No acepta URLs.",
+    inputSchema: z.strictObject({
+      query: z.string().trim().min(1).max(120),
+    }),
+    outputSchema: z.object({
+      title: z.string().min(1).max(160),
+      extract: z.string().min(1).max(2000),
+      url: z.url(),
+    }),
+    async execute(input, context) {
+      if (/^https?:\/\//i.test(input.query) || containsInjection(input.query)) {
+        throw new Error("Invalid topic query.");
+      }
+      const destination = sanitizeFactText(
+        context.trip.destinationName ?? context.trip.destinationQuery,
+        80,
+      );
+      const topic = sanitizeFactText(input.query, 120);
+      const found = await deps.wikipedia.resolveAndFetch({
+        name: `${topic} ${destination}`.trim(),
+        localityHint: destination || null,
+      });
+      if (found === null || containsInjection(found.extract)) {
+        throw new Error("No topic extract available.");
+      }
+      const extract = sanitizeFactText(found.extract, 2000);
+      if (extract.length < 20) {
+        throw new Error("No topic extract available.");
+      }
+      const title =
+        sanitizeFactText(
+          decodeURIComponent(
+            found.canonicalUrl.split("/").pop()?.replace(/_/g, " ") ?? topic,
+          ),
+          160,
+        ) || topic;
+      return { title, extract, url: found.canonicalUrl };
+    },
+    summarize: (output) =>
+      `Tema «${output.title}» (Wikipedia): ${output.extract}`,
+    isEmpty: () => false,
+    sources: (output) => [{ label: `Wikipedia (${output.title})`, url: output.url }],
+    summarizeForPlanner: (output) =>
+      `topic=${output.title}; ${output.extract.slice(0, 180)}`,
+  });
+
   return new AgentToolRegistry([
     getTripContext,
     searchPlaces,
     getPlaceDetails,
+    searchTopic,
     ...createItineraryTools(deps),
   ]);
 }

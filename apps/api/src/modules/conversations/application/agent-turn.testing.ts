@@ -289,6 +289,7 @@ export function setup(options: SetupOptions = {}) {
     new GetTripContext(getTrip, currentItinerary),
     new CompareRouteOrder(new MockRoutingProvider()),
     new SearchAlternatives(new SearchPlaces(placesProvider, catalog)),
+    options.wikipedia ?? new MockWikipediaProvider(),
   );
 
   return {
