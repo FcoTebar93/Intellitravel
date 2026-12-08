@@ -57,7 +57,10 @@ describe("GooglePlacesProvider", () => {
 
   it("does not call Google when no category has a type", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    const provider = new GooglePlacesProvider({ apiKey: "test-key" }, fetchImpl);
+    const provider = new GooglePlacesProvider(
+      { apiKey: "test-key" },
+      fetchImpl,
+    );
 
     await expect(
       provider.search({
@@ -75,7 +78,10 @@ describe("GooglePlacesProvider", () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValue(new Response("{}", { status: 429 }));
-    const provider = new GooglePlacesProvider({ apiKey: "test-key" }, fetchImpl);
+    const provider = new GooglePlacesProvider(
+      { apiKey: "test-key" },
+      fetchImpl,
+    );
 
     await expect(
       provider.search({
@@ -85,7 +91,9 @@ describe("GooglePlacesProvider", () => {
         categories: ["park"],
         limit: 5,
       }),
-    ).rejects.toMatchObject({ reason: "rate-limited" } satisfies Partial<PlacesRequestError>);
+    ).rejects.toMatchObject({
+      reason: "rate-limited",
+    } satisfies Partial<PlacesRequestError>);
 
     const [, init] = fetchImpl.mock.calls[0]!;
     const headers = new Headers(init?.headers);
@@ -93,7 +101,7 @@ describe("GooglePlacesProvider", () => {
     expect(headers.get("X-Goog-FieldMask")).toBe(
       "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.websiteUri",
     );
-    expect(String(init?.body)).toContain("\"includedTypes\":[\"park\"]");
-    expect(String(init?.body)).toContain("\"rankPreference\":\"POPULARITY\"");
+    expect(String(init?.body)).toContain('"includedTypes":["park"]');
+    expect(String(init?.body)).toContain('"rankPreference":"POPULARITY"');
   });
 });

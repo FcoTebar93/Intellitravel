@@ -81,7 +81,10 @@ describe("GoogleRoutingProvider", () => {
         ],
       }),
     );
-    const provider = new GoogleRoutingProvider({ apiKey: "test-key" }, fetchImpl);
+    const provider = new GoogleRoutingProvider(
+      { apiKey: "test-key" },
+      fetchImpl,
+    );
 
     const route = await provider.route({
       mode: "walking",
@@ -98,7 +101,7 @@ describe("GoogleRoutingProvider", () => {
       "https://routes.googleapis.com/directions/v2:computeRoutes",
     );
     expect(new Headers(init?.headers).get("X-Goog-Api-Key")).toBe("test-key");
-    expect(String(init?.body)).toContain("\"travelMode\":\"WALK\"");
+    expect(String(init?.body)).toContain('"travelMode":"WALK"');
     expect(String(init?.body)).not.toContain("test-key");
   });
 });

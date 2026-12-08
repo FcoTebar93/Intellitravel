@@ -183,9 +183,7 @@ export function createAgentToolRegistry(
         )
         .join("; ");
       const originNote =
-        output.anchorName !== null
-          ? `cerca de ${near}`
-          : `cercanos a ${near}`;
+        output.anchorName !== null ? `cerca de ${near}` : `cercanos a ${near}`;
       return `Lugares ${originNote} (datos del proveedor de lugares): ${list}.`;
     },
     isEmpty: (output) => output.places.length === 0,
@@ -193,9 +191,7 @@ export function createAgentToolRegistry(
       output.places.length === 0
         ? "Sin resultados."
         : [
-            output.anchorName !== null
-              ? `ancla=${output.anchorName}`
-              : null,
+            output.anchorName !== null ? `ancla=${output.anchorName}` : null,
             ...output.places.map(
               (place) =>
                 `placeId=${place.id} · ${place.name} (${categoryLabel(place.category)})`,
@@ -327,7 +323,9 @@ export function createAgentToolRegistry(
     summarize: (output) =>
       `Tema «${output.title}» (Wikipedia): ${output.extract}`,
     isEmpty: () => false,
-    sources: (output) => [{ label: `Wikipedia (${output.title})`, url: output.url }],
+    sources: (output) => [
+      { label: `Wikipedia (${output.title})`, url: output.url },
+    ],
     summarizeForPlanner: (output) =>
       `topic=${output.title}; ${output.extract.slice(0, 180)}`,
   });

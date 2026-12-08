@@ -146,11 +146,7 @@ function RouteRail({
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      <path
-        className="landing-rail-path"
-        d={railPath(stops)}
-        pathLength={1}
-      />
+      <path className="landing-rail-path" d={railPath(stops)} pathLength={1} />
       {stops.map(([x, y], index) => (
         <circle
           key={`${side}-${index}`}
@@ -175,19 +171,14 @@ function RouteRails() {
       return;
     }
 
-    const motionQuery = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    );
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     const widthQuery = window.matchMedia("(min-width: 901px)");
     let visible = false;
     let pageVisible = document.visibilityState === "visible";
 
     const sync = (): void => {
       const allow =
-        !motionQuery.matches &&
-        widthQuery.matches &&
-        visible &&
-        pageVisible;
+        !motionQuery.matches && widthQuery.matches && visible && pageVisible;
       setLive(allow);
     };
 

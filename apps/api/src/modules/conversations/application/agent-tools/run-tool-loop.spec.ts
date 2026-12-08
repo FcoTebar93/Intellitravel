@@ -30,10 +30,12 @@ function remoteModel(plan: () => Promise<AgentStep>): LanguageModel {
     provider: "groq",
     generateReply: (facts) => Promise.resolve(facts),
     classifyIntent: () =>
-      Promise.resolve({ intent: "general_travel_question", placeNameHint: null }),
+      Promise.resolve({
+        intent: "general_travel_question",
+        placeNameHint: null,
+      }),
     explainPlace: () => Promise.resolve("ok"),
-    proposeItinerary: () =>
-      Promise.reject(new Error("not used")),
+    proposeItinerary: () => Promise.reject(new Error("not used")),
     planToolStep: plan,
   };
 }

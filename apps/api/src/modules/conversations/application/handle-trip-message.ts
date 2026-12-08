@@ -518,6 +518,10 @@ export class HandleTripMessage {
       hasItinerary:
         itinerary !== null &&
         itinerary.days.some((day) => day.stops.length > 0),
+      knownPlaces: known.map((place) => ({
+        id: place.id,
+        name: place.facts.name,
+      })),
     });
     if (loop.modelFailureReason && this.model.provider !== "mock") {
       console.error(
@@ -760,15 +764,12 @@ export class HandleTripMessage {
       for (const source of place.sources) {
         pushSafeSource(sources, source.label, source.url);
       }
-      let enrichment: Awaited<
-        ReturnType<GetPlaceDetails["enrich"]>
-      > = null;
+      let enrichment: Awaited<ReturnType<GetPlaceDetails["enrich"]>> = null;
       let officialSite: Awaited<
         ReturnType<GetPlaceDetails["enrichOfficialSite"]>
       > = null;
-      let websitePage: Awaited<
-        ReturnType<GetPlaceDetails["enrichWebsite"]>
-      > = null;
+      let websitePage: Awaited<ReturnType<GetPlaceDetails["enrichWebsite"]>> =
+        null;
       try {
         [enrichment, officialSite, websitePage] = await Promise.all([
           this.getPlaceDetails.enrich(place.facts, {
@@ -797,11 +798,7 @@ export class HandleTripMessage {
         );
       }
       if (websitePage?.sourceUrl) {
-        pushSafeSource(
-          sources,
-          websitePage.sourceLabel,
-          websitePage.sourceUrl,
-        );
+        pushSafeSource(sources, websitePage.sourceLabel, websitePage.sourceUrl);
       }
       factBlocks.push(
         buildPlaceFacts({
@@ -840,8 +837,15 @@ export class HandleTripMessage {
     try {
       const reply = await this.model.explainPlace(explainInput);
       if (declaresInsufficiency(reply)) {
+        // Prefer the grounded place summary when Wikipedia/web extracts exist;
+        // do not replace them with the encyclopedia "no source" refusal.
         return {
-          reply: synthesizeFallbackReply(placeFacts, request.text),
+          reply:
+            /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
+              placeFacts,
+            )
+              ? deterministic
+              : synthesizeFallbackReply(placeFacts, request.text),
           sources: explainInput.sources,
           clarification: false,
           modelUsed: false,
@@ -858,7 +862,11 @@ export class HandleTripMessage {
     } catch (error) {
       const modelFailureReason = logModelFailure("place explanation", error);
       return {
-        reply: synthesizeFallbackReply(placeFacts, request.text),
+        reply: /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
+          placeFacts,
+        )
+          ? deterministic
+          : synthesizeFallbackReply(placeFacts, request.text),
         sources: explainInput.sources,
         clarification: false,
         modelUsed: false,
@@ -983,7 +991,8 @@ export class HandleTripMessage {
       }
     }
     // Encyclopedia without a topic hit: places-only facts (no trip dump).
-    const omitTripContext = analysed || topical || (encyclopediaAsk && !topical);
+    const omitTripContext =
+      analysed || topical || (encyclopediaAsk && !topical);
     const facts = composeFacts(
       omitTripContext ? null : context.text,
       loop.results,
@@ -1032,12 +1041,16 @@ function pushSafeSource(
     sources.push({ label: safeLabel, url });
     return;
   }
-  if (!sources.some((entry) => entry.label === safeLabel && entry.url === null)) {
+  if (
+    !sources.some((entry) => entry.label === safeLabel && entry.url === null)
+  ) {
     sources.push({ label: safeLabel, url: null });
   }
 }
 
-function sanitizeSources(sources: readonly AssistantSource[]): AssistantSource[] {
+function sanitizeSources(
+  sources: readonly AssistantSource[],
+): AssistantSource[] {
   const out: AssistantSource[] = [];
   for (const source of sources) {
     pushSafeSource(out, source.label, source.url);

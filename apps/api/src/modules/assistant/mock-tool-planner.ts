@@ -214,6 +214,32 @@ function firstSearchedPlaceId(data: unknown): string | null {
   return placeIdsFromSearch(data)[0] ?? null;
 }
 
+/** Match a known itinerary/catalog place named in the traveler question. */
+function namedKnownPlaceId(
+  question: string,
+  knownPlaces: PlanToolStepInput["knownPlaces"],
+): string | null {
+  if (knownPlaces === undefined || knownPlaces.length === 0) {
+    return null;
+  }
+  const foldedQuestion = fold(question);
+  let best: { id: string; length: number } | null = null;
+  for (const place of knownPlaces) {
+    const foldedName = fold(place.name);
+    const token = foldedName.split(/[\s-]+/)[0] ?? "";
+    const hit =
+      (foldedName.length >= 4 && foldedQuestion.includes(foldedName)) ||
+      (token.length >= 5 && foldedQuestion.includes(token));
+    if (!hit) {
+      continue;
+    }
+    if (best === null || foldedName.length > best.length) {
+      best = { id: place.id, length: foldedName.length };
+    }
+  }
+  return best?.id ?? null;
+}
+
 function placeIdsFromSearch(data: unknown): string[] {
   if (typeof data !== "object" || data === null || !("places" in data)) {
     return [];
@@ -249,9 +275,7 @@ function preferredReplacementPlaceId(data: unknown): string | null {
       return [];
     }
     const name =
-      "name" in entry && typeof entry.name === "string"
-        ? fold(entry.name)
-        : "";
+      "name" in entry && typeof entry.name === "string" ? fold(entry.name) : "";
     const boost = /castillo|castle|nijo|samur|sengoku/.test(name) ? 2 : 0;
     return [{ id: entry.id, boost }];
   });
@@ -314,6 +338,22 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
       ? { kind: "final" }
       : { kind: "tool", tool: "get_place_details", arguments: { placeId } };
   }
+  const topicOk = input.observations.find(
+    (observation) => observation.tool === "search_topic" && observation.ok,
+  );
+  // Encyclopedia ask that names an itinerary stop: open that place after the
+  // topic extract so synthesis can juxtapose both (no invented link).
+  if (topicOk && !detailed) {
+    const namedId = namedKnownPlaceId(input.question, input.knownPlaces);
+    if (namedId !== null) {
+      return {
+        kind: "tool",
+        tool: "get_place_details",
+        arguments: { placeId: namedId },
+      };
+    }
+  }
+
   // A lone failed `search_topic` may fall through for food/place-list asks
   // (Q7). Pure encyclopedia history (Q5) must stop here so we do not invent
   // a museum dump as a fake answer.
@@ -431,17 +471,25 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
  */
 export function compactTopicQuery(question: string): string {
   const folded = fold(question);
+  // Prefer Kyoto-local history over the generic Sengoku period page (Q5).
   if (/\bsengoku\b/.test(folded)) {
+    if (/\b(?:kioto|kyoto|kiyomizu)\b/.test(folded)) {
+      return "Guerra de Ōnin";
+    }
     return "Período Sengoku";
   }
   if (/\b(?:nishiki|platos? tradicionales|gastronom)\b/.test(folded)) {
     return "Nishiki Market";
   }
-  if (/\b(?:budis|sinto|shinto)\b/.test(folded)) {
+  // Prefix match: «budismo» / «sintoísmo» fold to budismo / sintoismo.
+  if (/\b(?:budis|sinto|shinto)/.test(folded)) {
     return "Religion in Japan";
   }
   if (/\bsamur/.test(folded)) {
     return "Samurái";
+  }
+  if (/\bhistoria de (?:kioto|kyoto)\b/.test(folded)) {
+    return "Historia de Kioto";
   }
   return question
     .replace(/[¿?¡!]/g, " ")

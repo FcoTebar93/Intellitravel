@@ -41,7 +41,7 @@ export const DAY_ROUTE_COLORS = [
 
 export function routeColorForDay(dayNumber: number): string {
   const index =
-    ((Math.max(1, Math.floor(dayNumber)) - 1) % DAY_ROUTE_COLORS.length +
+    (((Math.max(1, Math.floor(dayNumber)) - 1) % DAY_ROUTE_COLORS.length) +
       DAY_ROUTE_COLORS.length) %
     DAY_ROUTE_COLORS.length;
   return DAY_ROUTE_COLORS[index] ?? DAY_ROUTE_COLORS[0];
@@ -165,9 +165,7 @@ export function collectModeLines(
         continue;
       }
       const segment = segmentBeforeStop(day, to);
-      const geometry = segment
-        ? segmentGeometryForMode(segment, mode)
-        : null;
+      const geometry = segment ? segmentGeometryForMode(segment, mode) : null;
       if (geometry) {
         lines.push({
           dayNumber: day.dayNumber,

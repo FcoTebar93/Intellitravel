@@ -26,7 +26,9 @@ export interface WikipediaProvider {
   readonly provider: "mock" | "mediawiki";
   fetchExtract(wikipediaUrl: string): Promise<WikipediaExtract | null>;
   /** When the place has no wikipediaUrl, search by name + locality then summarize. */
-  resolveAndFetch(query: WikipediaResolveQuery): Promise<WikipediaExtract | null>;
+  resolveAndFetch(
+    query: WikipediaResolveQuery,
+  ): Promise<WikipediaExtract | null>;
 }
 
 export const defaultWikipediaUserAgent =
@@ -67,7 +69,10 @@ const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
 ]);
 
 const mockResolvedByName: ReadonlyMap<string, WikipediaExtract> = new Map([
-  ["kiyomizu-dera", mockExtracts.get("https://es.wikipedia.org/wiki/Kiyomizu-dera")!],
+  [
+    "kiyomizu-dera",
+    mockExtracts.get("https://es.wikipedia.org/wiki/Kiyomizu-dera")!,
+  ],
   [
     "museo de bellas artes de valencia",
     mockExtracts.get(
@@ -91,6 +96,15 @@ const mockTopicExtracts: ReadonlyArray<{
     },
   },
   {
+    needles: ["guerra de onin", "onin", "historia de kioto"],
+    extract: {
+      extract:
+        "La guerra de Ōnin (1467–1477) devastó Kioto y suele marcar el inicio del período Sengoku. La ciudad imperial quedó dividida entre clanes rivales; barrios y templos sufrieron incendios y saqueos, y el poder de la corte se debilitó durante décadas. (Texto de ejemplo del proveedor mock.)",
+      canonicalUrl: "https://es.wikipedia.org/wiki/Guerra_de_%C5%8Cnin",
+      thumbnail: null,
+    },
+  },
+  {
     needles: ["samurai", "samurais"],
     extract: {
       extract:
@@ -109,7 +123,13 @@ const mockTopicExtracts: ReadonlyArray<{
     },
   },
   {
-    needles: ["budis", "sinto", "shinto", "budismo y sintoismo", "religion in japan"],
+    needles: [
+      "budis",
+      "sinto",
+      "shinto",
+      "budismo y sintoismo",
+      "religion in japan",
+    ],
     extract: {
       extract:
         "En Japón el budismo y el sintoísmo han coexistido durante siglos: templos budistas y santuarios sintoístas a menudo se visitan en el mismo recorrido cultural. (Texto de ejemplo del proveedor mock.)",
@@ -149,7 +169,9 @@ export class MockWikipediaProvider implements WikipediaProvider {
     return Promise.resolve(mockExtracts.get(wikipediaUrl) ?? null);
   }
 
-  resolveAndFetch(query: WikipediaResolveQuery): Promise<WikipediaExtract | null> {
+  resolveAndFetch(
+    query: WikipediaResolveQuery,
+  ): Promise<WikipediaExtract | null> {
     const key = normalizeSearchKey(query.name);
     if (key.length === 0) {
       return Promise.resolve(null);
@@ -234,7 +256,11 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
       }
     }
 
-    const pageUrl = await this.searchPageUrl(preferred, name, query.localityHint);
+    const pageUrl = await this.searchPageUrl(
+      preferred,
+      name,
+      query.localityHint,
+    );
     if (pageUrl === null) {
       // Cache misses so we do not repeat a full empty cascade on every ask.
       this.resolveCache.set(cacheKey, null);
@@ -412,7 +438,10 @@ export function resolveSearchLanguages(preferredLang: string): string[] {
  * Chooses the first OpenSearch hit whose title overlaps the place name.
  * Rejects empty or non-Wikipedia URLs.
  */
-export function pickOpenSearchUrl(placeName: string, body: unknown): string | null {
+export function pickOpenSearchUrl(
+  placeName: string,
+  body: unknown,
+): string | null {
   if (!Array.isArray(body) || body.length < 4) {
     return null;
   }
@@ -426,7 +455,11 @@ export function pickOpenSearchUrl(placeName: string, body: unknown): string | nu
   const nameTokens = significantTokens(nameKey);
   let fallback: string | null = null;
 
-  for (let index = 0; index < Math.min(titles.length, urls.length); index += 1) {
+  for (
+    let index = 0;
+    index < Math.min(titles.length, urls.length);
+    index += 1
+  ) {
     const title = titles[index];
     const url = urls[index];
     if (typeof title !== "string" || typeof url !== "string") {

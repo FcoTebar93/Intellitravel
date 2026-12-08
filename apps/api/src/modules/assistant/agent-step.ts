@@ -34,6 +34,11 @@ export interface PlanToolStepInput {
   /** True when the trip/itinerary context is already part of the final facts. */
   contextProvided: boolean;
   hasItinerary: boolean;
+  /**
+   * Itinerary/catalog places already known this turn (ids never invented by
+   * the model). Used so a topic search can open a named stop's details.
+   */
+  knownPlaces?: ReadonlyArray<{ id: string; name: string }>;
 }
 
 export const agentStepSchema = z.discriminatedUnion("kind", [

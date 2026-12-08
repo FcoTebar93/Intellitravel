@@ -24,7 +24,9 @@ describe("formatExhibitionDigest", () => {
 
     expect(digest).toContain("1)");
     expect(digest).toContain("2)");
-    expect(digest).toContain("The Great Kano School Part I April 20–May 30, 2027");
+    expect(digest).toContain(
+      "The Great Kano School Part I April 20–May 30, 2027",
+    );
     expect(digest).toContain("Samurai Lords October 8–December 5, 2027");
     expect(digest).not.toContain("&ndash;");
   });

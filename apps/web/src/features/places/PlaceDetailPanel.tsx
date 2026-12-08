@@ -24,6 +24,8 @@ export function PlaceDetailPanel({
   const enrichment = details.data?.enrichment ?? null;
   const officialSite = details.data?.officialSite ?? null;
   const websitePage = details.data?.websitePage ?? null;
+  const image = enrichment?.image ?? null;
+  const imageHref = httpLink(image?.url);
   const tags = visibleTags(shown.tags);
   const links = [
     {
@@ -71,6 +73,25 @@ export function PlaceDetailPanel({
           Sin dirección disponible.
         </p>
       )}
+
+      {imageHref ? (
+        <figure className="mt-3">
+          <img
+            src={imageHref}
+            alt=""
+            width={image?.width ?? undefined}
+            height={image?.height ?? undefined}
+            className="max-h-48 w-full rounded-xl object-cover"
+            loading="lazy"
+            referrerPolicy="no-referrer"
+          />
+          {image?.attribution ? (
+            <figcaption className="mt-1 text-xs text-stone-500">
+              {image.attribution}
+            </figcaption>
+          ) : null}
+        </figure>
+      ) : null}
 
       {tags.length > 0 ? (
         <ul className="mt-2 flex flex-wrap gap-1" aria-label="Etiquetas">

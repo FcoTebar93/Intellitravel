@@ -104,7 +104,10 @@ describe("rankPlacesByInterests", () => {
       useProviderOrder: true,
     });
 
-    expect(ranked.map((entry) => entry.place.id)).toEqual([first.id, second.id]);
+    expect(ranked.map((entry) => entry.place.id)).toEqual([
+      first.id,
+      second.id,
+    ]);
     expect(ranked[0]?.score).toBeGreaterThan(ranked[1]?.score ?? 0);
   });
 

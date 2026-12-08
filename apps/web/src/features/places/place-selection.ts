@@ -7,7 +7,7 @@ export const maxExtractChars = 600;
 /**
  * Lugar seleccionado a partir de su id: prefiere el `Place` completo de la
  * búsqueda; si solo existe en el itinerario, sintetiza uno mínimo con la
- * instantánea de la parada (sin dirección, etiquetas ni enlaces).
+ * instantánea de la parada (dirección si se guardó; sin etiquetas ni enlaces).
  */
 export function resolveSelectablePlace(
   placeId: string,
@@ -34,7 +34,7 @@ export function resolveSelectablePlace(
         tags: [],
         latitude: stop.place.latitude,
         longitude: stop.place.longitude,
-        address: null,
+        address: stop.place.address,
         website: null,
         wikipediaUrl: null,
         sourceUrl: stop.place.sourceUrl,

@@ -245,7 +245,9 @@ function transitSummary(legs: unknown): string | null {
       }
       const line = (
         step as {
-          transitDetails?: { transitLine?: { nameShort?: unknown; name?: unknown } };
+          transitDetails?: {
+            transitLine?: { nameShort?: unknown; name?: unknown };
+          };
         }
       ).transitDetails?.transitLine;
       const label =

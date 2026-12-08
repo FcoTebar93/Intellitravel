@@ -86,7 +86,10 @@ export const places = pgTable(
       table.provider,
       table.providerPlaceId,
     ),
-    check("places_provider", sql`${table.provider} in ('mock', 'osm', 'google')`),
+    check(
+      "places_provider",
+      sql`${table.provider} in ('mock', 'osm', 'google')`,
+    ),
     check("places_lat_range", sql`${table.latitude} between -90 and 90`),
     check("places_lon_range", sql`${table.longitude} between -180 and 180`),
   ],

@@ -115,9 +115,7 @@ export function recognitionScore(place: Place, haystack?: string): number {
     score += landmarkNameBoost;
   }
   if (
-    place.tags.some((tag) =>
-      /tourist_attraction|heritage|landmark/i.test(tag),
-    )
+    place.tags.some((tag) => /tourist_attraction|heritage|landmark/i.test(tag))
   ) {
     score += touristAttractionBoost;
   }

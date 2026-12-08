@@ -13,6 +13,7 @@ import {
   planToolPromptFor,
   replyPromptFor,
 } from "./language-model.js";
+import { compactTopicQuery } from "./mock-tool-planner.js";
 import { classifyIntentByRules } from "./intent-rules.js";
 
 const tools = [
@@ -38,6 +39,30 @@ function input(overrides: Partial<PlanToolStepInput> = {}): PlanToolStepInput {
 
 const placeId = "0d7f5f0e-7a52-4d6e-9d84-5f2b9a3c1e11";
 
+describe("compactTopicQuery", () => {
+  it("keeps a generic Sengoku title without a Kyoto locality cue", () => {
+    expect(compactTopicQuery("¿Qué pasó en la época Sengoku?")).toBe(
+      "Período Sengoku",
+    );
+  });
+
+  it("prefers Kyoto-local history when Sengoku and Kioto co-occur", () => {
+    expect(
+      compactTopicQuery(
+        "¿Qué acontecimientos históricos importantes sucedieron en Kioto durante el período Sengoku?",
+      ),
+    ).toBe("Guerra de Ōnin");
+  });
+
+  it("maps budismo/sintoísmo to Religion in Japan", () => {
+    expect(
+      compactTopicQuery(
+        "¿Qué diferencias existen entre el budismo y el sintoísmo en Japón?",
+      ),
+    ).toBe("Religion in Japan");
+  });
+});
+
 describe("MockLanguageModel.planToolStep", () => {
   const plan = (overrides: Partial<PlanToolStepInput>) =>
     new MockLanguageModel().planToolStep(input(overrides));
@@ -47,6 +72,43 @@ describe("MockLanguageModel.planToolStep", () => {
       kind: "tool",
       tool: "search_topic",
       arguments: { query: "Período Sengoku" },
+    });
+  });
+
+  it("searches Kyoto-local history for Sengoku questions about Kioto", async () => {
+    await expect(
+      plan({
+        question:
+          "¿Qué acontecimientos históricos importantes sucedieron en Kioto durante el período Sengoku?",
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: "Guerra de Ōnin" },
+    });
+  });
+
+  it("opens a named itinerary stop after a successful topic search", async () => {
+    await expect(
+      plan({
+        question:
+          "¿Qué relación hay entre Kiyomizu-dera y la historia del período Sengoku en Kioto?",
+        hasItinerary: true,
+        contextProvided: true,
+        knownPlaces: [{ id: placeId, name: "Kiyomizu-dera" }],
+        observations: [
+          {
+            tool: "search_topic",
+            arguments: { query: "Guerra de Ōnin" },
+            ok: true,
+            summary: "Tema «Guerra de Ōnin» (Wikipedia): extracto…",
+          },
+        ],
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "get_place_details",
+      arguments: { placeId },
     });
   });
 
@@ -392,13 +454,11 @@ describe("remote planners", () => {
   });
 
   it("Groq requests a strict JSON schema and returns the validated step", async () => {
-    const fetchImpl = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        Response.json({
-          choices: [{ message: { content: JSON.stringify(toolStep) } }],
-        }),
-      );
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        choices: [{ message: { content: JSON.stringify(toolStep) } }],
+      }),
+    );
     const model = new GroqLanguageModel(
       { apiKey: "test-key", model: "openai/gpt-oss-20b" },
       fetchImpl,

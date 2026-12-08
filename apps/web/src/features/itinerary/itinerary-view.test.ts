@@ -114,11 +114,7 @@ describe("routeColorForDay", () => {
 });
 
 describe("collectWalkingLines", () => {
-  const stop = (
-    id: string,
-    latitude: number,
-    longitude: number,
-  ) => ({
+  const stop = (id: string, latitude: number, longitude: number) => ({
     id,
     place: { latitude, longitude },
   });

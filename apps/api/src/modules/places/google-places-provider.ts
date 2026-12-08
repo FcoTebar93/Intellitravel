@@ -235,7 +235,9 @@ function readPlace(entry: unknown, fetchedAt: string): Place | null {
   };
 }
 
-export function categoryFromGoogleTypes(types: readonly string[]): PlaceCategory {
+export function categoryFromGoogleTypes(
+  types: readonly string[],
+): PlaceCategory {
   const set = new Set(types);
   if (set.has("museum")) {
     return "museum";

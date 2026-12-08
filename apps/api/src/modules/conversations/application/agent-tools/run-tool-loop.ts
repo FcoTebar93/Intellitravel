@@ -29,6 +29,8 @@ export interface ToolLoopInput {
   /** The trip/itinerary context is already part of the final facts. */
   contextProvided: boolean;
   hasItinerary: boolean;
+  /** Named stops/catalog places the planner may open with get_place_details. */
+  knownPlaces?: ReadonlyArray<{ id: string; name: string }>;
   maxToolCalls?: number;
 }
 
@@ -87,6 +89,9 @@ export async function runToolLoop(
       remainingToolCalls: limit - attempt,
       contextProvided: input.contextProvided,
       hasItinerary: input.hasItinerary,
+      ...(input.knownPlaces !== undefined && input.knownPlaces.length > 0
+        ? { knownPlaces: input.knownPlaces }
+        : {}),
     };
 
     let step: AgentStep;

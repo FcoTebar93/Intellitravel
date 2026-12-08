@@ -116,9 +116,9 @@ describe("buildSearchQuery / pickOpenSearchUrl", () => {
   });
 
   it("searches name-only before name+city", () => {
-    expect(resolveSearchQueries("Museo Nacional de Kioto", "Kyoto, Japan")).toEqual(
-      ["Museo Nacional de Kioto", "Museo Nacional de Kioto Kyoto"],
-    );
+    expect(
+      resolveSearchQueries("Museo Nacional de Kioto", "Kyoto, Japan"),
+    ).toEqual(["Museo Nacional de Kioto", "Museo Nacional de Kioto Kyoto"]);
     expect(resolveSearchQueries("Prado", null)).toEqual(["Prado"]);
   });
 

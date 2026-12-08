@@ -48,8 +48,7 @@ export class GetPlaceDetails {
     options: PlaceEnrichOptions = {},
   ): Promise<PlaceDetails> {
     const place = this.getPlace.execute(placeId);
-    const localityHint =
-      options.localityHint ?? place.address ?? null;
+    const localityHint = options.localityHint ?? place.address ?? null;
     const [enrichment, officialSite, websitePage] = await Promise.all([
       this.enrich(place, { localityHint }),
       this.enrichOfficialSite(place),
@@ -91,7 +90,11 @@ export class GetPlaceDetails {
         return null;
       }
 
-      if (found === null || extract.length === 0 || containsInjection(extract)) {
+      if (
+        found === null ||
+        extract.length === 0 ||
+        containsInjection(extract)
+      ) {
         return {
           extract: null,
           sourceUrl,
@@ -192,9 +195,7 @@ export class GetPlaceDetails {
   }
 }
 
-function placeImageFromWikipedia(
-  found: WikipediaExtract,
-): PlaceImage | null {
+function placeImageFromWikipedia(found: WikipediaExtract): PlaceImage | null {
   const thumb = found.thumbnail;
   if (thumb === null) {
     return null;

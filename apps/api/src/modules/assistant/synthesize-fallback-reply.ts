@@ -57,8 +57,7 @@ function fold(value: string): string {
 /** Stops rendered by `projectTripContext` (`1. Name (categoría, N min)`). */
 function parseItineraryStops(facts: string): ParsedStop[] {
   const stops: ParsedStop[] = [];
-  const pattern =
-    /(\d+)\.\s+([^;(]+?)\s+\(([^,]+),\s*(\d+)\s*min\)/g;
+  const pattern = /(\d+)\.\s+([^;(]+?)\s+\(([^,]+),\s*(\d+)\s*min\)/g;
   for (const match of facts.matchAll(pattern)) {
     const name = match[2]?.trim();
     const category = match[3]?.trim().toLowerCase();
@@ -107,7 +106,8 @@ function rankItineraryReply(facts: string, question: string): string | null {
     return null;
   }
   const ranked = [...stops].sort((left, right) => {
-    const byScore = culturalScore(right.category) - culturalScore(left.category);
+    const byScore =
+      culturalScore(right.category) - culturalScore(left.category);
     if (byScore !== 0) {
       return byScore;
     }
@@ -128,7 +128,18 @@ function rankItineraryReply(facts: string, question: string): string | null {
   ].join(" ");
 }
 
-/** Prefer the Wikipedia topic extract over a raw trip-context dump (Q5/Q7). */
+/** True when place-fact blocks already carry a grounded extract. */
+function hasPlaceExtract(facts: string): boolean {
+  return /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
+    facts,
+  );
+}
+
+/**
+ * Prefer the Wikipedia topic extract over a raw trip-context dump (Q5/Q7).
+ * When a named itinerary place was also detailed, append that extract without
+ * inventing a historical link beyond what each source states.
+ */
 function topicExtractReply(facts: string, question: string): string | null {
   if (!encyclopediaQuestion.test(question) && !/Tema «/.test(facts)) {
     return null;
@@ -141,11 +152,38 @@ function topicExtractReply(facts: string, question: string): string | null {
   if (extract.length < 20) {
     return null;
   }
-  return `${extract} (Fuente: Wikipedia — ${match[1]}).`;
+  let reply = `${extract} (Fuente: Wikipedia — ${match[1]}).`;
+  // Raw place-fact keys (explainPlace path) or prose from get_place_details.
+  const rawName = /(?:^|\n)Nombre:\s*(.+)/m.exec(facts)?.[1]?.trim();
+  const rawExtract = /Extracto de Wikipedia:\s*(.+)/.exec(facts)?.[1]?.trim();
+  const proseMatch =
+    /Sobre ([^:]+): es un [^.]+(?:\. Dirección: [^.]+)?\.\s*(.+?)\s*No tengo más datos/s.exec(
+      facts,
+    );
+  const placeName = rawName ?? proseMatch?.[1]?.trim();
+  const placeExtract = rawExtract ?? proseMatch?.[2]?.trim();
+  if (
+    placeName !== undefined &&
+    placeExtract !== undefined &&
+    placeExtract.length >= 40 &&
+    fold(question).includes(
+      fold(placeName).slice(0, Math.min(12, placeName.length)),
+    )
+  ) {
+    const short =
+      placeExtract.length > 320
+        ? `${placeExtract.slice(0, 317).replace(/\s+\S*$/, "")}…`
+        : placeExtract;
+    reply += ` Sobre «${placeName}» en tu itinerario (Wikipedia): ${short}`;
+  }
+  return reply;
 }
 
 function recommendFromSearch(facts: string, question: string): string | null {
-  if (!thematicPlaceQuestion.test(question) && !offbeatQuestion.test(question)) {
+  if (
+    !thematicPlaceQuestion.test(question) &&
+    !offbeatQuestion.test(question)
+  ) {
     return null;
   }
   const places = parseNearbyPlaces(facts);
@@ -238,6 +276,11 @@ export function synthesizeFallbackReply(
   const ranked = rankItineraryReply(trimmed, question);
   if (ranked !== null) {
     return ranked;
+  }
+
+  // Place-guide facts with a recovered extract: never refuse as "no source".
+  if (hasPlaceExtract(trimmed)) {
+    return summarizePlaceFacts(trimmed, { question });
   }
 
   // Pure encyclopedia asks (Q5) and food-origin asks (Q7) before place lists.

@@ -172,14 +172,10 @@ export function buildPlaceFacts(place: PlaceFactsSource): string {
     }
   }
   if (place.websitePageUrl) {
-    lines.push(
-      `Web del lugar: ${sanitizeFactText(place.websitePageUrl, 300)}`,
-    );
+    lines.push(`Web del lugar: ${sanitizeFactText(place.websitePageUrl, 300)}`);
   }
   if (place.websitePageLabel) {
-    lines.push(
-      `Fuente web: ${sanitizeFactText(place.websitePageLabel, 120)}`,
-    );
+    lines.push(`Fuente web: ${sanitizeFactText(place.websitePageLabel, 120)}`);
   }
   if (place.websitePageExtract) {
     const extract = sanitizeFactText(
@@ -352,7 +348,8 @@ function summarizeSinglePlaceFacts(
   // One preferred source, never a concatenation of all of them. Order:
   // Wikipedia > official exhibitions > the place's website home; a question
   // about exhibitions puts the official page first.
-  const askedExhibitions = question !== undefined && exhibitionQuestion.test(question);
+  const askedExhibitions =
+    question !== undefined && exhibitionQuestion.test(question);
   const order: Array<"wikipedia" | "official" | "website"> = askedExhibitions
     ? ["official", "wikipedia", "website"]
     : ["wikipedia", "official", "website"];

@@ -254,18 +254,18 @@ describe("GenerateItinerary", () => {
         expect(segment.provider).toBe("mock");
         expect(segment.isEstimate).toBe(true);
         expect(segment.geometry?.coordinates.length).toBeGreaterThanOrEqual(2);
-        expect(segment.geometries.walking?.coordinates.length).toBeGreaterThanOrEqual(
-          2,
-        );
-        expect(segment.geometries.cycling?.coordinates.length).toBeGreaterThanOrEqual(
-          2,
-        );
-        expect(segment.geometries.driving?.coordinates.length).toBeGreaterThanOrEqual(
-          2,
-        );
-        expect(segment.geometries.transit?.coordinates.length).toBeGreaterThanOrEqual(
-          2,
-        );
+        expect(
+          segment.geometries.walking?.coordinates.length,
+        ).toBeGreaterThanOrEqual(2);
+        expect(
+          segment.geometries.cycling?.coordinates.length,
+        ).toBeGreaterThanOrEqual(2);
+        expect(
+          segment.geometries.driving?.coordinates.length,
+        ).toBeGreaterThanOrEqual(2);
+        expect(
+          segment.geometries.transit?.coordinates.length,
+        ).toBeGreaterThanOrEqual(2);
         expect(segment.estimates.walking.available).toBe(true);
         expect(segment.estimates.cycling.available).toBe(true);
         expect(segment.estimates.driving.available).toBe(true);

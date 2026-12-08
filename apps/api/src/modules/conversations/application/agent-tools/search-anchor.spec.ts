@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildPlace, buildTrip } from "../../../itineraries/itineraries.testing.js";
+import {
+  buildPlace,
+  buildTrip,
+} from "../../../itineraries/itineraries.testing.js";
 import { PlaceNotFoundError } from "../../../places/application/place-not-found.error.js";
 import {
   nearAnchorNeedleFromQuestion,

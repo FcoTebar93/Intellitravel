@@ -169,9 +169,7 @@ export class HttpPlaceWebsiteProvider implements PlaceWebsiteProvider {
 
 export function websiteLabel(placeName: string): string {
   const trimmed = placeName.trim().slice(0, 60);
-  return trimmed.length > 0
-    ? `Sitio web (${trimmed})`
-    : "Sitio web del lugar";
+  return trimmed.length > 0 ? `Sitio web (${trimmed})` : "Sitio web del lugar";
 }
 
 /**

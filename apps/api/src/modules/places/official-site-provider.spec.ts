@@ -64,17 +64,19 @@ describe("MockOfficialSiteProvider", () => {
 
 describe("HttpOfficialSiteProvider", () => {
   it("fetches only the allowlisted URL and caches the extract", async () => {
-    const fetchImpl = vi.fn<
-      (
-        input: string,
-        init: { headers: Record<string, string>; signal: AbortSignal },
-      ) => Promise<Pick<Response, "ok" | "text" | "status">>
-    >().mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () =>
-        "<html><body><div class='exhibition'>Ongoing exhibition: Gold screens of the Edo period at the museum.</div></body></html>",
-    });
+    const fetchImpl = vi
+      .fn<
+        (
+          input: string,
+          init: { headers: Record<string, string>; signal: AbortSignal },
+        ) => Promise<Pick<Response, "ok" | "text" | "status">>
+      >()
+      .mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () =>
+          "<html><body><div class='exhibition'>Ongoing exhibition: Gold screens of the Edo period at the museum.</div></body></html>",
+      });
     const provider = new HttpOfficialSiteProvider(
       { userAgent: "TravelMind/test" },
       fetchImpl,
@@ -102,8 +104,8 @@ describe("HttpOfficialSiteProvider", () => {
       fetchImpl,
     );
 
-    await expect(provider.fetchMuseumPage("Kyoto National Museum")).resolves.toBe(
-      null,
-    );
+    await expect(
+      provider.fetchMuseumPage("Kyoto National Museum"),
+    ).resolves.toBe(null);
   });
 });

@@ -40,24 +40,33 @@ export function ChatPanel({
           >
             <p>{message.text}</p>
             {message.sources && message.sources.length > 0 ? (
-              <ul className="mt-2 space-y-1 border-t border-stone-200/80 pt-2 text-xs text-stone-600">
-                {message.sources.map((source) => (
-                  <li key={`${source.label}-${source.url ?? "none"}`}>
-                    {source.url ? (
-                      <a
-                        href={source.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline underline-offset-2"
-                      >
-                        {source.label}
-                      </a>
-                    ) : (
-                      source.label
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-2 border-t border-stone-200/80 pt-2">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-stone-500">
+                  Según fuentes
+                </p>
+                <p className="mt-0.5 text-[11px] leading-4 text-stone-500">
+                  Hechos recuperados; el resto del mensaje es explicación del
+                  asistente.
+                </p>
+                <ul className="mt-1.5 space-y-1 text-xs text-stone-600">
+                  {message.sources.map((source) => (
+                    <li key={`${source.label}-${source.url ?? "none"}`}>
+                      {source.url ? (
+                        <a
+                          href={source.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline underline-offset-2"
+                        >
+                          {source.label}
+                        </a>
+                      ) : (
+                        source.label
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
           </li>
         ))}

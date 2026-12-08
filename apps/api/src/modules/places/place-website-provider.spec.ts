@@ -17,7 +17,9 @@ describe("safePublicHttpsUrl / resolveFetchableWebsiteUrl", () => {
 
   it("upgrades http to https for fetchable websites", () => {
     expect(
-      resolveFetchableWebsiteUrl("http://kyotocity-kyocera.museum/")?.toString(),
+      resolveFetchableWebsiteUrl(
+        "http://kyotocity-kyocera.museum/",
+      )?.toString(),
     ).toBe("https://kyotocity-kyocera.museum/");
     expect(safePublicHttpsUrl("http://www.example.com")).toBeNull();
   });
@@ -78,7 +80,10 @@ describe("HttpPlaceWebsiteProvider", () => {
       sourceUrl: "https://www.example.com/",
       sourceLabel: "Sitio web (Example Temple)",
     });
-    await provider.fetchWebsitePage("https://www.example.com/", "Example Temple");
+    await provider.fetchWebsitePage(
+      "https://www.example.com/",
+      "Example Temple",
+    );
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
@@ -120,7 +125,10 @@ describe("HttpPlaceWebsiteProvider", () => {
     );
 
     await expect(
-      provider.fetchWebsitePage("http://kyotocity-kyocera.museum/", "Municipal"),
+      provider.fetchWebsitePage(
+        "http://kyotocity-kyocera.museum/",
+        "Municipal",
+      ),
     ).resolves.toMatchObject({
       sourceUrl: "https://kyotocity-kyocera.museum/",
       extract: expect.stringContaining("Kyoto City Kyocera"),

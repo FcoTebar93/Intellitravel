@@ -94,6 +94,36 @@ describe("synthesizeFallbackReply", () => {
     expect(reply).not.toMatch(/Itinerario actual/);
   });
 
+  it("Q1-like: historical ask with a place Wikipedia extract is not refused", () => {
+    const facts = [
+      "Nombre: Kiyomizu-dera",
+      "Categoría: templo",
+      "Dirección: Kyoto, Japan",
+      "Extracto de Wikipedia: Kiyomizu-dera es un templo budista situado en las colinas orientales de Kioto, famoso por su gran terraza de madera y su papel en la vida religiosa de la ciudad.",
+    ].join("\n");
+    const reply = synthesizeFallbackReply(
+      facts,
+      "¿Qué importancia histórica tiene Kiyomizu-dera dentro del budismo japonés y qué características arquitectónicas lo hacen especial?",
+    );
+    expect(reply).toMatch(/Kiyomizu-dera/);
+    expect(reply).toMatch(/terraza|budista|Kioto/i);
+    expect(reply).not.toMatch(/no he podido verificar/i);
+  });
+
+  it("juxtaposes topic extract and a named itinerary place extract", () => {
+    const facts = [
+      "Tema «Guerra de Ōnin» (Wikipedia): La guerra de Ōnin devastó Kioto al inicio del período Sengoku.",
+      "Sobre Kiyomizu-dera: es un templo. Dirección: Kyoto, Japan. Kiyomizu-dera es un templo budista en las colinas orientales de Kioto, famoso por su terraza de madera. No tengo más datos verificados (historia, horarios u otros detalles) más allá de esto.",
+    ].join("\n");
+    const reply = synthesizeFallbackReply(
+      facts,
+      "¿Qué relación hay entre Kiyomizu-dera y la historia del período Sengoku en Kioto?",
+    );
+    expect(reply).toMatch(/Ōnin|Onin|Sengoku/i);
+    expect(reply).toMatch(/Kiyomizu-dera/);
+    expect(reply).toMatch(/itinerario/i);
+  });
+
   it("Q5: refuses to answer encyclopedia asks with only trip context", () => {
     const reply = synthesizeFallbackReply(
       tripContext,

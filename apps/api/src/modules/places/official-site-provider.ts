@@ -103,7 +103,9 @@ export class HttpOfficialSiteProvider implements OfficialSiteProvider {
     private readonly fetchImpl: OfficialSiteFetch,
   ) {}
 
-  async fetchMuseumPage(placeName: string): Promise<OfficialSiteExtract | null> {
+  async fetchMuseumPage(
+    placeName: string,
+  ): Promise<OfficialSiteExtract | null> {
     const site = findMuseumOfficialSite(placeName);
     if (!site || !isAllowedOfficialPage(site, site.pageUrl)) {
       return null;

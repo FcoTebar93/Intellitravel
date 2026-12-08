@@ -183,7 +183,9 @@ async function buildSegment(
     geometry: geometries.walking,
     provider: routing.provider,
     calculatedAt: new Date().toISOString(),
-    isEstimate: available.length === 0 || available.every((response) => response.isEstimate),
+    isEstimate:
+      available.length === 0 ||
+      available.every((response) => response.isEstimate),
   };
 }
 
@@ -200,7 +202,10 @@ async function tryRoute(
     });
     return { response, rateLimited: false };
   } catch (error) {
-    if (error instanceof RoutingRequestError && error.reason === "rate-limited") {
+    if (
+      error instanceof RoutingRequestError &&
+      error.reason === "rate-limited"
+    ) {
       return { response: null, rateLimited: true };
     }
     return { response: null, rateLimited: false };
