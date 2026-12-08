@@ -28,6 +28,7 @@ import {
   itineraryToolNames,
   type ItineraryToolDependencies,
 } from "./itinerary-tools.js";
+import { resolveSearchOrigin } from "./search-anchor.js";
 
 export interface AgentToolDependencies extends ItineraryToolDependencies {
   getTripContext: GetTripContext;
@@ -91,23 +92,27 @@ export function createAgentToolRegistry(
   const searchPlaces = defineAgentTool({
     name: agentToolNames.searchPlaces,
     description:
-      "Busca lugares reales cerca del destino del viaje (museos, restaurantes, parques, templos, miradores, ocio nocturno). Devuelve ids que se pueden abrir con get_place_details.",
+      "Busca lugares reales cerca del destino del viaje o, si la pregunta nombra una parada conocida («cerca de …»), cerca de esa parada. Categorías: museos, restaurantes, parques, templos, miradores, ocio nocturno. Devuelve ids para get_place_details.",
     inputSchema: z.strictObject({
       categories: z.array(searchableCategorySchema).min(1).max(4).optional(),
       limit: z.number().int().min(1).max(maxSearchLimit).optional(),
     }),
     outputSchema: z.object({
       places: z.array(searchedPlaceSchema).max(maxSearchLimit),
+      /** Name of the itinerary/catalog stop used as search origin, if any. */
+      anchorName: z.string().min(1).max(120).nullable(),
     }),
     async execute(input, context) {
-      const { destinationLat: lat, destinationLon: lon } = context.trip;
-      if (lat === null || lon === null) {
-        throw new Error("The trip destination has no coordinates.");
-      }
+      const origin = resolveSearchOrigin(
+        context.question,
+        context.knownPlaceIds,
+        deps.getPlace,
+        context.trip,
+      );
 
       const found = await deps.searchPlaces.execute({
-        lat,
-        lon,
+        lat: origin.lat,
+        lon: origin.lon,
         radiusMeters: searchRadiusMeters,
         categories: input.categories ?? defaultSearchCategories,
         limit: providerSearchLimit,
@@ -123,6 +128,10 @@ export function createAgentToolRegistry(
         .filter((place) => !containsInjection(place.name))
         .filter((place) =>
           wantsTemple ? !nonTempleReligion.test(place.name) : true,
+        )
+        // Drop the anchor stop itself from «cerca de X» suggestions.
+        .filter((place) =>
+          origin.anchor === null ? true : place.id !== origin.anchor.placeId,
         )
         .sort((left, right) => {
           if (!wantsTemple) {
@@ -148,15 +157,24 @@ export function createAgentToolRegistry(
       for (const place of places) {
         context.knownPlaceIds.add(place.id);
       }
-      return { places };
+      return {
+        places,
+        anchorName: origin.anchor
+          ? sanitizeFactText(origin.anchor.name, 120) || null
+          : null,
+      };
     },
     summarize(output, context) {
       const destination = sanitizeFactText(
         context.trip.destinationName ?? context.trip.destinationQuery,
         120,
       );
+      const near =
+        output.anchorName !== null
+          ? sanitizeFactText(output.anchorName, 120)
+          : destination;
       if (output.places.length === 0) {
-        return `No se han encontrado lugares cercanos a ${destination} para esa búsqueda.`;
+        return `No se han encontrado lugares cercanos a ${near} para esa búsqueda.`;
       }
       const list = output.places
         .map(
@@ -164,17 +182,26 @@ export function createAgentToolRegistry(
             `${place.name} (${categoryLabel(place.category)}${place.address ? `, ${place.address}` : ""})`,
         )
         .join("; ");
-      return `Lugares cercanos a ${destination} (datos del proveedor de lugares): ${list}.`;
+      const originNote =
+        output.anchorName !== null
+          ? `cerca de ${near}`
+          : `cercanos a ${near}`;
+      return `Lugares ${originNote} (datos del proveedor de lugares): ${list}.`;
     },
     isEmpty: (output) => output.places.length === 0,
     summarizeForPlanner: (output) =>
       output.places.length === 0
         ? "Sin resultados."
-        : output.places
-            .map(
+        : [
+            output.anchorName !== null
+              ? `ancla=${output.anchorName}`
+              : null,
+            ...output.places.map(
               (place) =>
                 `placeId=${place.id} · ${place.name} (${categoryLabel(place.category)})`,
-            )
+            ),
+          ]
+            .filter((line): line is string => line !== null)
             .join("\n"),
   });
 

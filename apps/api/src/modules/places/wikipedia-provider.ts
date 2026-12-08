@@ -1,6 +1,14 @@
+export interface WikipediaThumbnail {
+  url: string;
+  width: number | null;
+  height: number | null;
+}
+
 export interface WikipediaExtract {
   extract: string;
   canonicalUrl: string;
+  /** Optional REST-summary thumbnail; null when the page has none. */
+  thumbnail: WikipediaThumbnail | null;
 }
 
 export interface WikipediaResolveQuery {
@@ -29,6 +37,9 @@ const requestTimeoutMs = 10_000;
 const defaultLang = "es";
 const wikipediaHostPattern = /^([a-z]{2,3}(?:-[a-z]+)?)\.wikipedia\.org$/;
 
+const mockKiyomizuThumb =
+  "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Kiyomizu-dera.jpg/320px-Kiyomizu-dera.jpg";
+
 const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
   [
     "https://es.wikipedia.org/wiki/Kiyomizu-dera",
@@ -36,6 +47,11 @@ const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
       extract:
         "Kiyomizu-dera es un templo budista situado en las colinas orientales de Kioto, famoso por su gran terraza de madera. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+      thumbnail: {
+        url: mockKiyomizuThumb,
+        width: 320,
+        height: 213,
+      },
     },
   ],
   [
@@ -45,6 +61,7 @@ const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
         "El Museo de Bellas Artes de Valencia alberga una de las pinacotecas más importantes de España. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl:
         "https://es.wikipedia.org/wiki/Museo_de_Bellas_Artes_de_Valencia",
+      thumbnail: null,
     },
   ],
 ]);
@@ -70,6 +87,7 @@ const mockTopicExtracts: ReadonlyArray<{
       extract:
         "El período Sengoku fue una era de conflictos civiles en Japón (aprox. 1467–1615). Kioto, sede de la corte imperial, sufrió guerras entre clanes samurái y cambios de poder que marcaron la unificación posterior. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Per%C3%ADodo_Sengoku",
+      thumbnail: null,
     },
   },
   {
@@ -78,6 +96,7 @@ const mockTopicExtracts: ReadonlyArray<{
       extract:
         "Los samuráis fueron la clase militar dominante en el Japón feudal. En Kioto se conservan castillos, templos y museos vinculados a esa historia. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Samur%C3%A1i",
+      thumbnail: null,
     },
   },
   {
@@ -86,6 +105,7 @@ const mockTopicExtracts: ReadonlyArray<{
       extract:
         "El mercado Nishiki de Kioto es conocido por productos frescos y platos locales como tsukemono, tofu y pescado preparado. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Mercado_Nishiki",
+      thumbnail: null,
     },
   },
   {
@@ -94,6 +114,7 @@ const mockTopicExtracts: ReadonlyArray<{
       extract:
         "En Japón el budismo y el sintoísmo han coexistido durante siglos: templos budistas y santuarios sintoístas a menudo se visitan en el mismo recorrido cultural. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Religi%C3%B3n_en_Jap%C3%B3n",
+      thumbnail: null,
     },
   },
 ];
@@ -478,7 +499,42 @@ function mapSummary(
   return {
     extract: text.slice(0, maxExtractLength),
     canonicalUrl: canonicalPageUrl(record.content_urls) ?? fallbackUrl(target),
+    thumbnail: mapThumbnail(record.thumbnail),
   };
+}
+
+/** Only Wikimedia Commons HTTPS thumbs; drop other hosts/schemes. */
+export function mapThumbnail(value: unknown): WikipediaThumbnail | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const source = firstText(record.source);
+  if (source === null) {
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(source);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.hostname !== "upload.wikimedia.org") {
+    return null;
+  }
+  const width =
+    typeof record.width === "number" &&
+    Number.isFinite(record.width) &&
+    record.width > 0
+      ? Math.min(Math.round(record.width), 4000)
+      : null;
+  const height =
+    typeof record.height === "number" &&
+    Number.isFinite(record.height) &&
+    record.height > 0
+      ? Math.min(Math.round(record.height), 4000)
+      : null;
+  return { url: url.toString(), width, height };
 }
 
 function firstText(value: unknown): string | null {

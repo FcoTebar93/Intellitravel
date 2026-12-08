@@ -129,6 +129,7 @@ export class DrizzleItinerariesRepository implements ItinerariesRepository {
           longitude: stop.place.longitude,
           provider: stop.place.provider,
           providerPlaceId: stop.place.providerPlaceId,
+          address: stop.place.address,
           sourceUrl: stop.place.sourceUrl,
         })),
       );
@@ -279,6 +280,7 @@ async function loadRevision(
           category: stop.category,
           latitude: stop.latitude,
           longitude: stop.longitude,
+          address: stop.address ?? null,
           sourceUrl: stop.sourceUrl,
         },
       })),

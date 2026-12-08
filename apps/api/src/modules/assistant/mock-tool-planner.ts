@@ -395,6 +395,9 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     };
   }
 
+  // Nearby / thematic place lists (any category). Origin coords are resolved
+  // in `search_places` from a named itinerary stop when the question says
+  // «cerca de …» (ADR-0017); the planner only picks categories.
   const categories = categoriesFor(text);
   if (categories !== null) {
     return {

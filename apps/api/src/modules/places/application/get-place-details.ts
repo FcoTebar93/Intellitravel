@@ -3,6 +3,7 @@ import type {
   Place,
   PlaceDetails,
   PlaceEnrichment,
+  PlaceImage,
 } from "@travelmind/contracts";
 import {
   containsInjection,
@@ -15,11 +16,16 @@ import {
 } from "../places.tokens.js";
 import type { OfficialSiteProvider } from "../official-site-provider.js";
 import type { PlaceWebsiteProvider } from "../place-website-provider.js";
-import type { WikipediaProvider } from "../wikipedia-provider.js";
+import type {
+  WikipediaExtract,
+  WikipediaProvider,
+} from "../wikipedia-provider.js";
 import { GetPlace } from "./get-place.js";
 
 export const wikipediaLabel = "Wikipedia";
 const maxExtractLength = 2000;
+const wikipediaImageAttribution =
+  "Imagen: Wikipedia / Wikimedia Commons (CC BY-SA).";
 
 export interface PlaceEnrichOptions {
   /** City/destination hint for Wikipedia search when `wikipediaUrl` is absent. */
@@ -91,6 +97,7 @@ export class GetPlaceDetails {
           sourceUrl,
           sourceLabel: wikipediaLabel,
           fetchedAt: null,
+          image: null,
         };
       }
 
@@ -99,6 +106,7 @@ export class GetPlaceDetails {
         sourceUrl: found.canonicalUrl,
         sourceLabel: wikipediaLabel,
         fetchedAt: new Date().toISOString(),
+        image: placeImageFromWikipedia(found),
       };
     } catch {
       return null;
@@ -128,6 +136,7 @@ export class GetPlaceDetails {
           sourceUrl: found.sourceUrl,
           sourceLabel: found.sourceLabel,
           fetchedAt: null,
+          image: null,
         };
       }
       return {
@@ -135,6 +144,7 @@ export class GetPlaceDetails {
         sourceUrl: found.sourceUrl,
         sourceLabel: found.sourceLabel,
         fetchedAt: new Date().toISOString(),
+        image: null,
       };
     } catch {
       return null;
@@ -166,6 +176,7 @@ export class GetPlaceDetails {
           sourceUrl: found.sourceUrl,
           sourceLabel: found.sourceLabel,
           fetchedAt: null,
+          image: null,
         };
       }
       return {
@@ -173,9 +184,33 @@ export class GetPlaceDetails {
         sourceUrl: found.sourceUrl,
         sourceLabel: found.sourceLabel,
         fetchedAt: new Date().toISOString(),
+        image: null,
       };
     } catch {
       return null;
     }
+  }
+}
+
+function placeImageFromWikipedia(
+  found: WikipediaExtract,
+): PlaceImage | null {
+  const thumb = found.thumbnail;
+  if (thumb === null) {
+    return null;
+  }
+  try {
+    const url = new URL(thumb.url);
+    if (url.protocol !== "https:" || url.hostname !== "upload.wikimedia.org") {
+      return null;
+    }
+    return {
+      url: url.toString(),
+      attribution: wikipediaImageAttribution,
+      width: thumb.width,
+      height: thumb.height,
+    };
+  } catch {
+    return null;
   }
 }

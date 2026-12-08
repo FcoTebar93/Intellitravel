@@ -199,6 +199,7 @@ export const itineraryStops = pgTable(
     longitude: doublePrecision("lon").notNull(),
     provider: text("provider", { enum: ["mock", "osm", "google"] }).notNull(),
     providerPlaceId: text("provider_place_id").notNull(),
+    address: text("address"),
     sourceUrl: text("source_url"),
   },
   (table) => [

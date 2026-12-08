@@ -186,6 +186,9 @@ export class HandleTripMessage {
     request: PostTripMessageRequest,
   ): Promise<TripMessageResult> {
     const trip = await this.getTrip.execute(tripId);
+    // Load itinerary first so stop snapshots rehydrate the place catalog
+    // (ADR-0017) before resolving a selected placeId.
+    const itinerary = await this.currentItinerary(trip.id);
     // Resolved before persisting anything: an unknown placeId is a 404.
     const selected = request.placeId
       ? this.getPlace.execute(request.placeId)
@@ -204,7 +207,6 @@ export class HandleTripMessage {
       content: request.text,
     });
 
-    const itinerary = await this.currentItinerary(trip.id);
     const known = knownPlaces(itinerary, selected);
 
     const classified = await this.classify({
@@ -1133,7 +1135,7 @@ function knownPlaces(
           facts: {
             name: stop.place.name,
             category: stop.place.category,
-            address: null,
+            address: stop.place.address,
             tags: [],
             attribution: null,
             sourceUrl: stop.place.sourceUrl,

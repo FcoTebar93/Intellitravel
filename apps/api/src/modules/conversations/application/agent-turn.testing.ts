@@ -179,6 +179,7 @@ function baseItinerary(places: Place[], tripId: string): Itinerary {
             category: place.category,
             latitude: place.latitude,
             longitude: place.longitude,
+            address: place.address,
             sourceUrl: place.sourceUrl,
           },
         })),
@@ -265,6 +266,7 @@ export function setup(options: SetupOptions = {}) {
   const currentItinerary = new GetCurrentItinerary(
     getTrip,
     itinerariesRepository,
+    catalog,
   );
   const conversation = new InMemoryConversation();
   const getPlace = new GetPlace(catalog);

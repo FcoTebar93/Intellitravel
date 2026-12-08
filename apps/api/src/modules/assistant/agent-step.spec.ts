@@ -89,6 +89,33 @@ describe("MockLanguageModel.planToolStep", () => {
     });
   });
 
+  it("searches parks without forcing museum category", async () => {
+    await expect(
+      plan({
+        question: "¿Qué parque o jardín me recomiendas visitar?",
+        hasItinerary: true,
+        contextProvided: true,
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "search_places",
+      arguments: { categories: ["park"], limit: 5 },
+    });
+  });
+
+  it("uses search_topic for traditional dishes encyclopedia asks", async () => {
+    await expect(
+      plan({
+        question: "¿Cuáles son los platos tradicionales de Kioto?",
+        hasItinerary: true,
+        contextProvided: true,
+      }),
+    ).resolves.toMatchObject({
+      tool: "search_topic",
+      arguments: { query: "Nishiki Market" },
+    });
+  });
+
   it("uses default categories for a generic recommendation", async () => {
     await expect(plan({ question: "¿Qué me recomiendas?" })).resolves.toEqual({
       kind: "tool",

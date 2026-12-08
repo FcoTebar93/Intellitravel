@@ -991,7 +991,7 @@ export function placeFromSnapshot(stop: ItineraryStop): Place {
     tags: [],
     latitude: stop.place.latitude,
     longitude: stop.place.longitude,
-    address: null,
+    address: stop.place.address,
     website: null,
     wikipediaUrl: null,
     sourceUrl: stop.place.sourceUrl,

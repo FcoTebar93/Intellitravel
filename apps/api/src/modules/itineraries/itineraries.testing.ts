@@ -53,6 +53,7 @@ export function buildItineraryFixture(input: {
           category: place.category,
           latitude: place.latitude,
           longitude: place.longitude,
+          address: place.address,
           sourceUrl: place.sourceUrl,
         },
       }));

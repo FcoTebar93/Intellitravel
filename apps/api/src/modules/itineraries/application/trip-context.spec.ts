@@ -1,6 +1,7 @@
 import type { Itinerary } from "@travelmind/contracts";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { PlaceCatalog } from "../../places/place-catalog.js";
 import { buildPlace, buildTrip } from "../itineraries.testing.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import type { TripsRepository } from "../../trips/application/trips.repository.js";
@@ -42,6 +43,7 @@ function stop(
       category: place.category,
       latitude: place.latitude,
       longitude: place.longitude,
+      address: place.address,
       sourceUrl: null,
     },
   };
@@ -284,7 +286,7 @@ describe("GetTripContext", () => {
     };
     return new GetTripContext(
       getTrip,
-      new GetCurrentItinerary(getTrip, itineraries),
+      new GetCurrentItinerary(getTrip, itineraries, new PlaceCatalog()),
     );
   }
 

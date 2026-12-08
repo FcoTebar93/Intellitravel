@@ -121,7 +121,13 @@ export class PlacesModule {
         GetPlace,
         GetPlaceDetails,
       ],
-      exports: [SearchPlaces, GetPlace, GetPlaceDetails, WIKIPEDIA_PROVIDER],
+      exports: [
+        SearchPlaces,
+        GetPlace,
+        GetPlaceDetails,
+        WIKIPEDIA_PROVIDER,
+        PLACE_CATALOG,
+      ],
     };
   }
 }

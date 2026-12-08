@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildSearchQuery,
   type FetchLike,
+  mapThumbnail,
   MediawikiWikipediaProvider,
   MockWikipediaProvider,
   parseWikipediaUrl,
@@ -78,6 +79,31 @@ describe("MockWikipediaProvider", () => {
         localityHint: "Kyoto",
       }),
     ).resolves.toBeNull();
+  });
+});
+
+describe("mapThumbnail", () => {
+  it("accepts only HTTPS Wikimedia Commons thumbs", () => {
+    expect(
+      mapThumbnail({
+        source:
+          "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/x.jpg/320px-x.jpg",
+        width: 320,
+        height: 200,
+      }),
+    ).toEqual({
+      url: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/x.jpg/320px-x.jpg",
+      width: 320,
+      height: 200,
+    });
+    expect(
+      mapThumbnail({
+        source: "https://evil.example/x.jpg",
+        width: 10,
+        height: 10,
+      }),
+    ).toBeNull();
+    expect(mapThumbnail(null)).toBeNull();
   });
 });
 
@@ -166,6 +192,7 @@ describe("MediawikiWikipediaProvider", () => {
     expect(result).toEqual({
       extract: "El Museo del Prado es un museo.",
       canonicalUrl: "https://es.wikipedia.org/wiki/Museo_del_Prado",
+      thumbnail: null,
     });
     const [endpoint, init] = fetchImpl.mock.calls[0] ?? [];
     expect(endpoint).toBe(
@@ -182,6 +209,27 @@ describe("MediawikiWikipediaProvider", () => {
     await expect(provider.fetchExtract(url)).resolves.toEqual({
       extract: "Museo en Madrid",
       canonicalUrl: url,
+      thumbnail: null,
+    });
+  });
+
+  it("keeps a Wikimedia Commons thumbnail from the summary payload", async () => {
+    const thumb =
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Example.jpg/320px-Example.jpg";
+    const { provider } = setup(() =>
+      jsonResponse({
+        extract: "Templo en Kioto.",
+        content_urls: {
+          desktop: { page: "https://es.wikipedia.org/wiki/Kiyomizu-dera" },
+        },
+        thumbnail: { source: thumb, width: 320, height: 213 },
+      }),
+    );
+
+    await expect(
+      provider.fetchExtract("https://es.wikipedia.org/wiki/Kiyomizu-dera"),
+    ).resolves.toMatchObject({
+      thumbnail: { url: thumb, width: 320, height: 213 },
     });
   });
 
@@ -241,6 +289,7 @@ describe("MediawikiWikipediaProvider", () => {
     ).resolves.toEqual({
       extract: "Templo en Kioto.",
       canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+      thumbnail: null,
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     await provider.resolveAndFetch({
@@ -290,6 +339,7 @@ describe("MediawikiWikipediaProvider", () => {
     ).resolves.toEqual({
       extract: "Templo en Kioto.",
       canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
+      thumbnail: null,
     });
     const urls = fetchImpl.mock.calls.map((call) => String(call[0] ?? ""));
     expect(urls.some((url) => url.includes("page/summary/"))).toBe(true);

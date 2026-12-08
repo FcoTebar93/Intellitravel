@@ -69,6 +69,7 @@ export async function buildItineraryDay(
         category: candidate.place.category,
         latitude: candidate.place.latitude,
         longitude: candidate.place.longitude,
+        address: candidate.place.address,
         sourceUrl: candidate.place.sourceUrl,
       },
     }));
