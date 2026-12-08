@@ -24,6 +24,8 @@ export const stopPlaceSnapshotSchema = z.object({
   category: placeCategorySchema,
   latitude: z.number().gte(-90).lte(90),
   longitude: z.number().gte(-180).lte(180),
+  /** Copied from the Place at plan time; may be null for older revisions. */
+  address: z.string().min(1).max(300).nullable(),
   sourceUrl: z.url().nullable(),
 });
 

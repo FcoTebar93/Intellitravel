@@ -69,6 +69,12 @@ describe("place contracts", () => {
       sourceUrl: "https://es.wikipedia.org/wiki/Valencia",
       sourceLabel: "Wikipedia",
       fetchedAt: "2026-01-01T00:00:00.000Z",
+      image: {
+        url: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Example.jpg/320px-Example.jpg",
+        attribution: "Imagen: Wikipedia / Wikimedia Commons (CC BY-SA).",
+        width: 320,
+        height: 200,
+      },
     };
     expect(
       placeDetailsSchema.parse({
@@ -76,8 +82,8 @@ describe("place contracts", () => {
         enrichment,
         officialSite: null,
         websitePage: null,
-      }).enrichment?.extract,
-    ).toBe("Texto");
+      }).enrichment?.image?.url,
+    ).toMatch(/upload\.wikimedia\.org/);
     expect(() =>
       placeEnrichmentSchema.parse({ ...enrichment, extract: "x".repeat(2001) }),
     ).toThrow();
