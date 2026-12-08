@@ -83,3 +83,20 @@ export function isApplyConfirmation(text: string): boolean {
   }
   return confirmation.test(folded) && confirmationCue.test(folded);
 }
+
+/**
+ * Whole-message rejection of a pending proposal («descarta», «no gracias»,
+ * «olvidalo»). Longer mixed requests are not a dismiss.
+ */
+const dismissal =
+  /^(?:(?:no|nah|nope)[ ,.!]*)?(?:(?:descarta|descartar|descartalo|descartala|descartalos|cancela|cancelar|cancelalo|olvidalo|olvidar|rechaza|rechazar|discard|cancel)(?: (?:la |los |esas? |estos? )?(?:propuesta|cambios?|todo))?|no gracias|mejor no|dejalo|dejalo estar)(?: por favor| please| gracias)?[ ,.!]*$/;
+const dismissalCue =
+  /\b(?:descart\w*|cancel\w*|olvid\w*|rechaz\w*|discard|no gracias|mejor no|dejalo|nah|nope)\b/;
+
+export function isDismissConfirmation(text: string): boolean {
+  const folded = fold(text).replace(/[¿?¡]/g, " ").replace(/\s+/g, " ").trim();
+  if (folded.length === 0 || folded.length > 60) {
+    return false;
+  }
+  return dismissal.test(folded) && dismissalCue.test(folded);
+}

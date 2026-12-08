@@ -450,9 +450,10 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
 
       expect(result.trace.route).toBe("plan_redirect");
       expect(result.response.clarification).toBe(true);
-      expect(result.response.reply).toContain(
-        "Todavía no lo genero desde el chat",
+      expect(result.response.reply).toMatch(
+        /Todavía no lo (?:genero|regenero) solo con el chat|Todavía no lo genero desde el chat/,
       );
+      expect(result.response.actions).toContain("generate_itinerary");
       expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();
     });
 

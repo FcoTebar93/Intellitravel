@@ -7,6 +7,7 @@ import type {
 } from "@travelmind/contracts";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { haversineMeters, type GeoPoint } from "../domain/geo.js";
+import { isNoisePlace } from "../domain/place-relevance.js";
 import { rankPlacesByInterests } from "../domain/rank-places.js";
 
 /**
@@ -97,7 +98,8 @@ export class SearchAlternatives {
       (place) =>
         input.categories.includes(place.category) &&
         !used.has(place.id) &&
-        !usedNames.has(normalizeName(place.name)),
+        !usedNames.has(normalizeName(place.name)) &&
+        !isNoisePlace(place),
     );
 
     return rankPlacesByInterests(uniqueById(candidates), {

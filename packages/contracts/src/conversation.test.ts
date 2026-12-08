@@ -74,9 +74,18 @@ describe("postTripMessageResponseSchema", () => {
       modelUsed: false,
       clarification: false,
       itineraryUpdated: false,
+      proposalPending: false,
+      actions: [],
     };
 
     expect(postTripMessageResponseSchema.safeParse(base).success).toBe(true);
+    expect(
+      postTripMessageResponseSchema.safeParse({
+        ...base,
+        proposalPending: true,
+        actions: ["apply_proposal", "dismiss_proposal"],
+      }).success,
+    ).toBe(true);
     expect(
       postTripMessageResponseSchema.safeParse({
         ...base,

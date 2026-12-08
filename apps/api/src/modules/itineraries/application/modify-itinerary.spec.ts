@@ -523,7 +523,8 @@ describe("ModifyItinerary: propose and commit", () => {
     expect(result.proposal.before).toHaveLength(1);
     expect(result.proposal.after).toHaveLength(1);
     expect(result.reply).toContain("todavía NO aplicada");
-    expect(result.reply).toContain("aplica los cambios");
+    expect(result.reply).toMatch(/aplica los cambios/i);
+    expect(result.reply).toMatch(/Descartar|descarta/i);
   });
 
   it("commits a proposal as exactly one revision", async () => {

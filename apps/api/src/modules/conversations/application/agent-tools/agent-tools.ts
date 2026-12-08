@@ -28,6 +28,7 @@ import {
   itineraryToolNames,
   type ItineraryToolDependencies,
 } from "./itinerary-tools.js";
+import { filterAndRankSearchPlaces } from "../../../itineraries/domain/place-relevance.js";
 import { resolveSearchOrigin } from "./search-anchor.js";
 
 export interface AgentToolDependencies extends ItineraryToolDependencies {
@@ -118,31 +119,12 @@ export function createAgentToolRegistry(
         limit: providerSearchLimit,
       });
 
-      const wantsTemple =
-        /\b(?:templo|santuario)\b/i.test(context.question) &&
-        !/\bmuseo\b/i.test(context.question);
-      const nonTempleReligion =
-        /church|iglesia|教会|christian|クリスチャン|islamic|mezquita|chabad|synagogue|sinagoga|mosque|mustard seed/i;
-      const ranked = found.places
-        // Provider text is untrusted: a name that gives orders is dropped.
-        .filter((place) => !containsInjection(place.name))
-        .filter((place) =>
-          wantsTemple ? !nonTempleReligion.test(place.name) : true,
-        )
-        // Drop the anchor stop itself from «cerca de X» suggestions.
-        .filter((place) =>
-          origin.anchor === null ? true : place.id !== origin.anchor.placeId,
-        )
-        .sort((left, right) => {
-          if (!wantsTemple) {
-            return 0;
-          }
-          const score = (name: string) =>
-            /dera|\bji\b|jinja|shrine|templo|santuario|寺|神社/i.test(name)
-              ? 1
-              : 0;
-          return score(right.name) - score(left.name);
-        });
+      const ranked = filterAndRankSearchPlaces(found.places, {
+        question: context.question,
+        excludeIds: context.itineraryStopIds,
+        excludeNames: context.itineraryStopNames,
+        anchorPlaceId: origin.anchor?.placeId ?? null,
+      });
       const places = ranked
         .slice(0, input.limit ?? defaultSearchLimit)
         .map((place) => ({

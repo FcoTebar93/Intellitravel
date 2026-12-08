@@ -6,6 +6,7 @@ import {
   type EditItineraryRequest,
   type Place,
   type TravelMode,
+  type TripMessageAction,
 } from "@travelmind/contracts";
 import { useAppConfig } from "../app-config/use-app-config.js";
 import {
@@ -48,31 +49,61 @@ function messagesFromHistory(
         role: string;
         id: string;
         content: string;
-        metadata: { sources?: AssistantSource[] };
+        metadata: {
+          sources?: AssistantSource[];
+          intent?: string;
+          trace?: { proposalPending?: boolean };
+        };
       }[]
     | undefined,
 ): ChatMessage[] {
   if (!history) {
     return [{ id: "welcome", role: "assistant", text: welcome }];
   }
-  const hydrated = history.flatMap((message) => {
+  const hydrated: ChatMessage[] = history.flatMap((message) => {
     if (message.role !== "user" && message.role !== "assistant") {
       return [];
     }
-    return [
-      {
-        id: message.id,
-        role: message.role,
-        text: message.content,
-        ...(message.metadata.sources && message.metadata.sources.length > 0
-          ? { sources: message.metadata.sources }
-          : {}),
-      } satisfies ChatMessage,
-    ];
+    const entry: ChatMessage = {
+      id: message.id,
+      role: message.role,
+      text: message.content,
+      ...(message.metadata.sources && message.metadata.sources.length > 0
+        ? { sources: message.metadata.sources }
+        : {}),
+    };
+    return [entry];
   });
-  return hydrated.length > 0
-    ? hydrated
-    : [{ id: "welcome", role: "assistant", text: welcome }];
+  if (hydrated.length === 0) {
+    return [{ id: "welcome", role: "assistant", text: welcome }];
+  }
+
+  // Restore Apply/Dismiss on the last assistant turn if a proposal is still
+  // pending (survives refresh when the API rehydrated it from Postgres).
+  const lastAssistantIndex = [...hydrated]
+    .map((message, index) => ({ message, index }))
+    .reverse()
+    .find(({ message }) => message.role === "assistant")?.index;
+  if (lastAssistantIndex !== undefined) {
+    const source = history.find(
+      (entry) => entry.id === hydrated[lastAssistantIndex]?.id,
+    );
+    if (source?.metadata.trace?.proposalPending === true) {
+      const current = hydrated[lastAssistantIndex]!;
+      hydrated[lastAssistantIndex] = {
+        ...current,
+        actions: ["apply_proposal", "dismiss_proposal"],
+      };
+    } else if (source?.metadata.intent === "plan_trip") {
+      const current = hydrated[lastAssistantIndex]!;
+      hydrated[lastAssistantIndex] = {
+        ...current,
+        actions: ["generate_itinerary"],
+      };
+    }
+  }
+
+  return hydrated;
 }
 
 export function WorkspacePage() {
@@ -194,20 +225,92 @@ export function WorkspacePage() {
     role: ChatMessage["role"],
     text: string,
     sources?: AssistantSource[],
+    actions?: TripMessageAction[],
   ): void {
     const next: ChatMessage = {
       id: crypto.randomUUID(),
       role,
       text,
       ...(sources && sources.length > 0 ? { sources } : {}),
+      ...(actions && actions.length > 0 ? { actions } : {}),
     };
-    setLiveChat((current) => ({
-      historyRevision,
-      extras: [
-        ...(current.historyRevision === historyRevision ? current.extras : []),
-        next,
-      ],
-    }));
+    setLiveChat((current) => {
+      const prior =
+        current.historyRevision === historyRevision ? current.extras : [];
+      // Proposal buttons only make sense on the latest pending turn.
+      const cleared =
+        role === "assistant"
+          ? prior.map((message) => {
+              if (!message.actions?.length) {
+                return message;
+              }
+              const kept = message.actions.filter(
+                (action) => action === "generate_itinerary",
+              );
+              if (kept.length === message.actions.length) {
+                return message;
+              }
+              const { actions: _removed, ...rest } = message;
+              return kept.length > 0 ? { ...rest, actions: kept } : rest;
+            })
+          : prior;
+      return {
+        historyRevision,
+        extras: [...cleared, next],
+      };
+    });
+  }
+
+  function runGenerateFromChat(): void {
+    if (!trip.data || demoReadOnly || generateItinerary.isPending) {
+      return;
+    }
+    setPanel("chat");
+    setMobilePane("itinerary");
+    const signal = beginAbortSignal();
+    generateItinerary.mutate({
+      tripId: trip.data.id,
+      signal,
+    });
+  }
+
+  function handleChatAction(
+    action: TripMessageAction,
+    messageId: string,
+  ): void {
+    if (demoReadOnly || replying) {
+      return;
+    }
+    if (action === "generate_itinerary") {
+      // Drop the CTA on this message once used.
+      setLiveChat((current) => ({
+        historyRevision:
+          current.historyRevision === historyRevision
+            ? current.historyRevision
+            : historyRevision,
+        extras: (
+          current.historyRevision === historyRevision ? current.extras : []
+        ).map((message) => {
+          if (message.id !== messageId || !message.actions?.length) {
+            return message;
+          }
+          const kept = message.actions.filter(
+            (entry) => entry !== "generate_itinerary",
+          );
+          const { actions: _removed, ...rest } = message;
+          return kept.length > 0 ? { ...rest, actions: kept } : rest;
+        }),
+      }));
+      runGenerateFromChat();
+      return;
+    }
+    if (action === "apply_proposal") {
+      void send("aplica los cambios");
+      return;
+    }
+    if (action === "dismiss_proposal") {
+      void send("descarta la propuesta");
+    }
   }
 
   function resetConversation(): void {
@@ -256,7 +359,7 @@ export function WorkspacePage() {
           },
           { signal },
         );
-        push("assistant", turn.reply, turn.sources);
+        push("assistant", turn.reply, turn.sources, turn.actions);
         await queryClient.invalidateQueries({
           queryKey: tripMessagesKey(trip.data.id),
         });
@@ -469,6 +572,8 @@ export function WorkspacePage() {
                 onSubmit={() => {
                   void send(chatText);
                 }}
+                onAction={handleChatAction}
+                actionBusy={generateItinerary.isPending}
               />
             )}
             {notice ? (
@@ -503,15 +608,7 @@ export function WorkspacePage() {
               readOnly={demoReadOnly}
               editing={editItinerary.isPending}
               selectedPlace={selectedPlace}
-              onGenerate={() => {
-                if (trip.data && !demoReadOnly) {
-                  const signal = beginAbortSignal();
-                  generateItinerary.mutate({
-                    tripId: trip.data.id,
-                    signal,
-                  });
-                }
-              }}
+              onGenerate={runGenerateFromChat}
               onRemoveStop={(placeId, dayNumber) => {
                 void applyEdit({ action: "remove", placeId, dayNumber });
               }}

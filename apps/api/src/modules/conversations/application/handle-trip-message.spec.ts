@@ -376,6 +376,8 @@ describe("HandleTripMessage", () => {
       expect(response.intent).toBe("plan_trip");
       expect(response.reply).toContain("Generar itinerario");
       expect(response.clarification).toBe(false);
+      expect(response.actions).toEqual(["generate_itinerary"]);
+      expect(response.proposalPending).toBe(false);
     });
 
     it("asks whether to regenerate when an itinerary already exists", async () => {
@@ -387,6 +389,7 @@ describe("HandleTripMessage", () => {
 
       expect(response.reply).toContain("revisión 2");
       expect(response.clarification).toBe(true);
+      expect(response.actions).toEqual(["generate_itinerary"]);
     });
 
     it("asks to fix the destination when the trip has no coordinates", async () => {
@@ -760,7 +763,8 @@ describe("tool orchestration", () => {
     });
 
     expect(response.intent).toBe("general_travel_question");
-    expect(response.reply).toContain("Tu viaje es a Testville");
+    // Place/tool facts answer the ask; do not dump the full trip projection.
+    expect(response.reply).not.toContain("Tu viaje es a Testville");
     expect(response.reply).toContain("Kiyomizu-dera");
     expect(response.sources.map((source) => source.label)).toContain(
       "Wikipedia",
@@ -1255,6 +1259,11 @@ describe("phase 5: compound and safe edits", () => {
 
     expect(proposal.intent).toBe("modify_itinerary");
     expect(proposal.itineraryUpdated).toBe(false);
+    expect(proposal.proposalPending).toBe(true);
+    expect(proposal.actions).toEqual([
+      "apply_proposal",
+      "dismiss_proposal",
+    ]);
     expect(proposal.reply).toContain("todavía NO aplicada");
     expect(proposal.reply).toContain("Sanjusangen-do");
     expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();
@@ -1262,6 +1271,8 @@ describe("phase 5: compound and safe edits", () => {
     const applied = await useCase.execute(trip.id, { text: "Sí, aplícalo" });
 
     expect(applied.itineraryUpdated).toBe(true);
+    expect(applied.proposalPending).toBe(false);
+    expect(applied.actions).toEqual([]);
     expect(itinerariesRepository.saveRevision).toHaveBeenCalledOnce();
     expect(savedStopNames(itinerariesRepository)).toEqual([
       "Sanjusangen-do",
@@ -1271,6 +1282,30 @@ describe("phase 5: compound and safe edits", () => {
     const again = await useCase.execute(trip.id, { text: "Sí, aplícalo" });
     expect(again.itineraryUpdated).toBe(false);
     expect(itinerariesRepository.saveRevision).toHaveBeenCalledOnce();
+  });
+
+  it("dismisses a pending proposal without saving", async () => {
+    const { useCase, trip, itinerariesRepository } = setup({
+      itineraryPlaces: [museum, kiyomizu],
+      searchResult: [sanjusangendo],
+    });
+
+    await useCase.execute(trip.id, {
+      text: "¿Podrías sustituir Kyoto National Museum por Sanjusangen-do?",
+    });
+    const dismissed = await useCase.execute(trip.id, {
+      text: "descarta la propuesta",
+    });
+
+    expect(dismissed.itineraryUpdated).toBe(false);
+    expect(dismissed.proposalPending).toBe(false);
+    expect(dismissed.actions).toEqual([]);
+    expect(dismissed.reply).toMatch(/descartado/i);
+    expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();
+
+    const applied = await useCase.execute(trip.id, { text: "Sí, aplícalo" });
+    expect(applied.itineraryUpdated).toBe(false);
+    expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();
   });
 
   it("a confirmation with nothing pending saves nothing", async () => {

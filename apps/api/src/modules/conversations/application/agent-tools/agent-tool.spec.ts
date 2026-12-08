@@ -13,7 +13,13 @@ import {
 } from "./agent-tools.js";
 
 function context(): AgentToolContext {
-  return { trip: buildTrip(), question: "hola", knownPlaceIds: new Set() };
+  return {
+    trip: buildTrip(),
+    question: "hola",
+    knownPlaceIds: new Set(),
+    itineraryStopIds: new Set(),
+    itineraryStopNames: new Set(),
+  };
 }
 
 const echo = defineAgentTool({

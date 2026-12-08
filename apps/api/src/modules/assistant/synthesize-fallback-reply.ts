@@ -193,14 +193,20 @@ function recommendFromSearch(facts: string, question: string): string | null {
   const itineraryNames = new Set(
     parseItineraryStops(facts).map((stop) => fold(stop.name)),
   );
-  const outsidePlan = places.filter(
+  // Never recommend a stop already on the plan, even if the search list is thin.
+  const pool = places.filter(
     (place) => !itineraryNames.has(fold(place.name)),
   );
-  const pool = outsidePlan.length > 0 ? outsidePlan : places;
+  if (pool.length === 0) {
+    return "Con los datos disponibles no encuentro un lugar distinto de las paradas de tu itinerario. Si quieres, nombra una zona o categoría y busco de nuevo.";
+  }
 
   if (offbeatQuestion.test(question)) {
+    const mega =
+      /national|nacional|kiyomizu|nishiki|fushimi|arashiyama|kinkaku|ginkaku|golden pavilion/i;
     const pick =
-      pool.find((place) => !/national|kiyomizu|nishiki/i.test(place.name)) ??
+      pool.find((place) => !mega.test(place.name)) ??
+      pool.find((place) => place.category === "temple") ??
       pool[0]!;
     return `Con los lugares cercanos disponibles, elegiría «${pick.name}» (${pick.category}). No figura en tu itinerario actual y encaja con una visita histórica del destino. No dispongo de datos de afluencia turística para afirmar que sea «menos turístico»; es una sugerencia a partir del catálogo de lugares.`;
   }
@@ -255,6 +261,41 @@ function recommendFromSearch(facts: string, question: string): string | null {
   return `Lugares cercanos relacionados con esa temática (datos del proveedor de lugares): ${list}. Ninguno se ha añadido al itinerario.`;
 }
 
+/**
+ * If facts start with the full trip projection and also carry tool output
+ * (places, alternatives, proposal, analysis), drop the dump so the traveler
+ * does not see a wall of itinerary text before the answer.
+ */
+function preferToolSectionsOverTripDump(facts: string): string {
+  if (!/^Tu viaje es a /.test(facts)) {
+    return facts;
+  }
+  const markers = [
+    "\nCon los datos disponibles del destino:",
+    "\nAlternativas cercanas",
+    "\nLugares cercanos a ",
+    "\nLugares cercanos relacionados",
+    "\nPropuesta (todavía",
+    "\nTema «",
+    "\nDía 1:",
+    "\nHorario estimado",
+    "\nEvaluaci",
+    "\nComparaci",
+  ];
+  let cut = -1;
+  for (const marker of markers) {
+    const at = facts.indexOf(marker);
+    if (at >= 0 && (cut < 0 || at < cut)) {
+      cut = at;
+    }
+  }
+  if (cut < 0) {
+    return facts;
+  }
+  const rest = facts.slice(cut).replace(/^\n+/, "").trim();
+  return rest.length > 0 ? rest : facts;
+}
+
 export function synthesizeFallbackReply(
   facts: string,
   question: string,
@@ -265,7 +306,7 @@ export function synthesizeFallbackReply(
   }
 
   if (analysisCue.test(trimmed)) {
-    return trimmed;
+    return preferToolSectionsOverTripDump(trimmed);
   }
 
   const topic = topicExtractReply(trimmed, question);
@@ -314,9 +355,10 @@ export function synthesizeFallbackReply(
 
   // Trip context and place-search lists are already traveler-facing. Do not
   // collapse them through the single-place summarizer (that yields the empty
-  // «ese lugar» reply when the blob has no leading Nombre: block).
+  // «ese lugar» reply when the blob has no leading Nombre: block). Prefer
+  // tool sections over a raw «Tu viaje es a …» dump when both are present.
   if (tripOrSearchCue.test(trimmed)) {
-    return trimmed;
+    return preferToolSectionsOverTripDump(trimmed);
   }
 
   if (placeFactsCue.test(trimmed) || trimmed.includes("\n---\n")) {

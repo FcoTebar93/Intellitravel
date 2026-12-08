@@ -39,6 +39,8 @@ const response: PostTripMessageResponse = {
   modelUsed: false,
   clarification: true,
   itineraryUpdated: false,
+  proposalPending: false,
+  actions: [],
 };
 
 describe("POST /api/v1/trips/:tripId/messages", () => {

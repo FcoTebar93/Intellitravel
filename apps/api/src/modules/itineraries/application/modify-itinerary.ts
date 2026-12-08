@@ -850,7 +850,7 @@ export function renderProposal(proposal: ItineraryProposal): string {
     `Cambios en las paradas: ${renderDiff(proposal.diff)}.`,
     `Tiempo estimado de los días afectados: ${renderBudgetChange(proposal.before, proposal.after)}.`,
     gaps,
-    "Si te encaja, di «aplica los cambios» y los guardo en una sola revisión; si no, no se guarda nada.",
+    "Si te encaja, pulsa «Aplicar cambios» o di «aplica los cambios»; si no, «Descartar» o di «descarta la propuesta». Nada se guarda hasta entonces.",
   ]
     .filter((part) => part.length > 0)
     .join(" ");

@@ -8,6 +8,19 @@ const nearby =
   "Con los datos disponibles del destino:\nLugares cercanos a Kyoto, Japan (datos del proveedor de lugares): Nijo Castle (museo, Kyoto, Japan); Kodai-ji (templo, Kyoto, Japan); Sanjusangen-do (templo, Kyoto, Japan).";
 
 describe("synthesizeFallbackReply", () => {
+  it("drops the trip dump when alternatives follow", () => {
+    const reply = synthesizeFallbackReply(
+      [
+        "Tu viaje es a Kyoto, Japan durante 2 día(s), con ritmo equilibrado.",
+        "Itinerario actual: revisión 1, 3 parada(s).",
+        "Alternativas cercanas que aún no están en el itinerario (datos del proveedor de lugares): Museo Manga (museo, a ~2 km).",
+      ].join("\n"),
+      "Si llueve, ¿qué hago?",
+    );
+    expect(reply).toContain("Alternativas cercanas");
+    expect(reply).not.toMatch(/^Tu viaje es a /);
+  });
+
   it("returns analysis tool text without a model-failure suffix", () => {
     const facts =
       "Evaluación del itinerario: día 1 ~180 min. No verificado: horarios de apertura.";
@@ -60,7 +73,19 @@ describe("synthesizeFallbackReply", () => {
     );
     expect(reply).toMatch(/Nijo Castle|Kodai-ji|Sanjusangen-do/);
     expect(reply).toMatch(/no figura en tu itinerario/i);
+    expect(reply).not.toMatch(/Kyoto National Museum/);
     expect(reply).not.toMatch(/ese lugar/i);
+  });
+
+  it("does not fall back to itinerary stops when search only returns them", () => {
+    const onlyPlan =
+      "Con los datos disponibles del destino:\nLugares cercanos a Kyoto, Japan (datos del proveedor de lugares): Kyoto National Museum (museo, Kyoto, Japan); Kiyomizu-dera (templo, Kyoto, Japan).";
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\n${onlyPlan}`,
+      "¿Un lugar menos turístico de Kioto?",
+    );
+    expect(reply).toMatch(/distinto de las paradas/i);
+    expect(reply).not.toMatch(/elegiría «Kyoto National Museum»/);
   });
 
   it("Q6: lists thematic places from the search summary", () => {

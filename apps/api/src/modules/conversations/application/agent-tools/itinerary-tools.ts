@@ -593,7 +593,7 @@ export function createItineraryTools(
           text: "No se pudo preparar la propuesta.",
         };
       }
-      deps.pendingProposals.set(context.trip.id, {
+      await deps.pendingProposals.set(context.trip.id, {
         change: prepared.change,
         baseRevision: result.proposal.baseRevision,
       });
@@ -628,7 +628,7 @@ export function createItineraryTools(
           "No he aplicado nada: solo guardo cambios cuando confirmas expresamente («aplica los cambios») una propuesta.",
         );
       }
-      const pending = deps.pendingProposals.get(context.trip.id);
+      const pending = await deps.pendingProposals.get(context.trip.id);
       if (pending === null) {
         return refuse(
           "No tengo ninguna propuesta pendiente (puede haber caducado). Pídemela de nuevo y la aplico si la confirmas.",
@@ -637,14 +637,14 @@ export function createItineraryTools(
 
       const current = await loadItinerary(deps, context.trip.id);
       if (current === null || current.revisionNumber !== pending.baseRevision) {
-        deps.pendingProposals.clear(context.trip.id);
+        await deps.pendingProposals.clear(context.trip.id);
         return refuse(
           "La propuesta ya no es válida porque el itinerario ha cambiado desde que te la mostré. No he aplicado nada; pídeme una propuesta nueva.",
         );
       }
 
       const result = await deps.modifyItinerary.commit(pending.change);
-      deps.pendingProposals.clear(context.trip.id);
+      await deps.pendingProposals.clear(context.trip.id);
       if (result.kind !== "updated") {
         return refuse(
           "No he podido aplicar la propuesta; no he cambiado nada.",

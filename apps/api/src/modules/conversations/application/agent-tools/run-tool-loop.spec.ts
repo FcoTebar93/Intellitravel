@@ -54,6 +54,8 @@ describe("runToolLoop remote fallback", () => {
         question:
           "¿Cuánto tiempo necesitaría para visitar los lugares incluyendo desplazamientos?",
         knownPlaceIds: new Set(),
+        itineraryStopIds: new Set(),
+        itineraryStopNames: new Set(),
       },
       recentMessages: [],
       contextProvided: true,
@@ -78,6 +80,8 @@ describe("runToolLoop remote fallback", () => {
         question:
           "Revisa si las duraciones de las visitas y los desplazamientos son razonables.",
         knownPlaceIds: new Set(),
+        itineraryStopIds: new Set(),
+        itineraryStopNames: new Set(),
       },
       recentMessages: [],
       contextProvided: true,

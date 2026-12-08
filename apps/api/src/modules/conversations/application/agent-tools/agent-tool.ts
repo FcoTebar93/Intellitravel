@@ -19,6 +19,12 @@ export interface AgentToolContext {
    */
   knownPlaceIds: Set<string>;
   /**
+   * Current itinerary stops (ids + folded names) so `search_places` can exclude
+   * them from recommendations. Empty when there is no itinerary yet.
+   */
+  itineraryStopIds: ReadonlySet<string>;
+  itineraryStopNames: ReadonlySet<string>;
+  /**
    * True only when the traveler's own message explicitly confirms a pending
    * proposal. Set by the orchestrator from deterministic text rules, never from
    * model output; write tools refuse to run without it.

@@ -116,6 +116,8 @@ function setup() {
     trip,
     question: "hola",
     knownPlaceIds: new Set(),
+    itineraryStopIds: new Set(),
+    itineraryStopNames: new Set(),
     effects,
     ...overrides,
   });
@@ -265,7 +267,7 @@ describe("propose_itinerary_changes", () => {
       output: { proposed: true, baseRevision: 2 },
     });
     expect(saved).toHaveLength(0);
-    expect(pendingProposals.get(trip.id)?.baseRevision).toBe(2);
+    expect((await pendingProposals.get(trip.id))?.baseRevision).toBe(2);
     expect(result.ok && result.summary).toContain("todavía NO aplicada");
   });
 
@@ -280,7 +282,7 @@ describe("propose_itinerary_changes", () => {
 
     expect(result).toMatchObject({ ok: true, output: { proposed: false } });
     expect(saved).toHaveLength(0);
-    expect(pendingProposals.get(trip.id)).toBeNull();
+    expect(await pendingProposals.get(trip.id)).toBeNull();
   });
 
   it("rejects the whole set when one change is invalid", async () => {
@@ -299,7 +301,7 @@ describe("propose_itinerary_changes", () => {
 
     expect(result).toMatchObject({ ok: true, output: { proposed: false } });
     expect(saved).toHaveLength(0);
-    expect(pendingProposals.get(trip.id)).toBeNull();
+    expect(await pendingProposals.get(trip.id)).toBeNull();
   });
 
   it.each([
@@ -359,7 +361,7 @@ describe("apply_itinerary_changes", () => {
     expect(result).toMatchObject({ ok: true, output: { applied: false } });
     expect(saved).toHaveLength(0);
     expect(effects.itineraryUpdated).toBe(false);
-    expect(pendingProposals.get(trip.id)).not.toBeNull();
+    expect(await pendingProposals.get(trip.id)).not.toBeNull();
   });
 
   it("applies the pending proposal as one revision once confirmed, and only once", async () => {
@@ -388,7 +390,7 @@ describe("apply_itinerary_changes", () => {
       "Museo cubierto",
     ]);
     expect(effects.itineraryUpdated).toBe(true);
-    expect(pendingProposals.get(trip.id)).toBeNull();
+    expect(await pendingProposals.get(trip.id)).toBeNull();
     expect(second).toMatchObject({ ok: true, output: { applied: false } });
     expect(saved).toHaveLength(1);
   });
@@ -424,7 +426,7 @@ describe("apply_itinerary_changes", () => {
     expect(result).toMatchObject({ ok: true, output: { applied: false } });
     expect(result.ok && result.summary).toContain("ha cambiado");
     expect(saved).toHaveLength(0);
-    expect(pendingProposals.get(trip.id)).toBeNull();
+    expect(await pendingProposals.get(trip.id)).toBeNull();
   });
 
   it.each([

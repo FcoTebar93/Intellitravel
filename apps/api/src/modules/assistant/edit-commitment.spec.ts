@@ -4,6 +4,7 @@ import {
   classifyEditCommitment,
   isAdvisoryChangeRequest,
   isApplyConfirmation,
+  isDismissConfirmation,
 } from "./edit-commitment.js";
 import { classifyIntentByRules } from "./intent-rules.js";
 
@@ -59,9 +60,35 @@ describe("isApplyConfirmation", () => {
     "sí, y cuéntame de Kiyomizu-dera",
     "¿Qué pasa si aplico los cambios en el día 2 y llueve?",
     "Quita el museo",
+    "descarta la propuesta",
     "",
   ])("does not treat «%s» as a confirmation", (text) => {
     expect(isApplyConfirmation(text)).toBe(false);
+  });
+});
+
+describe("isDismissConfirmation", () => {
+  it.each([
+    "descarta",
+    "descarta la propuesta",
+    "Descartar",
+    "no gracias",
+    "mejor no",
+    "cancelar",
+    "olvidalo",
+    "discard",
+  ])("dismisses with «%s»", (text) => {
+    expect(isDismissConfirmation(text)).toBe(true);
+  });
+
+  it.each([
+    "aplica los cambios",
+    "sí",
+    "no quiero ir al museo",
+    "descarta el museo del día 1 y añade otro",
+    "",
+  ])("does not treat «%s» as a dismiss", (text) => {
+    expect(isDismissConfirmation(text)).toBe(false);
   });
 });
 

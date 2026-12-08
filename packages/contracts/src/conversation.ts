@@ -103,6 +103,17 @@ export const postTripMessageRequestSchema = z.object({
   placeId: z.uuid().optional(),
 });
 
+/**
+ * UI affordances for the turn. The backend decides which to offer; the chat
+ * may render buttons. `apply_proposal` / `dismiss_proposal` only while a
+ * proposal is pending in process memory; `generate_itinerary` for plan_trip.
+ */
+export const tripMessageActionSchema = z.enum([
+  "apply_proposal",
+  "dismiss_proposal",
+  "generate_itinerary",
+]);
+
 export const postTripMessageResponseSchema = z.object({
   reply: z.string().max(4000),
   intent: assistantIntentSchema,
@@ -115,6 +126,10 @@ export const postTripMessageResponseSchema = z.object({
   clarification: z.boolean(),
   /** True when this turn stored a new itinerary revision. */
   itineraryUpdated: z.boolean(),
+  /** True when a propose/confirm proposal is waiting after this turn. */
+  proposalPending: z.boolean(),
+  /** Suggested chat actions for this turn (buttons); empty when none. */
+  actions: z.array(tripMessageActionSchema).max(4),
 });
 
 /** Most recent messages for a trip, oldest first. */
@@ -146,6 +161,7 @@ export type PostTripMessageRequest = z.infer<
 export type PostTripMessageResponse = z.infer<
   typeof postTripMessageResponseSchema
 >;
+export type TripMessageAction = z.infer<typeof tripMessageActionSchema>;
 export type ListTripMessagesResponse = z.infer<
   typeof listTripMessagesResponseSchema
 >;

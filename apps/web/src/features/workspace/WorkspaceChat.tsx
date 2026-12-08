@@ -1,4 +1,7 @@
-import type { AssistantSource } from "@travelmind/contracts";
+import type {
+  AssistantSource,
+  TripMessageAction,
+} from "@travelmind/contracts";
 import type { TripLoadView } from "./workspace-view.js";
 import { SearchIcon, SendIcon } from "./WorkspaceIcons.js";
 
@@ -7,6 +10,8 @@ export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
   sources?: AssistantSource[];
+  /** Suggested actions for this assistant turn (from the API). */
+  actions?: TripMessageAction[];
 }
 
 export function ChatPanel({
@@ -17,6 +22,8 @@ export function ChatPanel({
   readOnly,
   onChange,
   onSubmit,
+  onAction,
+  actionBusy,
 }: {
   messages: ChatMessage[];
   value: string;
@@ -25,6 +32,8 @@ export function ChatPanel({
   readOnly: boolean;
   onChange: (value: string) => void;
   onSubmit: () => void;
+  onAction?: (action: TripMessageAction, messageId: string) => void;
+  actionBusy?: boolean;
 }) {
   return (
     <>
@@ -38,7 +47,51 @@ export function ChatPanel({
             key={message.id}
             className={`max-w-[95%] rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "ml-auto bg-stone-900 text-white" : "bg-stone-100 text-stone-800"}`}
           >
-            <p>{message.text}</p>
+            <p className="whitespace-pre-wrap">{message.text}</p>
+            {message.role === "assistant" &&
+            message.actions &&
+            message.actions.length > 0 &&
+            onAction &&
+            !readOnly ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {message.actions.includes("apply_proposal") ? (
+                  <button
+                    type="button"
+                    className="rounded-full bg-teal-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    disabled={pending || actionBusy}
+                    onClick={() => {
+                      onAction("apply_proposal", message.id);
+                    }}
+                  >
+                    Aplicar cambios
+                  </button>
+                ) : null}
+                {message.actions.includes("dismiss_proposal") ? (
+                  <button
+                    type="button"
+                    className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 disabled:opacity-50"
+                    disabled={pending || actionBusy}
+                    onClick={() => {
+                      onAction("dismiss_proposal", message.id);
+                    }}
+                  >
+                    Descartar
+                  </button>
+                ) : null}
+                {message.actions.includes("generate_itinerary") ? (
+                  <button
+                    type="button"
+                    className="rounded-full bg-stone-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    disabled={pending || actionBusy}
+                    onClick={() => {
+                      onAction("generate_itinerary", message.id);
+                    }}
+                  >
+                    Generar itinerario
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {message.sources && message.sources.length > 0 ? (
               <div className="mt-2 border-t border-stone-200/80 pt-2">
                 <p className="text-[11px] font-medium uppercase tracking-wide text-stone-500">

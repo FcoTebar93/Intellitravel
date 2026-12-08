@@ -289,3 +289,23 @@ export const conversationMessages = pgTable(
     ),
   ],
 );
+
+/**
+ * Last propose/confirm proposal per trip (ADR-0013). One row per trip;
+ * cascade-deleted with the trip. Payload is a Zod-validated snapshot.
+ */
+export const pendingItineraryProposals = pgTable(
+  "pending_itinerary_proposals",
+  {
+    tripId: uuid("trip_id")
+      .primaryKey()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    baseRevision: integer("base_revision").notNull(),
+    payload: jsonb("payload").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" })
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+);

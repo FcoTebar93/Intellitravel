@@ -24,6 +24,7 @@ export {
   listTripMessagesResponseSchema,
   postTripMessageRequestSchema,
   postTripMessageResponseSchema,
+  tripMessageActionSchema,
 } from "./conversation.js";
 export type {
   AgentTrace,
@@ -39,6 +40,7 @@ export type {
   ListTripMessagesResponse,
   PostTripMessageRequest,
   PostTripMessageResponse,
+  TripMessageAction,
 } from "./conversation.js";
 export { apiErrorBodySchema, apiErrorCodeSchema } from "./api-error.js";
 export type { ApiErrorBody, ApiErrorCode } from "./api-error.js";

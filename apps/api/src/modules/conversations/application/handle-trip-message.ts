@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import type {
   AgentTrace,
   AgentTraceRoute,
@@ -11,6 +11,7 @@ import type {
   PostTripMessageRequest,
   PostTripMessageResponse,
   Trip,
+  TripMessageAction,
 } from "@travelmind/contracts";
 import {
   LanguageModelRequestError,
@@ -37,6 +38,7 @@ import {
   asksHowToChange,
   classifyEditCommitment,
   isApplyConfirmation,
+  isDismissConfirmation,
 } from "../../assistant/edit-commitment.js";
 import { synthesizeFallbackReply } from "../../assistant/synthesize-fallback-reply.js";
 import { CompareRouteOrder } from "../../itineraries/application/compare-route-order.js";
@@ -62,7 +64,12 @@ import {
   agentToolNames,
   createAgentToolRegistry,
 } from "./agent-tools/agent-tools.js";
-import { PendingProposalStore } from "./agent-tools/pending-proposals.js";
+import {
+  InMemoryPendingProposalStore,
+  type PendingProposalStore,
+} from "./agent-tools/pending-proposals.js";
+
+export const PENDING_PROPOSAL_STORE = Symbol("PENDING_PROPOSAL_STORE");
 import {
   composeFacts,
   runToolLoop,
@@ -75,6 +82,7 @@ import {
   CONVERSATION_REPOSITORY,
   type ConversationRepository,
 } from "./conversation.repository.js";
+import { itineraryPlaceExclusions } from "../../itineraries/domain/place-relevance.js";
 
 const searchRadiusMeters = 2500;
 const searchLimit = 40;
@@ -139,7 +147,7 @@ export interface TripMessageResult {
 export class HandleTripMessage {
   private readonly tools: AgentToolRegistry;
   /** Last proposal shown per trip, so an explicit confirmation applies exactly it. */
-  private readonly pendingProposals = new PendingProposalStore();
+  private readonly pendingProposals: PendingProposalStore;
 
   constructor(
     @Inject(GetTrip) private readonly getTrip: GetTrip,
@@ -159,7 +167,12 @@ export class HandleTripMessage {
     @Inject(CompareRouteOrder) compareRouteOrder: CompareRouteOrder,
     @Inject(SearchAlternatives) searchAlternatives: SearchAlternatives,
     @Inject(WIKIPEDIA_PROVIDER) wikipedia: WikipediaProvider,
+    @Optional()
+    @Inject(PENDING_PROPOSAL_STORE)
+    pendingProposals?: PendingProposalStore,
   ) {
+    this.pendingProposals =
+      pendingProposals ?? new InMemoryPendingProposalStore();
     this.tools = createAgentToolRegistry({
       getTripContext,
       searchPlaces,
@@ -220,22 +233,24 @@ export class HandleTripMessage {
       itinerarySummary: itineraryStopsDigest(trip, itinerary),
     });
 
-    // An explicit «aplica los cambios» with a proposal pending applies exactly
-    // that proposal; it is decided from the traveler's text, not by the model.
-    const confirming =
-      this.pendingProposals.get(trip.id) !== null &&
-      isApplyConfirmation(request.text);
+    // Apply / dismiss of a pending proposal is decided from the traveler's
+    // text (or UI buttons that send those phrases), never by the model.
+    const hasPending = (await this.pendingProposals.get(trip.id)) !== null;
+    const confirming = hasPending && isApplyConfirmation(request.text);
+    const dismissing = hasPending && isDismissConfirmation(request.text);
     const outcome = confirming
       ? await this.applyPendingProposal(trip, request.text, known)
-      : await this.dispatch(
-          trip,
-          request,
-          classified.classification,
-          itinerary,
-          known,
-          selected,
-          recentMessages,
-        );
+      : dismissing
+        ? await this.dismissPendingProposal(trip.id)
+        : await this.dispatch(
+            trip,
+            request,
+            classified.classification,
+            itinerary,
+            known,
+            selected,
+            recentMessages,
+          );
 
     // The public intent is the primary goal; tools may answer an `unknown`.
     const intent = outcome.intent ?? classified.classification.intent;
@@ -243,8 +258,23 @@ export class HandleTripMessage {
     const sources = sanitizeSources(outcome.sources);
     const modelFailureReason =
       outcome.modelFailureReason ?? classified.modelFailureReason;
+    const proposalPending =
+      (await this.pendingProposals.get(trip.id)) !== null;
+    const actions = tripMessageActions({
+      proposalPending,
+      intent,
+      route: routeOf(
+        confirming || dismissing,
+        classified.classification.intent,
+        outcome,
+      ),
+    });
     const trace = buildAgentTrace({
-      route: routeOf(confirming, classified.classification.intent, outcome),
+      route: routeOf(
+        confirming || dismissing,
+        classified.classification.intent,
+        outcome,
+      ),
       messageText: request.text,
       classifiedIntent: classified.classification.intent,
       publicIntent: intent,
@@ -257,7 +287,7 @@ export class HandleTripMessage {
       modelFailureReason,
       clarification: outcome.clarification,
       itineraryUpdated: outcome.itineraryUpdated === true,
-      proposalPending: this.pendingProposals.get(trip.id) !== null,
+      proposalPending,
       reply,
       sources,
     });
@@ -280,9 +310,24 @@ export class HandleTripMessage {
         modelUsed: outcome.modelUsed,
         clarification: outcome.clarification,
         itineraryUpdated: outcome.itineraryUpdated === true,
+        proposalPending,
+        actions,
       },
       ...(modelFailureReason ? { modelFailureReason } : {}),
       trace,
+    };
+  }
+
+  /** Clears a pending proposal without touching the itinerary. */
+  private async dismissPendingProposal(tripId: string): Promise<Outcome> {
+    await this.pendingProposals.clear(tripId);
+    return {
+      reply:
+        "He descartado la propuesta. El itinerario no ha cambiado. Si quieres otro ajuste, dímelo.",
+      sources: [],
+      clarification: false,
+      modelUsed: false,
+      intent: "modify_itinerary",
     };
   }
 
@@ -501,10 +546,20 @@ export class HandleTripMessage {
     recentMessages: readonly ConversationTurn[],
     contextProvided: boolean,
   ): Promise<ToolLoopResult> {
+    const exclusions = itineraryPlaceExclusions(
+      (itinerary?.days ?? []).flatMap((day) =>
+        day.stops.map((stop) => ({
+          placeId: stop.placeId,
+          name: stop.place.name,
+        })),
+      ),
+    );
     const context: AgentToolContext = {
       trip,
       question: travelerText,
       knownPlaceIds: new Set(known.map((place) => place.id)),
+      itineraryStopIds: exclusions.ids,
+      itineraryStopNames: exclusions.names,
       // Writes need an explicit confirmation, handled before the tool loop.
       writeAuthorized: false,
       effects: { itineraryUpdated: false },
@@ -600,7 +655,7 @@ export class HandleTripMessage {
       mode: classifyEditCommitment(text),
     });
     if (result.kind === "updated") {
-      this.pendingProposals.clear(trip.id);
+      await this.pendingProposals.clear(trip.id);
       return {
         reply: result.reply,
         sources: [],
@@ -610,7 +665,7 @@ export class HandleTripMessage {
       };
     }
     if (result.kind === "proposed") {
-      this.pendingProposals.set(trip.id, {
+      await this.pendingProposals.set(trip.id, {
         change: result.proposal.prepared,
         baseRevision: result.proposal.baseRevision,
       });
@@ -646,6 +701,8 @@ export class HandleTripMessage {
         trip,
         question: travelerText,
         knownPlaceIds: new Set(known.map((place) => place.id)),
+        itineraryStopIds: new Set(),
+        itineraryStopNames: new Set(),
         writeAuthorized: true,
         effects,
       },
@@ -990,9 +1047,20 @@ export class HandleTripMessage {
         };
       }
     }
-    // Encyclopedia without a topic hit: places-only facts (no trip dump).
+    // Never prepend the full trip dump when other tools already answered
+    // (places, alternatives, schedule, …). Bare get_trip_context still uses
+    // the projection via `context.text` when it is the only useful result.
+    const hasOtherFacts = loop.results.some(
+      (result) =>
+        result.ok &&
+        !result.empty &&
+        result.tool !== agentToolNames.getTripContext,
+    );
     const omitTripContext =
-      analysed || topical || (encyclopediaAsk && !topical);
+      analysed ||
+      topical ||
+      hasOtherFacts ||
+      (encyclopediaAsk && !topical);
     const facts = composeFacts(
       omitTripContext ? null : context.text,
       loop.results,
@@ -1117,7 +1185,7 @@ function planTrip(trip: Trip, itinerary: Itinerary | null): Outcome {
 
   if (itinerary) {
     return {
-      reply: `Ya tienes un itinerario para ${destination} (revisión ${itinerary.revisionNumber}). ¿Quieres uno nuevo? Pulsa «Generar itinerario»: se crea una revisión nueva y la anterior se conserva. Todavía no lo genero desde el chat.`,
+      reply: `Ya tienes un itinerario para ${destination} (revisión ${itinerary.revisionNumber}). ¿Quieres uno nuevo? Usa el botón «Generar itinerario» debajo (o el del panel): se crea una revisión nueva y la anterior se conserva. Todavía no lo regenero solo con el chat.`,
       sources: [],
       clarification: true,
       modelUsed: false,
@@ -1125,11 +1193,26 @@ function planTrip(trip: Trip, itinerary: Itinerary | null): Outcome {
   }
 
   return {
-    reply: `Para planificar ${destination} pulsa «Generar itinerario»: usaré los ${trip.durationDays} día(s), el ritmo y los intereses del viaje. Todavía no lo genero desde el chat.`,
+    reply: `Para planificar ${destination} usa el botón «Generar itinerario» debajo: usaré los ${trip.durationDays} día(s), el ritmo y los intereses del viaje. Todavía no lo genero solo con el chat.`,
     sources: [],
     clarification: false,
     modelUsed: false,
   };
+}
+
+function tripMessageActions(input: {
+  proposalPending: boolean;
+  intent: AssistantIntent;
+  route: AgentTraceRoute;
+}): TripMessageAction[] {
+  const actions: TripMessageAction[] = [];
+  if (input.proposalPending) {
+    actions.push("apply_proposal", "dismiss_proposal");
+  }
+  if (input.route === "plan_redirect" || input.intent === "plan_trip") {
+    actions.push("generate_itinerary");
+  }
+  return actions;
 }
 
 function knownPlaces(
