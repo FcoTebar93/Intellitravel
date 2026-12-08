@@ -6,6 +6,8 @@ import {
   PENDING_PROPOSAL_STORE,
 } from "./application/handle-trip-message.js";
 import { ListTripMessages } from "./application/list-trip-messages.js";
+import { RecordMessageFeedback } from "./application/record-message-feedback.js";
+import { SummarizeTripFeedback } from "./application/summarize-trip-feedback.js";
 import {
   DurablePendingProposalStore,
   type PendingProposalStore,
@@ -13,6 +15,7 @@ import {
 import { DrizzleConversationRepository } from "./infrastructure/drizzle-conversation.repository.js";
 import { DrizzlePendingProposalPersister } from "./infrastructure/drizzle-pending-proposals.js";
 import { ConversationsController } from "./presentation/conversations.controller.js";
+import { TripFeedbackController } from "./presentation/trip-feedback.controller.js";
 
 @Module({})
 export class ConversationsModule {
@@ -25,10 +28,12 @@ export class ConversationsModule {
     return {
       module: ConversationsModule,
       imports: [TripsModule, ...dependencies],
-      controllers: [ConversationsController],
+      controllers: [ConversationsController, TripFeedbackController],
       providers: [
         HandleTripMessage,
         ListTripMessages,
+        RecordMessageFeedback,
+        SummarizeTripFeedback,
         {
           provide: CONVERSATION_REPOSITORY,
           useClass: DrizzleConversationRepository,

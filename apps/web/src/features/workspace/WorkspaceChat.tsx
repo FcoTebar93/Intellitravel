@@ -1,8 +1,14 @@
 import type {
   AssistantSource,
+  MessageFeedbackRating,
   TripMessageAction,
 } from "@travelmind/contracts";
 import type { TripLoadView } from "./workspace-view.js";
+import {
+  groundingChrome,
+  inferReplyGrounding,
+  segmentReplyText,
+} from "./reply-grounding.js";
 import { SearchIcon, SendIcon } from "./WorkspaceIcons.js";
 
 export interface ChatMessage {
@@ -12,6 +18,73 @@ export interface ChatMessage {
   sources?: AssistantSource[];
   /** Suggested actions for this assistant turn (from the API). */
   actions?: TripMessageAction[];
+  /** Traveler rating of this assistant reply, when already stored. */
+  feedback?: MessageFeedbackRating;
+  /** Persisted assistant messages can be rated; welcome/local drafts cannot. */
+  rateable?: boolean;
+}
+
+function AssistantReplyBody({
+  text,
+  sources,
+}: {
+  text: string;
+  sources?: AssistantSource[];
+}) {
+  const chrome = groundingChrome(inferReplyGrounding(text, sources));
+  const segments = segmentReplyText(text);
+
+  return (
+    <div className={chrome.borderClass}>
+      <div className="pl-3">
+        <p
+          className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium tracking-wide ${chrome.badgeClass}`}
+        >
+          {chrome.label}
+        </p>
+        <p className="mt-1 text-[11px] leading-4 text-stone-500">{chrome.hint}</p>
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-stone-800">
+          {segments.map((segment, index) =>
+            segment.kind === "unverified" ? (
+              <mark
+                key={`u-${index}`}
+                className="rounded bg-amber-100 px-0.5 text-amber-950"
+              >
+                {segment.value}
+              </mark>
+            ) : (
+              <span key={`t-${index}`}>{segment.value}</span>
+            ),
+          )}
+        </p>
+        {sources && sources.length > 0 ? (
+          <div className="mt-2 border-t border-stone-200/80 pt-2">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-stone-500">
+              Fuentes recuperadas
+            </p>
+            <ul className="mt-1.5 space-y-1 text-xs text-stone-600">
+              {sources.map((source) => (
+                <li key={`${source.label}-${source.url ?? "none"}`}>
+                  {source.url ? (
+                    <a
+                      href={source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-2"
+                    >
+                      {source.label}
+                    </a>
+                  ) : (
+                    source.label
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 export function ChatPanel({
@@ -23,7 +96,9 @@ export function ChatPanel({
   onChange,
   onSubmit,
   onAction,
+  onFeedback,
   actionBusy,
+  feedbackBusyId,
 }: {
   messages: ChatMessage[];
   value: string;
@@ -33,7 +108,9 @@ export function ChatPanel({
   onChange: (value: string) => void;
   onSubmit: () => void;
   onAction?: (action: TripMessageAction, messageId: string) => void;
+  onFeedback?: (messageId: string, rating: MessageFeedbackRating) => void;
   actionBusy?: boolean;
+  feedbackBusyId?: string | null;
 }) {
   return (
     <>
@@ -47,7 +124,14 @@ export function ChatPanel({
             key={message.id}
             className={`max-w-[95%] rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "ml-auto bg-stone-900 text-white" : "bg-stone-100 text-stone-800"}`}
           >
-            <p className="whitespace-pre-wrap">{message.text}</p>
+            {message.role === "assistant" ? (
+              <AssistantReplyBody
+                text={message.text}
+                sources={message.sources}
+              />
+            ) : (
+              <p className="whitespace-pre-wrap">{message.text}</p>
+            )}
             {message.role === "assistant" &&
             message.actions &&
             message.actions.length > 0 &&
@@ -92,33 +176,62 @@ export function ChatPanel({
                 ) : null}
               </div>
             ) : null}
-            {message.sources && message.sources.length > 0 ? (
-              <div className="mt-2 border-t border-stone-200/80 pt-2">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-stone-500">
-                  Según fuentes
-                </p>
-                <p className="mt-0.5 text-[11px] leading-4 text-stone-500">
-                  Hechos recuperados; el resto del mensaje es explicación del
-                  asistente.
-                </p>
-                <ul className="mt-1.5 space-y-1 text-xs text-stone-600">
-                  {message.sources.map((source) => (
-                    <li key={`${source.label}-${source.url ?? "none"}`}>
-                      {source.url ? (
-                        <a
-                          href={source.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="underline underline-offset-2"
-                        >
-                          {source.label}
-                        </a>
-                      ) : (
-                        source.label
-                      )}
-                    </li>
-                  ))}
-                </ul>
+            {message.role === "assistant" &&
+            message.rateable &&
+            onFeedback &&
+            !readOnly ? (
+              <div
+                className="mt-2 flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Valoración de la respuesta"
+              >
+                {message.feedback ? (
+                  <p className="text-[11px] text-stone-500">
+                    {message.feedback === "useful"
+                      ? "Marcada como útil"
+                      : "Marcada como poco útil"}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className={`rounded border px-2 py-1 text-[11px] font-medium disabled:opacity-50 ${
+                    message.feedback === "useful"
+                      ? "border-teal-700 bg-teal-50 text-teal-900"
+                      : "border-stone-300 bg-white text-stone-700"
+                  }`}
+                  disabled={
+                    pending ||
+                    actionBusy ||
+                    feedbackBusyId === message.id ||
+                    message.feedback === "useful"
+                  }
+                  aria-pressed={message.feedback === "useful"}
+                  onClick={() => {
+                    onFeedback(message.id, "useful");
+                  }}
+                >
+                  Útil
+                </button>
+                <button
+                  type="button"
+                  className={`rounded border px-2 py-1 text-[11px] font-medium disabled:opacity-50 ${
+                    message.feedback === "not_useful"
+                      ? "border-stone-700 bg-stone-200 text-stone-900"
+                      : "border-stone-300 bg-white text-stone-700"
+                  }`}
+                  disabled={
+                    pending ||
+                    actionBusy ||
+                    feedbackBusyId === message.id ||
+                    message.feedback === "not_useful"
+                  }
+                  aria-pressed={message.feedback === "not_useful"}
+                  onClick={() => {
+                    onFeedback(message.id, "not_useful");
+                  }}
+                >
+                  Poco útil
+                </button>
               </div>
             ) : null}
           </li>

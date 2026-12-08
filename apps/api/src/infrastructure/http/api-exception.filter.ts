@@ -7,6 +7,8 @@ import {
 } from "@nestjs/common";
 import { healthResponseSchema, type ApiErrorCode } from "@travelmind/contracts";
 import { randomUUID } from "node:crypto";
+import { ConversationMessageNotFoundError } from "../../modules/conversations/application/conversation-message-not-found.error.js";
+import { MessageFeedbackNotAllowedError } from "../../modules/conversations/application/message-feedback-not-allowed.error.js";
 import {
   ItineraryNotFoundError,
   ItineraryValidationFailedError,
@@ -88,10 +90,22 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
+    if (exception instanceof MessageFeedbackNotAllowedError) {
+      response
+        .status(HttpStatus.BAD_REQUEST)
+        .json(
+          errorBody("VALIDATION_ERROR", exception.message, [
+            { field: "messageId", message: exception.message },
+          ]),
+        );
+      return;
+    }
+
     if (
       exception instanceof TripNotFoundError ||
       exception instanceof PlaceNotFoundError ||
-      exception instanceof ItineraryNotFoundError
+      exception instanceof ItineraryNotFoundError ||
+      exception instanceof ConversationMessageNotFoundError
     ) {
       response
         .status(HttpStatus.NOT_FOUND)

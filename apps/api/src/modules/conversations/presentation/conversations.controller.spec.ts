@@ -2,6 +2,7 @@ import { HttpStatus } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import {
   apiErrorBodySchema,
+  postMessageFeedbackResponseSchema,
   postTripMessageResponseSchema,
   type PostTripMessageResponse,
 } from "@travelmind/contracts";
@@ -11,12 +12,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiExceptionFilter } from "../../../infrastructure/http/api-exception.filter.js";
 import { PlaceNotFoundError } from "../../places/application/place-not-found.error.js";
 import { TripNotFoundError } from "../../trips/application/trip-not-found.error.js";
+import { ConversationMessageNotFoundError } from "../application/conversation-message-not-found.error.js";
 import { HandleTripMessage } from "../application/handle-trip-message.js";
 import { ListTripMessages } from "../application/list-trip-messages.js";
+import { MessageFeedbackNotAllowedError } from "../application/message-feedback-not-allowed.error.js";
+import { RecordMessageFeedback } from "../application/record-message-feedback.js";
 import { ConversationsController } from "./conversations.controller.js";
 
 const tripId = "6b9f1c0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
 const placeId = "0d7f5f0e-7a52-4d6e-9d84-5f2b9a3c1e11";
+const assistantMessageId = "1d7f5f0e-7a52-4d6e-9d84-5f2b9a3c1e11";
 
 function message(role: "user" | "assistant", id: string) {
   return {
@@ -33,7 +38,7 @@ const response: PostTripMessageResponse = {
   reply: "Respuesta",
   intent: "unknown",
   sources: [],
-  message: message("assistant", "1d7f5f0e-7a52-4d6e-9d84-5f2b9a3c1e11"),
+  message: message("assistant", assistantMessageId),
   userMessage: message("user", "2d7f5f0e-7a52-4d6e-9d84-5f2b9a3c1e11"),
   provider: "mock",
   modelUsed: false,
@@ -46,10 +51,12 @@ const response: PostTripMessageResponse = {
 describe("POST /api/v1/trips/:tripId/messages", () => {
   const handle = { execute: vi.fn<HandleTripMessage["execute"]>() };
   const list = { execute: vi.fn<ListTripMessages["execute"]>() };
+  const feedback = { execute: vi.fn<RecordMessageFeedback["execute"]>() };
 
   beforeEach(() => {
     handle.execute.mockReset();
     list.execute.mockReset();
+    feedback.execute.mockReset();
   });
 
   async function send(
@@ -60,6 +67,7 @@ describe("POST /api/v1/trips/:tripId/messages", () => {
       providers: [
         { provide: HandleTripMessage, useValue: handle },
         { provide: ListTripMessages, useValue: list },
+        { provide: RecordMessageFeedback, useValue: feedback },
       ],
     }).compile();
     const app = moduleRef.createNestApplication();
@@ -135,5 +143,75 @@ describe("POST /api/v1/trips/:tripId/messages", () => {
 
     expect(result.status).toBe(HttpStatus.NOT_FOUND);
     expect(apiErrorBodySchema.parse(result.body).error.code).toBe("NOT_FOUND");
+  });
+
+  it("records message feedback", async () => {
+    const rated = {
+      ...message("assistant", assistantMessageId),
+      metadata: { feedback: "useful" as const },
+    };
+    feedback.execute.mockResolvedValue({ message: rated });
+
+    const result = await send((server) =>
+      request(server)
+        .post(`/api/v1/trips/${tripId}/messages/${assistantMessageId}/feedback`)
+        .send({ rating: "useful" }),
+    );
+
+    expect(result.status).toBe(HttpStatus.OK);
+    expect(postMessageFeedbackResponseSchema.parse(result.body)).toEqual({
+      message: rated,
+    });
+    expect(feedback.execute).toHaveBeenCalledWith(
+      tripId,
+      assistantMessageId,
+      "useful",
+    );
+  });
+
+  it("returns 400 for an invalid feedback rating", async () => {
+    const result = await send((server) =>
+      request(server)
+        .post(`/api/v1/trips/${tripId}/messages/${assistantMessageId}/feedback`)
+        .send({ rating: "meh" }),
+    );
+
+    expect(result.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(apiErrorBodySchema.parse(result.body).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
+    expect(feedback.execute).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the message is missing", async () => {
+    feedback.execute.mockRejectedValue(
+      new ConversationMessageNotFoundError(assistantMessageId),
+    );
+
+    const result = await send((server) =>
+      request(server)
+        .post(`/api/v1/trips/${tripId}/messages/${assistantMessageId}/feedback`)
+        .send({ rating: "useful" }),
+    );
+
+    expect(result.status).toBe(HttpStatus.NOT_FOUND);
+    expect(apiErrorBodySchema.parse(result.body).error.code).toBe("NOT_FOUND");
+  });
+
+  it("returns 400 when feedback is not allowed on the message", async () => {
+    feedback.execute.mockRejectedValue(
+      new MessageFeedbackNotAllowedError(assistantMessageId),
+    );
+
+    const result = await send((server) =>
+      request(server)
+        .post(`/api/v1/trips/${tripId}/messages/${assistantMessageId}/feedback`)
+        .send({ rating: "useful" }),
+    );
+
+    expect(result.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(apiErrorBodySchema.parse(result.body).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
   });
 });

@@ -3,8 +3,10 @@ import {
   assistantIntentSchema,
   conversationMessageSchema,
   intentClassificationSchema,
+  postMessageFeedbackRequestSchema,
   postTripMessageRequestSchema,
   postTripMessageResponseSchema,
+  tripFeedbackSummarySchema,
 } from "./conversation.js";
 
 const tripId = "6b9f1c0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -92,6 +94,32 @@ describe("postTripMessageResponseSchema", () => {
         sources: Array.from({ length: 9 }, () => ({ label: "x", url: null })),
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("message feedback schemas", () => {
+  it("accepts useful / not_useful ratings", () => {
+    expect(
+      postMessageFeedbackRequestSchema.parse({ rating: "useful" }),
+    ).toEqual({ rating: "useful" });
+    expect(
+      postMessageFeedbackRequestSchema.safeParse({ rating: "meh" }).success,
+    ).toBe(false);
+    expect(
+      tripFeedbackSummarySchema.parse({
+        useful: 2,
+        notUseful: 1,
+        rated: 3,
+      }),
+    ).toEqual({ useful: 2, notUseful: 1, rated: 3 });
+  });
+
+  it("keeps feedback in message metadata", () => {
+    const parsed = conversationMessageSchema.parse({
+      ...message("assistant", "0d7f5f0e-7a52-4d6e-9d84-5f2b9a3c1e11"),
+      metadata: { intent: "ask_about_place", feedback: "not_useful" },
+    });
+    expect(parsed.metadata.feedback).toBe("not_useful");
   });
 });
 

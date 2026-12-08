@@ -4,6 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   tripIdSchema,
   type EditItineraryRequest,
+  type ListTripMessagesResponse,
+  type MessageFeedbackRating,
   type Place,
   type TravelMode,
   type TripMessageAction,
@@ -22,7 +24,10 @@ import { askAboutPlaceText } from "../places/place-selection.js";
 import { emptyDraft, type TripDraft } from "./travel-conversation.js";
 import { toTripLoadView } from "./workspace-view.js";
 import { askAssistant } from "./assistant-api.js";
-import { postTripMessage } from "./trip-message-api.js";
+import {
+  postMessageFeedback,
+  postTripMessage,
+} from "./trip-message-api.js";
 import { tripMessagesKey, useTripMessages } from "./use-trip-messages.js";
 import type { AssistantSource } from "@travelmind/contracts";
 import { ChatPanel, SearchPanel, type ChatMessage } from "./WorkspaceChat.js";
@@ -52,6 +57,7 @@ function messagesFromHistory(
         metadata: {
           sources?: AssistantSource[];
           intent?: string;
+          feedback?: MessageFeedbackRating;
           trace?: { proposalPending?: boolean };
         };
       }[]
@@ -70,6 +76,14 @@ function messagesFromHistory(
       text: message.content,
       ...(message.metadata.sources && message.metadata.sources.length > 0
         ? { sources: message.metadata.sources }
+        : {}),
+      ...(message.role === "assistant"
+        ? {
+            rateable: true,
+            ...(message.metadata.feedback
+              ? { feedback: message.metadata.feedback }
+              : {}),
+          }
         : {}),
     };
     return [entry];
@@ -136,6 +150,7 @@ export function WorkspacePage() {
   const [searchText, setSearchText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
+  const [feedbackBusyId, setFeedbackBusyId] = useState<string | null>(null);
   const pendingAbort = useRef<AbortController | null>(null);
   const historyRevision = tripMessages.dataUpdatedAt;
   const baseMessages = useMemo(
@@ -226,13 +241,16 @@ export function WorkspacePage() {
     text: string,
     sources?: AssistantSource[],
     actions?: TripMessageAction[],
+    id?: string,
+    rateable?: boolean,
   ): void {
     const next: ChatMessage = {
-      id: crypto.randomUUID(),
+      id: id ?? crypto.randomUUID(),
       role,
       text,
       ...(sources && sources.length > 0 ? { sources } : {}),
       ...(actions && actions.length > 0 ? { actions } : {}),
+      ...(role === "assistant" && rateable ? { rateable: true } : {}),
     };
     setLiveChat((current) => {
       const prior =
@@ -313,6 +331,61 @@ export function WorkspacePage() {
     }
   }
 
+  async function handleFeedback(
+    messageId: string,
+    rating: MessageFeedbackRating,
+  ): Promise<void> {
+    if (!trip.data || demoReadOnly || feedbackBusyId !== null) {
+      return;
+    }
+    setFeedbackBusyId(messageId);
+    setNotice(null);
+    try {
+      await postMessageFeedback(trip.data.id, messageId, rating);
+      setLiveChat((current) => ({
+        historyRevision:
+          current.historyRevision === historyRevision
+            ? current.historyRevision
+            : historyRevision,
+        extras: (
+          current.historyRevision === historyRevision ? current.extras : []
+        ).map((message) =>
+          message.id === messageId ? { ...message, feedback: rating } : message,
+        ),
+      }));
+      queryClient.setQueryData(
+        tripMessagesKey(trip.data.id),
+        (current: ListTripMessagesResponse | undefined) => {
+          if (!current) {
+            return current;
+          }
+          return {
+            ...current,
+            messages: current.messages.map((message) =>
+              message.id === messageId
+                ? {
+                    ...message,
+                    metadata: { ...message.metadata, feedback: rating },
+                  }
+                : message,
+            ),
+          };
+        },
+      );
+      await queryClient.invalidateQueries({
+        queryKey: tripMessagesKey(trip.data.id),
+      });
+    } catch (error) {
+      const message =
+        error instanceof TripApiError
+          ? "No se ha podido guardar la valoración."
+          : "No se ha podido contactar con la API.";
+      setNotice(message);
+    } finally {
+      setFeedbackBusyId(null);
+    }
+  }
+
   function resetConversation(): void {
     setSelectedPlace(null);
     setDraft(emptyDraft);
@@ -359,7 +432,14 @@ export function WorkspacePage() {
           },
           { signal },
         );
-        push("assistant", turn.reply, turn.sources, turn.actions);
+        push(
+          "assistant",
+          turn.reply,
+          turn.sources,
+          turn.actions,
+          turn.message.id,
+          true,
+        );
         await queryClient.invalidateQueries({
           queryKey: tripMessagesKey(trip.data.id),
         });
@@ -573,7 +653,11 @@ export function WorkspacePage() {
                   void send(chatText);
                 }}
                 onAction={handleChatAction}
+                onFeedback={(messageId, rating) => {
+                  void handleFeedback(messageId, rating);
+                }}
                 actionBusy={generateItinerary.isPending}
+                feedbackBusyId={feedbackBusyId}
               />
             )}
             {notice ? (

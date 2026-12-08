@@ -3,8 +3,10 @@ import {
   conversationMessageMetadataSchema,
   conversationMessageSchema,
   type ConversationMessage,
+  type ConversationMessageMetadata,
+  type TripFeedbackSummary,
 } from "@travelmind/contracts";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../infrastructure/database/database.module.js";
 import type { Database } from "../../../infrastructure/database/database.js";
 import { conversationMessages } from "../../../infrastructure/database/schema.js";
@@ -61,6 +63,67 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .limit(bounded);
 
     return rows.reverse().map(toMessage);
+  }
+
+  async findByIdForTrip(
+    tripId: string,
+    messageId: string,
+  ): Promise<ConversationMessage | null> {
+    const rows = await this.database
+      .select()
+      .from(conversationMessages)
+      .where(
+        and(
+          eq(conversationMessages.id, messageId),
+          eq(conversationMessages.tripId, tripId),
+        ),
+      )
+      .limit(1);
+    const row = rows[0];
+    return row ? toMessage(row) : null;
+  }
+
+  async updateMetadata(
+    tripId: string,
+    messageId: string,
+    metadata: ConversationMessageMetadata,
+  ): Promise<ConversationMessage | null> {
+    const parsed = conversationMessageMetadataSchema.safeParse(metadata);
+    const bounded = parsed.success ? parsed.data : {};
+    const rows = await this.database
+      .update(conversationMessages)
+      .set({ metadata: bounded })
+      .where(
+        and(
+          eq(conversationMessages.id, messageId),
+          eq(conversationMessages.tripId, tripId),
+        ),
+      )
+      .returning();
+    const row = rows[0];
+    return row ? toMessage(row) : null;
+  }
+
+  async summarizeFeedback(tripId: string): Promise<TripFeedbackSummary> {
+    const rows = await this.database
+      .select({
+        useful: sql<number>`count(*) filter (where ${conversationMessages.metadata}->>'feedback' = 'useful')::int`,
+        notUseful: sql<number>`count(*) filter (where ${conversationMessages.metadata}->>'feedback' = 'not_useful')::int`,
+      })
+      .from(conversationMessages)
+      .where(
+        and(
+          eq(conversationMessages.tripId, tripId),
+          eq(conversationMessages.role, "assistant"),
+        ),
+      );
+    const useful = Number(rows[0]?.useful ?? 0);
+    const notUseful = Number(rows[0]?.notUseful ?? 0);
+    return {
+      useful,
+      notUseful,
+      rated: useful + notUseful,
+    };
   }
 }
 

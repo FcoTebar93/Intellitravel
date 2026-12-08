@@ -82,6 +82,58 @@ export class InMemoryConversation implements ConversationRepository {
         .slice(-limit),
     );
   }
+
+  findByIdForTrip(
+    tripId: string,
+    messageId: string,
+  ): Promise<ConversationMessage | null> {
+    return Promise.resolve(
+      this.messages.find(
+        (message) => message.tripId === tripId && message.id === messageId,
+      ) ?? null,
+    );
+  }
+
+  updateMetadata(
+    tripId: string,
+    messageId: string,
+    metadata: ConversationMessage["metadata"],
+  ): Promise<ConversationMessage | null> {
+    const index = this.messages.findIndex(
+      (message) => message.tripId === tripId && message.id === messageId,
+    );
+    if (index < 0) {
+      return Promise.resolve(null);
+    }
+    const current = this.messages[index]!;
+    const updated: ConversationMessage = { ...current, metadata };
+    this.messages[index] = updated;
+    return Promise.resolve(updated);
+  }
+
+  summarizeFeedback(tripId: string): Promise<{
+    useful: number;
+    notUseful: number;
+    rated: number;
+  }> {
+    let useful = 0;
+    let notUseful = 0;
+    for (const message of this.messages) {
+      if (message.tripId !== tripId || message.role !== "assistant") {
+        continue;
+      }
+      if (message.metadata.feedback === "useful") {
+        useful += 1;
+      } else if (message.metadata.feedback === "not_useful") {
+        notUseful += 1;
+      }
+    }
+    return Promise.resolve({
+      useful,
+      notUseful,
+      rated: useful + notUseful,
+    });
+  }
 }
 
 export const kiyomizu = buildPlace("node:1002", {

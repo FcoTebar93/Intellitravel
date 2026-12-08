@@ -22,8 +22,12 @@ export {
   conversationMessageSchema,
   intentClassificationSchema,
   listTripMessagesResponseSchema,
+  messageFeedbackRatingSchema,
+  postMessageFeedbackRequestSchema,
+  postMessageFeedbackResponseSchema,
   postTripMessageRequestSchema,
   postTripMessageResponseSchema,
+  tripFeedbackSummarySchema,
   tripMessageActionSchema,
 } from "./conversation.js";
 export type {
@@ -38,8 +42,12 @@ export type {
   ConversationMessageRole,
   IntentClassification,
   ListTripMessagesResponse,
+  MessageFeedbackRating,
+  PostMessageFeedbackRequest,
+  PostMessageFeedbackResponse,
   PostTripMessageRequest,
   PostTripMessageResponse,
+  TripFeedbackSummary,
   TripMessageAction,
 } from "./conversation.js";
 export { apiErrorBodySchema, apiErrorCodeSchema } from "./api-error.js";

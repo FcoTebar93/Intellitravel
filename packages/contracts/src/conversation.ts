@@ -20,6 +20,9 @@ export const assistantSourceSchema = z.object({
   url: z.url().nullable(),
 });
 
+/** Traveler rating of an assistant reply (Epic 9.2 / U9). */
+export const messageFeedbackRatingSchema = z.enum(["useful", "not_useful"]);
+
 /** Which path of the orchestrator answered the turn. */
 export const agentTraceRouteSchema = z.enum([
   "place_guide",
@@ -87,6 +90,8 @@ export const conversationMessageMetadataSchema = z.object({
   sources: z.array(assistantSourceSchema).max(8).optional(),
   /** Diagnostic trace of the assistant turn; absent on older messages. */
   trace: agentTraceSchema.optional(),
+  /** Optional traveler rating of this assistant message. */
+  feedback: messageFeedbackRatingSchema.optional(),
 });
 
 export const conversationMessageSchema = z.object({
@@ -137,6 +142,21 @@ export const listTripMessagesResponseSchema = z.object({
   messages: z.array(conversationMessageSchema).max(50),
 });
 
+export const postMessageFeedbackRequestSchema = z.object({
+  rating: messageFeedbackRatingSchema,
+});
+
+export const postMessageFeedbackResponseSchema = z.object({
+  message: conversationMessageSchema,
+});
+
+/** Trip-scoped counts for portfolio/demo quality signals (no PII). */
+export const tripFeedbackSummarySchema = z.object({
+  useful: z.number().int().min(0),
+  notUseful: z.number().int().min(0),
+  rated: z.number().int().min(0),
+});
+
 export const intentClassificationSchema = z.object({
   intent: assistantIntentSchema,
   placeNameHint: z.string().trim().min(1).max(120).nullable(),
@@ -165,4 +185,12 @@ export type TripMessageAction = z.infer<typeof tripMessageActionSchema>;
 export type ListTripMessagesResponse = z.infer<
   typeof listTripMessagesResponseSchema
 >;
+export type MessageFeedbackRating = z.infer<typeof messageFeedbackRatingSchema>;
+export type PostMessageFeedbackRequest = z.infer<
+  typeof postMessageFeedbackRequestSchema
+>;
+export type PostMessageFeedbackResponse = z.infer<
+  typeof postMessageFeedbackResponseSchema
+>;
+export type TripFeedbackSummary = z.infer<typeof tripFeedbackSummarySchema>;
 export type IntentClassification = z.infer<typeof intentClassificationSchema>;
