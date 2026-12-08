@@ -21,6 +21,7 @@ import {
 import type { GetPlace } from "../../../places/application/get-place.js";
 import type { GetPlaceDetails } from "../../../places/application/get-place-details.js";
 import type { SearchPlaces } from "../../../places/application/search-places.js";
+import { defaultDestinationTopicPack } from "../../../places/destination-topic-pack.js";
 import type { WikipediaProvider } from "../../../places/wikipedia-provider.js";
 import { AgentToolRegistry, defineAgentTool } from "./agent-tool.js";
 import {
@@ -282,25 +283,73 @@ export function createAgentToolRegistry(
       // Pass the topic alone; localityHint already drives the city cascade.
       // Appending the destination into `name` broke MediaWiki OpenSearch
       // (long noisy queries) and mocked short titles alike.
+      // Include the traveler question: planners often pass a compact title
+      // («Nishiki Market») that loses dish/religion cues needed for pack-first.
+      const packQuery = `${topic} ${input.query} ${context.question}`;
+      // Food / religion / Sengoku: prefer the curated destination pack over a
+      // generic Wikipedia market/POI page (live Q7 returned Nishiki geography).
+      const preferPack =
+        /\b(?:platos?|gastronom|origen|caracter|budis|sinto|shinto|religi|diferencias?|sengoku|samur|nishiki|mercado)\b/i.test(
+          packQuery,
+        );
+      if (preferPack) {
+        const packed = defaultDestinationTopicPack.lookup(
+          packQuery,
+          destination || null,
+        );
+        if (
+          packed !== null &&
+          packed.url !== null &&
+          !containsInjection(packed.extract)
+        ) {
+          const extract = sanitizeFactText(packed.extract, 2000);
+          if (extract.length >= 20) {
+            return {
+              title: sanitizeFactText(packed.title, 160) || topic,
+              extract,
+              url: packed.url,
+            };
+          }
+        }
+      }
+
       const found = await deps.wikipedia.resolveAndFetch({
         name: topic,
         localityHint: destination || null,
       });
-      if (found === null || containsInjection(found.extract)) {
+      if (found !== null && !containsInjection(found.extract)) {
+        const extract = sanitizeFactText(found.extract, 2000);
+        if (extract.length >= 20) {
+          const title =
+            sanitizeFactText(
+              decodeURIComponent(
+                found.canonicalUrl.split("/").pop()?.replace(/_/g, " ") ??
+                  topic,
+              ),
+              160,
+            ) || topic;
+          return { title, extract, url: found.canonicalUrl };
+        }
+      }
+
+      // Curated destination pack (Kioto demo): fills systematic Wikipedia gaps
+      // without opening a SERP.
+      const packed = defaultDestinationTopicPack.lookup(
+        packQuery,
+        destination || null,
+      );
+      if (packed === null || containsInjection(packed.extract)) {
         throw new Error("No topic extract available.");
       }
-      const extract = sanitizeFactText(found.extract, 2000);
-      if (extract.length < 20) {
+      const extract = sanitizeFactText(packed.extract, 2000);
+      if (extract.length < 20 || packed.url === null) {
         throw new Error("No topic extract available.");
       }
-      const title =
-        sanitizeFactText(
-          decodeURIComponent(
-            found.canonicalUrl.split("/").pop()?.replace(/_/g, " ") ?? topic,
-          ),
-          160,
-        ) || topic;
-      return { title, extract, url: found.canonicalUrl };
+      return {
+        title: sanitizeFactText(packed.title, 160) || topic,
+        extract,
+        url: packed.url,
+      };
     },
     summarize: (output) =>
       `Tema «${output.title}» (Wikipedia): ${output.extract}`,

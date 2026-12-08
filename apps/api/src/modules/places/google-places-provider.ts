@@ -3,6 +3,7 @@ import type {
   PlaceCategory,
   PlaceSearchQuery,
 } from "@travelmind/contracts";
+import { TtlMemoryCache } from "../../infrastructure/cache/ttl-memory-cache.js";
 import { stablePlaceId } from "./place-id.js";
 import {
   PlacesRequestError,
@@ -15,6 +16,7 @@ const fieldMask =
   "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.websiteUri";
 const googleAttribution = "Datos de Google Maps Platform.";
 const maxNearbyResults = 20;
+const placesCacheTtlMs = 6 * 60 * 60 * 1000;
 
 const googleTypesByCategory: Record<PlaceCategory, readonly string[]> = {
   museum: ["museum"],
@@ -32,7 +34,10 @@ const googleTypesByCategory: Record<PlaceCategory, readonly string[]> = {
  */
 export class GooglePlacesProvider implements PlacesProvider {
   readonly provider = "google" as const;
-  private readonly cache = new Map<string, Place[]>();
+  private readonly cache = new TtlMemoryCache<Place[]>({
+    ttlMs: placesCacheTtlMs,
+    maxEntries: 200,
+  });
   private gate: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
 
@@ -54,9 +59,9 @@ export class GooglePlacesProvider implements PlacesProvider {
       includedTypes.slice().sort().join(","),
       query.limit,
     ].join("|");
-    const cached = this.cache.get(cacheKey);
-    if (cached) {
-      return { places: cached, provider: "google" };
+    const cached = this.cache.peek(cacheKey);
+    if (cached.hit) {
+      return { places: cached.value, provider: "google" };
     }
 
     const places = await this.searchNearby(query, includedTypes);

@@ -114,15 +114,23 @@ export async function runToolLoop(
         step = planMockToolStep(planInput);
       }
 
-      if (
-        allowHeuristicFallback &&
-        step.kind === "final" &&
-        observations.length === 0
-      ) {
+      if (allowHeuristicFallback && observations.length === 0) {
         const heuristic = planMockToolStep(planInput);
+        // Empty `final` → heal with heuristics (existing).
+        // Encyclopedia/food topics: if the remote picks the wrong first tool
+        // (e.g. search_places for budismo/sintoísmo) force search_topic (Q4/Q7).
         if (heuristic.kind === "tool") {
-          step = heuristic;
-          heuristicFallback = true;
+          if (step.kind === "final") {
+            step = heuristic;
+            heuristicFallback = true;
+          } else if (
+            heuristic.tool === "search_topic" &&
+            step.kind === "tool" &&
+            step.tool !== "search_topic"
+          ) {
+            step = heuristic;
+            heuristicFallback = true;
+          }
         }
       }
     }

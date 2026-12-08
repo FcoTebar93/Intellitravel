@@ -3,9 +3,12 @@ import type {
   PlaceCategory,
   PlaceSearchQuery,
 } from "@travelmind/contracts";
+import { TtlMemoryCache } from "../../infrastructure/cache/ttl-memory-cache.js";
 import { filtersForCategories, categoryFromTags } from "./category-filters.js";
 import { mockPlaces } from "./fixtures.js";
 import { osmSourceUrl, stablePlaceId } from "./place-id.js";
+
+const overpassCacheTtlMs = 6 * 60 * 60 * 1000;
 
 export type PlacesSearchResult = {
   places: Place[];
@@ -76,7 +79,10 @@ function finalReason(failures: readonly AttemptFailure[]): AttemptFailure {
 
 export class OverpassPlacesProvider implements PlacesProvider {
   readonly provider = "overpass" as const;
-  private readonly cache = new Map<string, Place[]>();
+  private readonly cache = new TtlMemoryCache<Place[]>({
+    ttlMs: overpassCacheTtlMs,
+    maxEntries: 200,
+  });
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private gate: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
@@ -105,9 +111,9 @@ export class OverpassPlacesProvider implements PlacesProvider {
       query.categories.slice().sort().join(","),
       query.limit,
     ].join("|");
-    const cached = this.cache.get(cacheKey);
-    if (cached) {
-      return { places: cached, provider: "overpass" };
+    const cached = this.cache.peek(cacheKey);
+    if (cached.hit) {
+      return { places: cached.value, provider: "overpass" };
     }
 
     const places = await this.queryOverpass(query, filters);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildPlace } from "../itineraries.testing.js";
 import {
   filterAndRankSearchPlaces,
+  isLikelyIndoorCategory,
   isMegaTouristName,
   isNoisePlace,
   itineraryPlaceExclusions,
@@ -84,6 +85,26 @@ describe("place-relevance", () => {
       anchorPlaceId: null,
     });
     expect(ranked.map((place) => place.name)).toEqual(["Sanjusangen-do"]);
+  });
+
+  it("penalizes generic art museums for Sengoku recommendations", () => {
+    const art = buildPlace("a1", {
+      name: "Museo Municipal de Arte de Kioto",
+      category: "museum",
+    });
+    const temple = buildPlace("t1", {
+      name: "Sanjusangen-do",
+      category: "temple",
+    });
+    const ranked = filterAndRankSearchPlaces([art, temple], {
+      question: "Lugares relacionados con samuráis y Sengoku",
+    });
+    expect(ranked[0]?.name).toBe("Sanjusangen-do");
+  });
+
+  it("classifies indoor categories for rain heuristics", () => {
+    expect(isLikelyIndoorCategory("museum")).toBe(true);
+    expect(isLikelyIndoorCategory("temple")).toBe(false);
   });
 
   it("normalizes names for exclusion matching", () => {

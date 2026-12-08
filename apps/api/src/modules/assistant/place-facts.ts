@@ -20,7 +20,7 @@ const injectionPattern =
   /ignor(?:e|a)\b[^.\n]{0,40}\b(?:instructions|instrucciones)|disregard\b|system prompt|you are now|olvida\b[^.\n]{0,30}\binstrucciones|nuevas? instrucciones|new instructions|prompt del sistema/i;
 
 const insufficiencyPattern =
-  /no (?:dispongo|tengo|hay|cuento)\b|informaci[oó]n (?:suficiente|verificada|adicional)|insuficient|no (?:puedo|me consta)/i;
+  /no (?:dispongo|tengo|hay|cuento)\b|no he podido verificar|informaci[oó]n (?:suficiente|verificada|adicional)|insuficient|no (?:puedo|me consta)|no invento hechos/i;
 
 const redacted = "[contenido omitido]";
 

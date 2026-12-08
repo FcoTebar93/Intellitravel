@@ -54,12 +54,12 @@ describe("compactTopicQuery", () => {
     ).toBe("Guerra de Ōnin");
   });
 
-  it("maps budismo/sintoísmo to Religion in Japan", () => {
+  it("maps budismo/sintoísmo to Religión en Japón", () => {
     expect(
       compactTopicQuery(
         "¿Qué diferencias existen entre el budismo y el sintoísmo en Japón?",
       ),
-    ).toBe("Religion in Japan");
+    ).toBe("Religión en Japón");
   });
 });
 
@@ -112,7 +112,7 @@ describe("MockLanguageModel.planToolStep", () => {
     });
   });
 
-  it("searches museums and temples for samurai place recommendations", async () => {
+  it("forces search_topic before places for samurai recommendations (Q6)", async () => {
     await expect(
       plan({
         question:
@@ -122,8 +122,34 @@ describe("MockLanguageModel.planToolStep", () => {
       }),
     ).resolves.toEqual({
       kind: "tool",
+      tool: "search_topic",
+      arguments: { query: "Samurái" },
+    });
+  });
+
+  it("searches museums after a Sengoku topic hit for place-list asks (Q6)", async () => {
+    await expect(
+      plan({
+        question:
+          "Me interesa especialmente la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar en Kioto relacionados con esta temática?",
+        hasItinerary: true,
+        contextProvided: true,
+        observations: [
+          {
+            tool: "search_topic",
+            arguments: { query: "Guerra de Ōnin" },
+            ok: true,
+            summary: "topic=Sengoku",
+          },
+        ],
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
       tool: "search_places",
-      arguments: { categories: ["museum", "temple"], limit: 5 },
+      arguments: {
+        categories: ["museum", "temple", "viewpoint"],
+        limit: 5,
+      },
     });
   });
 
@@ -518,6 +544,22 @@ describe("classification of itinerary questions", () => {
     "planifica de nuevo",
   ])("keeps «%s» as planning", (text) => {
     expect(classify(text).intent).toBe("plan_trip");
+  });
+
+  it("keeps thematic samurai recommendations as trip questions (Q6)", () => {
+    expect(
+      classify(
+        "Me interesa especialmente la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar en Kioto relacionados con esta temática?",
+      ).intent,
+    ).toBe("general_travel_question");
+  });
+
+  it("keeps religion + itinerary asks as trip questions (Q4)", () => {
+    expect(
+      classify(
+        "¿Qué diferencias existen entre el budismo y el sintoísmo en Japón? ¿Hay algún lugar cercano a mi itinerario donde pueda apreciar ambas tradiciones?",
+      ).intent,
+    ).toBe("general_travel_question");
   });
 });
 

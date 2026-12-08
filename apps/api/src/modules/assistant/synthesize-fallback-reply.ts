@@ -176,6 +176,16 @@ function topicExtractReply(facts: string, question: string): string | null {
         : placeExtract;
     reply += ` Sobre «${placeName}» en tu itinerario (Wikipedia): ${short}`;
   }
+  // Q6: topic pack + nearby places — keep both when the model is unavailable.
+  if (
+    thematicPlaceQuestion.test(question) &&
+    /Lugares cercanos/.test(facts)
+  ) {
+    const recommended = recommendFromSearch(facts, question);
+    if (recommended !== null) {
+      reply += ` ${recommended}`;
+    }
+  }
   return reply;
 }
 

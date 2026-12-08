@@ -22,7 +22,8 @@ const topicCategories: ReadonlyArray<{
   {
     pattern:
       /sengoku|histori|samurai|castillo|periodo|epoca|\bera\b|cultur|\barte\b|museo|exposicion/,
-    categories: ["museum", "temple"],
+    // viewpoint → Google tourist_attraction often includes castles (Nijō).
+    categories: ["museum", "temple", "viewpoint"],
   },
   {
     pattern: /templo|santuario|budis|sinto|shinto|religio/,
@@ -87,7 +88,7 @@ const orderTopic =
 const encyclopediaTopic =
   /\b(?:acontecimiento|periodo|sengoku|historia de|diferencias? entre|budis|sinto|origen|caracteristicas?(?: de)?|que es el|platos? tradicionales)\b/;
 const placeListTopic =
-  /\b(?:lugares?|visitar|visita|cerca|cercan|recomiend|deberia visitar|templo cerca|otros lugares|menos turistic)\b/;
+  /\b(?:lugares?|lugar|visitar|visita|cerca|cercan\w*|recomiend|deberia visitar|templo cerca|otros lugares|menos turistic)\b/;
 /** Food / dish origin questions: Wikipedia topic beats a restaurant POI list. */
 const foodEncyclopediaTopic =
   /\b(?:platos? tradicionales|origen|caracteristicas|gastronom)\b/;
@@ -343,9 +344,15 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   );
   // Encyclopedia ask that names an itinerary stop: open that place after the
   // topic extract so synthesis can juxtapose both (no invented link).
+  // Skip for Q6/Q17-style place lists or replacement advice — those need
+  // search_places, not a deeper guide of the stop being replaced.
   if (topicOk && !detailed) {
     const namedId = namedKnownPlaceId(input.question, input.knownPlaces);
-    if (namedId !== null) {
+    const skipNamedDetails =
+      replacementAdviceTopic.test(questionFolded) ||
+      (/\b(?:sengoku|samur)/.test(questionFolded) &&
+        placeListTopic.test(questionFolded));
+    if (namedId !== null && !skipNamedDetails) {
       return {
         kind: "tool",
         tool: "get_place_details",
@@ -370,6 +377,39 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
       return { kind: "final" };
     }
   } else if (input.observations.length > 0) {
+    // Q4: after religion topic, still list nearby temples/shrines.
+    // Q6: after Sengoku/samurai pack, still list castles/museums/temples.
+    const onlyTopicOk =
+      input.observations.length === 1 &&
+      input.observations[0]?.tool === "search_topic" &&
+      input.observations[0]?.ok === true;
+    if (
+      onlyTopicOk &&
+      /\b(?:diferencias? entre|budis|sinto|shinto)/.test(questionFolded) &&
+      /\b(?:lugar|lugares|cerca|cercan\w*|itinerario|paradas?)\b/.test(
+        questionFolded,
+      )
+    ) {
+      return {
+        kind: "tool",
+        tool: "search_places",
+        arguments: { categories: ["temple"], limit: 5 },
+      };
+    }
+    if (
+      onlyTopicOk &&
+      /\b(?:sengoku|samur)/.test(questionFolded) &&
+      placeListTopic.test(questionFolded)
+    ) {
+      return {
+        kind: "tool",
+        tool: "search_places",
+        arguments: {
+          categories: ["museum", "temple", "viewpoint"],
+          limit: 5,
+        },
+      };
+    }
     return { kind: "final" };
   }
 
@@ -423,11 +463,18 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   const topicDone = input.observations.some(
     (observation) => observation.tool === "search_topic",
   );
-  if (
-    !topicDone &&
-    (foodEncyclopediaTopic.test(text) ||
-      (encyclopediaTopic.test(text) && !placeListTopic.test(text)))
-  ) {
+  // Religion / dish / Sengoku-samurai / pure history: pack or Wikipedia first,
+  // even when the question also asks for nearby places (Q4/Q6/Q7).
+  // Q17 replacement advice stays on search_places → propose (no topic first).
+  const forceTopicFirst =
+    foodEncyclopediaTopic.test(text) ||
+    // Prefix match: «budismo» / «sintoísmo» fold to budismo / sintoismo.
+    /\b(?:diferencias? entre|budis|sinto|shinto)/.test(text) ||
+    // Thematic history + place list (Q6): topic pack before search_places.
+    (/\b(?:sengoku|samur)/.test(text) &&
+      !replacementAdviceTopic.test(text)) ||
+    (encyclopediaTopic.test(text) && !placeListTopic.test(text));
+  if (!topicDone && forceTopicFirst) {
     return {
       kind: "tool",
       tool: "search_topic",
@@ -481,9 +528,9 @@ export function compactTopicQuery(question: string): string {
   if (/\b(?:nishiki|platos? tradicionales|gastronom)\b/.test(folded)) {
     return "Nishiki Market";
   }
-  // Prefix match: «budismo» / «sintoísmo» fold to budismo / sintoismo.
-  if (/\b(?:budis|sinto|shinto)/.test(folded)) {
-    return "Religion in Japan";
+  // Prefer the Spanish article title; aliases also try EN in MediaWiki.
+  if (/\b(?:budis|sinto|shinto|religion)/.test(folded)) {
+    return "Religión en Japón";
   }
   if (/\bsamur/.test(folded)) {
     return "Samurái";

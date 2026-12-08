@@ -69,8 +69,9 @@ const expectations: Record<number, Expectation> = {
   4: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_places"],
+    tools: ["search_topic", "search_places"],
     replyExcludes: [/No he entendido/i, /Generar itinerario/],
+    sources: true,
   },
   5: {
     route: "trip_question",
@@ -82,7 +83,7 @@ const expectations: Record<number, Expectation> = {
   6: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_places"],
+    tools: ["search_topic", "search_places"],
     replyIncludes: ["Nijo Castle"],
     notTools: ["get_place_details"],
   },
@@ -379,13 +380,19 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
       expect(harness.itinerariesRepository.saveRevision).not.toHaveBeenCalled();
     });
 
-    it("Q16 with the demo itinerary lists alternatives and declares what is unverified", async () => {
+    it("Q16 with the demo itinerary lists alternatives and may propose indoor swaps", async () => {
       const { result } = await ask(question(16));
 
-      expect(toolsOf(result.trace)).toEqual(["search_alternatives"]);
-      expect(result.response.reply).toContain("Alternativas cercanas");
-      expect(result.response.reply).toMatch(/horarios de apertura/);
-      expect(result.trace.proposalPending).toBe(false);
+      expect(toolsOf(result.trace)).toContain("search_alternatives");
+      expect(result.response.reply).toMatch(
+        /Alternativas cercanas|todavía NO aplicada/,
+      );
+      expect(result.response.reply).toMatch(
+        /horarios de apertura|realmente interior|categoría/,
+      );
+      // Temples count as outdoor for rain heuristics, so a propose/confirm
+      // swap is allowed; never auto-apply.
+      expect(result.response.itineraryUpdated).toBe(false);
     });
 
     it("Q17 never applies only the removal of the museum", async () => {

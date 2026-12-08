@@ -386,11 +386,12 @@ export class HandleTripMessage {
         };
       }
       // Thematic / ranking / offbeat recommendations are trip questions, not a
-      // single place guide (Q6/Q9/Q10/Q17).
+      // single place guide (Q6/Q9/Q10/Q17) nor a plan_trip redirect (live Q6).
       if (
         prefersGeneralTravelQuestion(normalized.text) &&
         ruled.intent === "general_travel_question" &&
-        classification.intent === "ask_about_place"
+        (classification.intent === "ask_about_place" ||
+          classification.intent === "plan_trip")
       ) {
         return {
           classification: {
@@ -617,7 +618,9 @@ export class HandleTripMessage {
       // prefer the deterministic synthesis (Q6/Q9/Q17 recommendation lists).
       if (
         declaresInsufficiency(reply) &&
-        /Lugares cercanos a |Tema «|Tu viaje es a /.test(facts)
+        /Lugares cercanos a |Tema «|Tu viaje es a |Extracto de Wikipedia:/.test(
+          facts,
+        )
       ) {
         return {
           reply: synthesizeFallbackReply(facts, travelerText),

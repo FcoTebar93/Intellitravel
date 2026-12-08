@@ -1,3 +1,5 @@
+import { TtlMemoryCache } from "../../infrastructure/cache/ttl-memory-cache.js";
+
 export interface WikipediaThumbnail {
   url: string;
   width: number | null;
@@ -17,6 +19,9 @@ export interface WikipediaResolveQuery {
   /** Wikipedia language subdomain; defaults to `es`. */
   lang?: string;
 }
+
+/** Minimum extract length before trying an alternate title / OpenSearch hit. */
+const minUsefulExtractLength = 80;
 
 /**
  * Port for optional place enrichment. Implementations never throw: a missing
@@ -129,6 +134,7 @@ const mockTopicExtracts: ReadonlyArray<{
       "shinto",
       "budismo y sintoismo",
       "religion in japan",
+      "religion en japon",
     ],
     extract: {
       extract:
@@ -194,10 +200,21 @@ export interface MediawikiWikipediaSettings {
 }
 
 /** Wikipedia REST `page/summary` + opensearch; no API key, identifying User-Agent required. */
+const wikipediaCacheTtlMs = 6 * 60 * 60 * 1000;
+const wikipediaNegativeTtlMs = 30 * 60 * 1000;
+
 export class MediawikiWikipediaProvider implements WikipediaProvider {
   readonly provider = "mediawiki" as const;
-  private readonly cache = new Map<string, WikipediaExtract | null>();
-  private readonly resolveCache = new Map<string, WikipediaExtract | null>();
+  private readonly cache = new TtlMemoryCache<WikipediaExtract | null>({
+    ttlMs: wikipediaCacheTtlMs,
+    negativeTtlMs: wikipediaNegativeTtlMs,
+    maxEntries: 400,
+  });
+  private readonly resolveCache = new TtlMemoryCache<WikipediaExtract | null>({
+    ttlMs: wikipediaCacheTtlMs,
+    negativeTtlMs: wikipediaNegativeTtlMs,
+    maxEntries: 400,
+  });
   private gate: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
 
@@ -207,8 +224,9 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
   ) {}
 
   async fetchExtract(wikipediaUrl: string): Promise<WikipediaExtract | null> {
-    if (this.cache.has(wikipediaUrl)) {
-      return this.cache.get(wikipediaUrl) ?? null;
+    const cached = this.cache.peek(wikipediaUrl);
+    if (cached.hit) {
+      return cached.value;
     }
 
     const target = parseWikipediaUrl(wikipediaUrl);
@@ -217,7 +235,7 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
     }
 
     const result = await this.requestSummary(target);
-    // Only successful lookups are cached so a transient failure can recover.
+    // Cache successes and empty summaries; transient HTTP failures stay uncached.
     if (result !== null) {
       this.cache.set(wikipediaUrl, result);
     }
@@ -238,18 +256,37 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
     }
 
     const cacheKey = `${preferred}|${normalizeSearchKey(name)}|${normalizeSearchKey(query.localityHint ?? "")}`;
-    if (this.resolveCache.has(cacheKey)) {
-      return this.resolveCache.get(cacheKey) ?? null;
+    const cached = this.resolveCache.peek(cacheKey);
+    if (cached.hit) {
+      return cached.value;
     }
 
-    // Fast path: compact topic titles (e.g. «Período Sengoku») often are the
-    // page title already. REST summary avoids a slow OpenSearch cascade.
-    const directTitle = name.replace(/\s+/g, "_");
-    if (directTitle.length <= 80 && !directTitle.includes("/")) {
-      const languages = resolveSearchLanguages(preferred);
+    const titles = topicTitleCandidates(name);
+    const languages = resolveSearchLanguages(preferred);
+
+    // Fast path: try compact / alias titles via REST summary before OpenSearch.
+    for (const title of titles) {
+      if (title.length > 80 || title.includes("/")) {
+        continue;
+      }
+      const directTitle = title.replace(/\s+/g, "_");
       for (const lang of languages) {
-        const direct = await this.requestSummary({ lang, title: directTitle });
-        if (direct !== null) {
+        const direct = await this.requestSummary({
+          lang,
+          title: directTitle,
+        });
+        if (
+          direct !== null &&
+          direct.extract.trim().length >= minUsefulExtractLength
+        ) {
+          this.resolveCache.set(cacheKey, direct);
+          return direct;
+        }
+        if (
+          direct !== null &&
+          direct.extract.trim().length > 0 &&
+          titles.length === 1
+        ) {
           this.resolveCache.set(cacheKey, direct);
           return direct;
         }
@@ -262,12 +299,32 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
       query.localityHint,
     );
     if (pageUrl === null) {
-      // Cache misses so we do not repeat a full empty cascade on every ask.
       this.resolveCache.set(cacheKey, null);
       return null;
     }
 
     const result = await this.fetchExtract(pageUrl);
+    if (
+      result !== null &&
+      result.extract.trim().length < minUsefulExtractLength &&
+      query.localityHint
+    ) {
+      const retryUrl = await this.searchPageUrl(
+        preferred,
+        `${name} ${query.localityHint.split(",")[0] ?? ""}`.trim(),
+        null,
+      );
+      if (retryUrl !== null && retryUrl !== pageUrl) {
+        const retry = await this.fetchExtract(retryUrl);
+        if (
+          retry !== null &&
+          retry.extract.trim().length > result.extract.trim().length
+        ) {
+          this.resolveCache.set(cacheKey, retry);
+          return retry;
+        }
+      }
+    }
     this.resolveCache.set(cacheKey, result);
     return result;
   }
@@ -286,7 +343,12 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
 
     for (const lang of languages) {
       for (const search of queries) {
-        const found = await this.openSearchOnce(lang, name, search);
+        const found = await this.openSearchOnce(
+          lang,
+          name,
+          search,
+          localityHint,
+        );
         if (found !== null) {
           return found;
         }
@@ -299,6 +361,7 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
     lang: string,
     placeName: string,
     search: string,
+    localityHint: string | null,
   ): Promise<string | null> {
     const endpoint = new URL(`https://${lang}.wikipedia.org/w/api.php`);
     endpoint.searchParams.set("action", "opensearch");
@@ -319,7 +382,7 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
       if (!response.ok) {
         return null;
       }
-      return pickOpenSearchUrl(placeName, await response.json());
+      return pickOpenSearchUrl(placeName, await response.json(), localityHint);
     } catch {
       return null;
     }
@@ -435,12 +498,49 @@ export function resolveSearchLanguages(preferredLang: string): string[] {
 }
 
 /**
- * Chooses the first OpenSearch hit whose title overlaps the place name.
- * Rejects empty or non-Wikipedia URLs.
+ * Alias titles for compact `search_topic` queries (es/en) so REST summary can
+ * hit before a fragile OpenSearch cascade.
+ */
+export function topicTitleCandidates(name: string): string[] {
+  const key = normalizeSearchKey(name);
+  const aliases: string[] = [name.trim()];
+  if (/religion in japan|religion en japon|budis|sinto|shinto/.test(key)) {
+    aliases.push("Religión en Japón", "Religion in Japan");
+  }
+  if (/periodo sengoku|sengoku/.test(key)) {
+    aliases.push("Período Sengoku", "Sengoku period");
+  }
+  if (/guerra de onin|onin/.test(key)) {
+    aliases.push("Guerra de Ōnin", "Ōnin War");
+  }
+  if (/nishiki|platos tradicionales/.test(key)) {
+    aliases.push("Mercado Nishiki", "Nishiki Market");
+  }
+  if (/samur/.test(key)) {
+    aliases.push("Samurái", "Samurai");
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const alias of aliases) {
+    const folded = normalizeSearchKey(alias);
+    if (folded.length === 0 || seen.has(folded)) {
+      continue;
+    }
+    seen.add(folded);
+    out.push(alias);
+  }
+  return out;
+}
+
+/**
+ * Scores OpenSearch hits by title overlap and optional locality; picks the
+ * best URL. Rejects empty or non-Wikipedia URLs. Blind first-hit fallback only
+ * when every scored candidate is weak but still a valid wiki URL.
  */
 export function pickOpenSearchUrl(
   placeName: string,
   body: unknown,
+  localityHint: string | null = null,
 ): string | null {
   if (!Array.isArray(body) || body.length < 4) {
     return null;
@@ -453,6 +553,11 @@ export function pickOpenSearchUrl(
 
   const nameKey = normalizeSearchKey(placeName);
   const nameTokens = significantTokens(nameKey);
+  const localityKey = normalizeSearchKey(
+    (localityHint ?? "").split(",")[0] ?? "",
+  );
+  let bestUrl: string | null = null;
+  let bestScore = -1;
   let fallback: string | null = null;
 
   for (
@@ -472,12 +577,58 @@ export function pickOpenSearchUrl(
       fallback = url;
     }
     const titleKey = normalizeSearchKey(title);
-    if (titleMatchesPlace(nameKey, nameTokens, titleKey)) {
-      return url;
+    const score = scoreOpenSearchTitle(
+      nameKey,
+      nameTokens,
+      titleKey,
+      localityKey,
+      index,
+    );
+    if (score > bestScore) {
+      bestScore = score;
+      bestUrl = url;
     }
   }
 
-  return fallback;
+  if (bestUrl !== null && bestScore >= 2) {
+    return bestUrl;
+  }
+  // Weak overlap: still prefer the best scored hit over a blind first URL.
+  return bestUrl ?? fallback;
+}
+
+export function scoreOpenSearchTitle(
+  nameKey: string,
+  nameTokens: string[],
+  titleKey: string,
+  localityKey: string,
+  index: number,
+): number {
+  let score = 0;
+  if (titleKey.length === 0) {
+    return -1;
+  }
+  if (titleKey.includes("desambiguacion") || titleKey.includes("disambiguation")) {
+    return -5;
+  }
+  if (titleKey === nameKey) {
+    score += 10;
+  } else if (titleKey.includes(nameKey) || nameKey.includes(titleKey)) {
+    score += 6;
+  }
+  if (nameTokens.length > 0) {
+    const matched = nameTokens.filter((token) => titleKey.includes(token));
+    score += matched.length * 2;
+    if (matched.length === nameTokens.length) {
+      score += 3;
+    }
+  }
+  if (localityKey.length >= 3 && titleKey.includes(localityKey)) {
+    score += 4;
+  }
+  // Slight preference for earlier OpenSearch rank when scores tie elsewhere.
+  score += Math.max(0, 3 - index);
+  return score;
 }
 
 function titleMatchesPlace(

@@ -7,25 +7,31 @@ import type {
 } from "@travelmind/contracts";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { haversineMeters, type GeoPoint } from "../domain/geo.js";
-import { isNoisePlace } from "../domain/place-relevance.js";
+import {
+  isLikelyIndoorCategory,
+  isNoisePlace,
+} from "../domain/place-relevance.js";
 import { rankPlacesByInterests } from "../domain/rank-places.js";
 
 /**
  * Categories that normally happen under a roof. This is a category heuristic,
  * not data about a given place: the provider does not say whether a venue is
- * indoors.
+ * indoors. Kept in sync with `isLikelyIndoorCategory`.
  */
 export const indoorCategories: readonly PlaceCategory[] = [
   "museum",
   "restaurant",
   "nightlife",
-];
+] as const satisfies readonly PlaceCategory[];
 
-/** Categories that are outdoors by nature. */
+/** Categories treated as outdoors for rain / replaceable-stop heuristics (Q16). */
 export const outdoorCategories: readonly PlaceCategory[] = [
   "park",
   "viewpoint",
+  "temple",
 ];
+
+export { isLikelyIndoorCategory };
 
 const searchRadiusMeters = 5000;
 const providerSearchLimit = 40;

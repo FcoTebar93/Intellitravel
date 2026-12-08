@@ -22,6 +22,37 @@ function stubRegistry() {
       summarize: () =>
         "Evaluación del itinerario: día 1 ~100 min. No verificado: horarios de apertura.",
     }),
+    defineAgentTool({
+      name: "search_topic",
+      description: "Topic.",
+      inputSchema: z.strictObject({
+        query: z.string().trim().min(1).max(120),
+      }),
+      outputSchema: z.object({
+        title: z.string(),
+        extract: z.string(),
+        url: z.url(),
+      }),
+      execute: () =>
+        Promise.resolve({
+          title: "Religión en Japón",
+          extract: "Budismo y sintoísmo coexisten.",
+          url: "https://es.wikipedia.org/wiki/Religi%C3%B3n_en_Jap%C3%B3n",
+        }),
+      summarize: (output) =>
+        `Tema «${output.title}» (Wikipedia): ${output.extract}`,
+    }),
+    defineAgentTool({
+      name: "search_places",
+      description: "Places.",
+      inputSchema: z.strictObject({
+        categories: z.array(z.string()).optional(),
+        limit: z.number().optional(),
+      }),
+      outputSchema: z.object({ places: z.array(z.unknown()) }),
+      execute: () => Promise.resolve({ places: [] }),
+      summarize: () => "Lugares cercanos: ninguno.",
+    }),
   ]);
 }
 
@@ -92,5 +123,68 @@ describe("runToolLoop remote fallback", () => {
       "evaluate_itinerary",
     );
     expect(plan).toHaveBeenCalled();
+  });
+
+  it("forces search_topic when the remote picks search_places for an encyclopedia ask", async () => {
+    const plan = vi.fn(() =>
+      Promise.resolve({
+        kind: "tool" as const,
+        tool: "search_places",
+        arguments: { categories: ["temple"], limit: 5 },
+      }),
+    );
+    const model = remoteModel(plan);
+
+    const result = await runToolLoop({
+      model,
+      registry: stubRegistry(),
+      context: {
+        trip: buildTrip(),
+        question:
+          "¿Qué diferencias existen entre el budismo y el sintoísmo en Japón? ¿Hay algún lugar cercano a mi itinerario?",
+        knownPlaceIds: new Set(),
+        itineraryStopIds: new Set(),
+        itineraryStopNames: new Set(),
+      },
+      recentMessages: [],
+      contextProvided: true,
+      hasItinerary: true,
+      maxToolCalls: 2,
+    });
+
+    expect(result.calls[0]?.tool).toBe("search_topic");
+  });
+
+  it("forces search_topic when the remote picks search_places for a samurai ask (Q6)", async () => {
+    const plan = vi.fn(() =>
+      Promise.resolve({
+        kind: "tool" as const,
+        tool: "search_places",
+        arguments: {
+          categories: ["museum", "temple", "viewpoint"],
+          limit: 5,
+        },
+      }),
+    );
+    const model = remoteModel(plan);
+
+    const result = await runToolLoop({
+      model,
+      registry: stubRegistry(),
+      context: {
+        trip: buildTrip(),
+        question:
+          "Me interesa especialmente la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar en Kioto relacionados con esta temática?",
+        knownPlaceIds: new Set(),
+        itineraryStopIds: new Set(),
+        itineraryStopNames: new Set(),
+      },
+      recentMessages: [],
+      contextProvided: true,
+      hasItinerary: true,
+      maxToolCalls: 2,
+    });
+
+    expect(result.calls[0]?.tool).toBe("search_topic");
   });
 });

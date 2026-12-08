@@ -216,6 +216,19 @@ export function classifyIntentByRules(
     return { intent: "general_travel_question", placeNameHint: mentioned };
   }
 
+  // Q6/Q8/Q9/Q10/Q17-like: thematic recommendations beat planning words
+  // («debería visitar…») and a bare place mention. Must run before planTrip.
+  if (
+    input.hasTrip &&
+    !generateVerb.test(text) &&
+    (thematicRecommendation.test(text) ||
+      /\b(?:templo cerca|cerca de|otro templo|algun templo)\b/i.test(text) ||
+      (thematicTopic.test(text) &&
+        /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica)\b/i.test(text)))
+  ) {
+    return { intent: "general_travel_question", placeNameHint: null };
+  }
+
   if (planTrip.test(text)) {
     return { intent: "plan_trip", placeNameHint: null };
   }
@@ -226,21 +239,18 @@ export function classifyIntentByRules(
     return { intent: "ask_about_place", placeNameHint: fromRecent };
   }
 
-  // Q7-like: food question about a known place → place guide.
-  if (mentioned !== null && foodTopic.test(text)) {
-    return { intent: "ask_about_place", placeNameHint: mentioned };
-  }
-
-  // Q6/Q8/Q9/Q10/Q17-like: thematic or nearby recommendations beat a bare
-  // place mention («templo cerca de Kiyomizu…», «eliminar el museo…»).
+  // Q7-like: dishes/origin about a market stay encyclopedic (search_topic),
+  // not a single POI guide to the restaurant stop named in the plan.
   if (
-    input.hasTrip &&
-    (thematicRecommendation.test(text) ||
-      /\b(?:templo cerca|cerca de|otro templo|algun templo)\b/i.test(text) ||
-      (thematicTopic.test(text) &&
-        /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica)\b/i.test(text)))
+    /\b(?:platos? tradicionales|origen|caracter[ií]sticas)\b/i.test(text) &&
+    foodTopic.test(text)
   ) {
     return { intent: "general_travel_question", placeNameHint: null };
+  }
+
+  // Food question about a known place → place guide.
+  if (mentioned !== null && foodTopic.test(text)) {
+    return { intent: "ask_about_place", placeNameHint: mentioned };
   }
 
   if (input.placeIdSelected || mentioned !== null) {
@@ -269,7 +279,10 @@ export function prefersGeneralTravelQuestion(text: string): boolean {
     asksHowToChange(text) ||
     thematicRecommendation.test(text) ||
     foodTopic.test(text) ||
-    /\b(?:templo cerca|cerca de|otro templo|algun templo)\b/i.test(text) ||
+    (culturalTopic.test(text) && nearPlan.test(text)) ||
+    /\b(?:templo cerca|cerca de|otro templo|algun templo|diferencias? entre)\b/i.test(
+      text,
+    ) ||
     (thematicTopic.test(text) &&
       /\b(?:lugares?|visitar|recomiend|sugier|tem[aá]tica|acontecimiento|periodo|cerca)\b/i.test(
         text,

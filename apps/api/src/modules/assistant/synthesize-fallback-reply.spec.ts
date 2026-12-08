@@ -187,6 +187,16 @@ describe("synthesizeFallbackReply", () => {
     expect(reply).not.toMatch(/Itinerario actual/);
   });
 
+  it("Q6: keeps topic extract and nearby places together", () => {
+    const reply = synthesizeFallbackReply(
+      `${tripContext}\nTema «Sengoku y samuráis en Kioto» (Wikipedia): El período Sengoku fue una era de conflictos entre clanes; Kioto sufrió la guerra de Ōnin.\n${nearby}`,
+      "Me interesa la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar?",
+    );
+    expect(reply).toMatch(/Sengoku|Ōnin|Onin/i);
+    expect(reply).toMatch(/Kodai-ji|Sanjusangen-do|relacionados/i);
+    expect(reply).not.toMatch(/Itinerario actual/);
+  });
+
   it("Q8: recommends nearby temples excluding the anchor stop", () => {
     const reply = synthesizeFallbackReply(
       `${tripContext}\n${nearby}`,

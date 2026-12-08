@@ -496,7 +496,7 @@ export function createItineraryTools(
       const text =
         candidates.length === 0
           ? "No he encontrado alternativas nuevas cerca con esas categorías."
-          : `Alternativas cercanas que aún no están en el itinerario (datos del proveedor de lugares): ${list}.${outdoors} No verificado: horarios de apertura ni si el lugar es realmente interior (solo uso su categoría).`;
+          : `Alternativas cercanas que aún no están en el itinerario (datos del proveedor de lugares): ${list}.${outdoors} No verificado: horarios de apertura ni si el lugar es realmente interior (solo uso su categoría: museo/restaurante/ocio ≈ cubierto; templo/parque/mirador ≈ exterior).`;
 
       return { candidates, replaceableStops, text: text.slice(0, maxText) };
     },

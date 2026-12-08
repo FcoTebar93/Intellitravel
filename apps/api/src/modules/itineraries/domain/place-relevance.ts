@@ -31,7 +31,7 @@ export function normalizePlaceName(name: string): string {
  * (coworking labeled as temple, rental spaces, prayer rooms, etc.).
  */
 const noiseNamePattern =
-  /\b(?:rental|rent\b|cowork|co-work|prayer\s*room|oratorio|parking|estacionamiento|car\s*park|atm\b|コンビニ|convenience\s*store|gas\s*station|gasolinera|laundry|lavander|hair\s*salon|barber|clinic|clinica|hospital|pharmacy|farmacia|bank\b|banco\b|post\s*office|correos|police|policia|embassy|embajada|apartment|apartamento|hostel|guesthouse|capsule\s*hotel|business\s*center|meeting\s*room|office\s*space|rental\s*space|share\s*house|manga\s*cafe|net\s*cafe|internet\s*cafe|karaoke\s*box|pachinko|love\s*hotel)\b/i;
+  /\b(?:rental|rent\b|cowork|co-work|prayer\s*room|oratorio|parking|estacionamiento|car\s*park|atm\b|コンビニ|convenience\s*store|gas\s*station|gasolinera|laundry|lavander|hair\s*salon|barber|clinic|clinica|hospital|pharmacy|farmacia|bank\b|banco\b|post\s*office|correos|police|policia|embassy|embajada|apartment|apartamento|hostel|guesthouse|capsule\s*hotel|business\s*center|meeting\s*room|office\s*space|rental\s*space|share\s*house|manga\s*cafe|net\s*cafe|internet\s*cafe|karaoke\s*box|pachinko|love\s*hotel|shumucho|チャーチ|corps\b|mustard\s*seed|baptist|methodist)\b/i;
 
 const noiseTagPattern =
   /^(?:amenity=(?:atm|bank|clinic|hospital|pharmacy|parking|fuel|car_rental|bicycle_rental)|shop=(?:convenience|laundry)|office=|tourism=apartment)/i;
@@ -78,6 +78,30 @@ function wantsTemple(question: string): boolean {
   );
 }
 
+function wantsSamuraiTheme(question: string): boolean {
+  return /samur|sengoku|castillo|castle|nijo|bushido|epoca\s+de\s+guerras/.test(
+    normalizePlaceName(question),
+  );
+}
+
+function wantsOffbeat(question: string): boolean {
+  return /menos\s+turistic|offbeat|poco\s+conocido|menos\s+conocido|tranquilo/.test(
+    normalizePlaceName(question),
+  );
+}
+
+/**
+ * Indoor/outdoor heuristic by category only (Q16). Temples/parks/viewpoints
+ * are treated as mostly outdoor; museums/restaurants/nightlife as indoor.
+ */
+export function isLikelyIndoorCategory(category: PlaceCategory): boolean {
+  return (
+    category === "museum" ||
+    category === "restaurant" ||
+    category === "nightlife"
+  );
+}
+
 function thematicBoost(place: PlaceLike, question: string): number {
   const q = normalizePlaceName(question);
   const hay = normalizePlaceName(
@@ -85,11 +109,19 @@ function thematicBoost(place: PlaceLike, question: string): number {
   );
   let boost = 0;
 
-  if (/samur|sengoku|castillo|castle|nijo|bushido|epoca\s+de\s+guerras/.test(q)) {
-    if (/castillo|castle|nijo|samur|sengoku|bushido/.test(hay)) {
-      boost += 8;
-    } else if (place.category === "temple" || place.category === "museum") {
-      boost += 2;
+  if (wantsSamuraiTheme(question)) {
+    if (/castillo|castle|nijo|samur|sengoku|bushido|palace|palacio/.test(hay)) {
+      boost += 10;
+    } else if (
+      place.category === "temple" &&
+      /dera|\bji\b|jinja|寺|神社|sanjusangen|kodai/.test(hay)
+    ) {
+      boost += 5;
+    } else if (place.category === "museum" && /samur|armor|castillo|history|historia|sword/.test(hay)) {
+      boost += 4;
+    } else if (place.category === "museum") {
+      // Generic art museums are a weak Sengoku substitute (Q6/Q17 live probe).
+      boost -= 2;
     }
   }
   if (/gastronom|platos?|comida|market|mercado|ramen|kaiseki|nishiki/.test(q)) {
@@ -100,7 +132,7 @@ function thematicBoost(place: PlaceLike, question: string): number {
       boost += 6;
     }
   }
-  if (/museo|museum|coleccion|exposicion/.test(q)) {
+  if (/museo|museum|coleccion|exposicion/.test(q) && !wantsSamuraiTheme(question)) {
     if (place.category === "museum") {
       boost += 5;
     }
@@ -108,9 +140,10 @@ function thematicBoost(place: PlaceLike, question: string): number {
   if (/histor|patrimonio|unesco|epoca|periodo/.test(q)) {
     if (
       place.category === "temple" ||
-      place.category === "museum" ||
       /castle|castillo|palace|palacio|unesco|heritage/.test(hay)
     ) {
+      boost += 3;
+    } else if (place.category === "museum" && !wantsSamuraiTheme(question)) {
       boost += 3;
     }
   }
@@ -122,15 +155,13 @@ function thematicBoost(place: PlaceLike, question: string): number {
       boost += 6;
     }
   }
-  if (
-    /menos\s+turistic|offbeat|poco\s+conocido|menos\s+conocido|tranquilo/.test(q)
-  ) {
+  if (wantsOffbeat(question)) {
     if (isMegaTouristName(place.name)) {
-      boost -= 10;
+      boost -= 14;
     } else {
-      boost += 4;
+      boost += 6;
       if (place.category === "temple" && !/national|nacional/.test(hay)) {
-        boost += 2;
+        boost += 3;
       }
     }
   }
@@ -181,11 +212,19 @@ export function filterAndRankSearchPlaces(
     return true;
   });
 
+  const offbeat = wantsOffbeat(options.question);
+  const samurai = wantsSamuraiTheme(options.question);
+
   return [...filtered].sort((left, right) => {
+    // recognitionScore rewards landmarks/Wikipedia — useful by default, but it
+    // fights «menos turístico» and can drown samurai-themed castles (Q9/Q6).
+    const recognitionWeight = offbeat ? 0.15 : samurai ? 0.35 : 1;
     const leftScore =
-      thematicBoost(left, options.question) + recognitionScore(left);
+      thematicBoost(left, options.question) +
+      recognitionScore(left) * recognitionWeight;
     const rightScore =
-      thematicBoost(right, options.question) + recognitionScore(right);
+      thematicBoost(right, options.question) +
+      recognitionScore(right) * recognitionWeight;
     if (rightScore !== leftScore) {
       return rightScore - leftScore;
     }

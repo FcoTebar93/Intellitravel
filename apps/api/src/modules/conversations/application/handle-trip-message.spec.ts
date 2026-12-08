@@ -1070,6 +1070,33 @@ describe("modelUsed and failure diagnostics", () => {
       spy.mockRestore();
     }
   });
+
+  it("overrides a remote plan_trip on thematic place recommendations (Q6)", async () => {
+    const model = failing({
+      classifyIntent: () =>
+        Promise.resolve({ intent: "plan_trip", placeNameHint: null }),
+      planToolStep: () =>
+        Promise.resolve({
+          kind: "tool",
+          tool: "search_places",
+          arguments: { categories: ["museum", "temple", "viewpoint"], limit: 5 },
+        }),
+      generateReply: (facts) => Promise.resolve(facts),
+    });
+    const { useCase, trip } = setup({
+      model,
+      searchResult: [museum],
+      catalog: [museum],
+    });
+
+    const response = await useCase.execute(trip.id, {
+      text: "Me interesa especialmente la historia de los samuráis y el período Sengoku. ¿Qué otros lugares debería visitar en Kioto relacionados con esta temática?",
+    });
+
+    expect(response.intent).toBe("general_travel_question");
+    expect(response.clarification).toBe(false);
+    expect(response.reply).not.toMatch(/Generar itinerario/i);
+  });
 });
 
 const sanjusangendo = buildPlace("node:2001", {
