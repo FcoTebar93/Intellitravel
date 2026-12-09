@@ -203,6 +203,8 @@ async function createApp(connectionString: string) {
     GEOCODING_PROVIDER: "mock",
     PLACES_PROVIDER: "mock",
     WIKIPEDIA_PROVIDER: "mock",
+    WIKIDATA_PROVIDER: "mock",
+    OPENING_HOURS_PROVIDER: "mock",
     OFFICIAL_SITE_PROVIDER: "mock",
     PLACE_WEBSITE_PROVIDER: "mock",
     ROUTING_PROVIDER: "mock",
@@ -211,6 +213,18 @@ async function createApp(connectionString: string) {
     OSM_APP_USER_AGENT: "",
     OVERPASS_ENDPOINTS: "",
     GOOGLE_MAPS_API_KEY: "",
+    WEB_SEARCH_PROVIDER: "mock",
+    TAVILY_API_KEY: "",
+    BRAVE_SEARCH_API_KEY: "",
+    EMBEDDING_PROVIDER: "mock",
+    TOPIC_PACK_PROVIDER: "none",
+    KNOWLEDGE_WORKER_ENABLED: false,
+    KNOWLEDGE_WORKER_POLL_MS: 2000,
+    KNOWLEDGE_MAX_SEARCHES_PER_BUILD: 8,
+    KNOWLEDGE_MAX_PAGES_PER_ENTITY: 3,
+    KNOWLEDGE_MAX_CHUNKS_PER_DOCUMENT: 8,
+    KNOWLEDGE_PROVIDER_TIMEOUT_MS: 10_000,
+    KNOWLEDGE_MAX_JOB_ATTEMPTS: 3,
     languageModel: "mock",
     mapStyleUrl: null,
     overpassEndpoints: [],
@@ -218,15 +232,16 @@ async function createApp(connectionString: string) {
   const places = PlacesModule.forRoot(env);
   const routing = RoutingModule.forRoot(env);
   const assistant = AssistantModule.forRoot(env);
+  const trips = TripsModule.forRoot();
   const moduleRef = await Test.createTestingModule({
     imports: [
       DatabaseModule.forRoot(connectionString),
       GeocodingModule.forRoot(env),
       places,
       routing,
-      TripsModule,
+      trips,
       assistant,
-      ItinerariesModule.forRoot([places, routing, assistant]),
+      ItinerariesModule.forRoot([trips, places, routing, assistant]),
     ],
   }).compile();
   const nestApp = moduleRef.createNestApplication();

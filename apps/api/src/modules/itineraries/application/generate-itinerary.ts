@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import {
   categoriesFromInterests,
   itinerarySchema,
@@ -17,8 +17,11 @@ import {
 } from "../../assistant/language-model.js";
 import { LANGUAGE_MODEL } from "../../assistant/reply-to-traveler.js";
 import { SearchPlaces } from "../../places/application/search-places.js";
+import type { OpeningHoursProvider } from "../../places/opening-hours-provider.js";
+import { OPENING_HOURS_PROVIDER } from "../../places/places.tokens.js";
 import type { RoutingProvider } from "../../routing/routing-provider.js";
 import { ROUTING_PROVIDER } from "../../routing/routing.tokens.js";
+import { EnqueueKnowledgeEvent } from "../../knowledge/application/enqueue-knowledge-event.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import { trimStopsToBudget } from "../domain/day-budget.js";
 import type { GeoPoint } from "../domain/geo.js";
@@ -26,6 +29,7 @@ import {
   distributeAcrossDays,
   orderStopsNearestNeighbor,
 } from "../domain/order-stops.js";
+import { openingStatusFromOpenNow } from "../domain/opening-status.js";
 import {
   DAY_BUDGET_MINUTES,
   stopsPerDayForPace,
@@ -88,6 +92,11 @@ export class GenerateItinerary {
     @Inject(ITINERARIES_REPOSITORY)
     private readonly itineraries: ItinerariesRepository,
     @Inject(LANGUAGE_MODEL) private readonly model: LanguageModel,
+    @Inject(OPENING_HOURS_PROVIDER)
+    private readonly openingHours: OpeningHoursProvider,
+    @Optional()
+    @Inject(EnqueueKnowledgeEvent)
+    private readonly enqueueKnowledge: EnqueueKnowledgeEvent | null = null,
   ) {}
 
   async execute(
@@ -124,7 +133,7 @@ export class GenerateItinerary {
     });
     const perDay = stopsPerDayForPace(trip.pace);
 
-    // No avisar de horarios desconocidos en UI: openingStatus sigue en unknown.
+    // openingStatus solo deja unknown cuando el proveedor no reporta openNow.
     const warnings: string[] = [];
     const plan = await this.selectStops({
       trip,
@@ -205,6 +214,14 @@ export class GenerateItinerary {
       days,
     });
 
+    if (this.enqueueKnowledge) {
+      await this.enqueueKnowledge.execute({
+        type: "ItineraryGenerated",
+        tripId: trip.id,
+        payload: { placeIds: usedPlaces },
+      });
+    }
+
     return itinerarySchema.parse(saved);
   }
 
@@ -278,21 +295,32 @@ export class GenerateItinerary {
     return { days: rankedPlan(ranked, trip, perDay, center), summary: null };
   }
 
-  private buildDay(
+  private async buildDay(
     dayNumber: number,
     candidates: readonly Candidate[],
     warnings: string[],
     unavailableModes: Map<TravelMode, number>,
     routingQuota: RoutingQuotaState,
   ): Promise<ItineraryDay> {
+    const stops = await Promise.all(
+      candidates.map(async (candidate) => {
+        const hours = await this.openingHours.fetchHours({
+          name: candidate.place.name,
+          provider: candidate.place.provider,
+          providerPlaceId: candidate.place.providerPlaceId,
+        });
+        return {
+          place: candidate.place,
+          visitMinutes: candidate.visitMinutes,
+          reason: candidate.reason,
+          openingStatus: openingStatusFromOpenNow(hours?.openNow ?? null),
+        };
+      }),
+    );
     return buildItineraryDay(this.routing, {
       dayNumber,
       title: `Day ${dayNumber}`,
-      stops: candidates.map((candidate) => ({
-        place: candidate.place,
-        visitMinutes: candidate.visitMinutes,
-        reason: candidate.reason,
-      })),
+      stops,
       warnings,
       unavailableModes,
       routingQuota,

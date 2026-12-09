@@ -1,5 +1,4 @@
 import { Module, type DynamicModule } from "@nestjs/common";
-import { TripsModule } from "../trips/trips.module.js";
 import { CONVERSATION_REPOSITORY } from "./application/conversation.repository.js";
 import {
   HandleTripMessage,
@@ -21,13 +20,13 @@ import { TripFeedbackController } from "./presentation/trip-feedback.controller.
 export class ConversationsModule {
   /**
    * `dependencies` must be the dynamic module instances registered in
-   * AppModule: PlacesModule (GetPlace, SearchPlaces), AssistantModule
-   * (LANGUAGE_MODEL), ItinerariesModule (GetCurrentItinerary, ModifyItinerary).
+   * AppModule: TripsModule, PlacesModule, AssistantModule, ItinerariesModule,
+   * KnowledgeModule.
    */
   static forRoot(dependencies: DynamicModule[]): DynamicModule {
     return {
       module: ConversationsModule,
-      imports: [TripsModule, ...dependencies],
+      imports: [...dependencies],
       controllers: [ConversationsController, TripFeedbackController],
       providers: [
         HandleTripMessage,

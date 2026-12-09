@@ -1,5 +1,4 @@
 import { Module, type DynamicModule } from "@nestjs/common";
-import { TripsModule } from "../trips/trips.module.js";
 import { ApplyItineraryEdit } from "./application/apply-itinerary-edit.js";
 import { CompareRouteOrder } from "./application/compare-route-order.js";
 import { SearchAlternatives } from "./application/search-alternatives.js";
@@ -15,13 +14,13 @@ import { ItinerariesController } from "./presentation/itineraries.controller.js"
 export class ItinerariesModule {
   /**
    * `dependencies` must be the same dynamic module instances registered in
-   * AppModule (PlacesModule, RoutingModule, AssistantModule) so providers are
-   * shared. AssistantModule supplies the LANGUAGE_MODEL token.
+   * AppModule (TripsModule, PlacesModule, RoutingModule, AssistantModule,
+   * KnowledgeModule) so providers are shared.
    */
   static forRoot(dependencies: DynamicModule[]): DynamicModule {
     return {
       module: ItinerariesModule,
-      imports: [TripsModule, ...dependencies],
+      imports: [...dependencies],
       controllers: [ItinerariesController],
       providers: [
         GenerateItinerary,
@@ -42,6 +41,7 @@ export class ItinerariesModule {
         ModifyItinerary,
         CompareRouteOrder,
         SearchAlternatives,
+        GenerateItinerary,
       ],
     };
   }

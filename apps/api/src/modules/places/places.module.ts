@@ -13,11 +13,18 @@ import {
 } from "./places-provider.js";
 import {
   OFFICIAL_SITE_PROVIDER,
+  OPENING_HOURS_PROVIDER,
   PLACE_CATALOG,
   PLACE_WEBSITE_PROVIDER,
   PLACES_PROVIDER,
+  WIKIDATA_PROVIDER,
   WIKIPEDIA_PROVIDER,
 } from "./places.tokens.js";
+import {
+  GoogleOpeningHoursProvider,
+  MockOpeningHoursProvider,
+  type OpeningHoursProvider,
+} from "./opening-hours-provider.js";
 import { PlacesController } from "./presentation/places.controller.js";
 import {
   defaultOfficialSiteUserAgent,
@@ -37,6 +44,12 @@ import {
   MockWikipediaProvider,
   type WikipediaProvider,
 } from "./wikipedia-provider.js";
+import {
+  defaultWikidataUserAgent,
+  HttpWikidataProvider,
+  MockWikidataProvider,
+  type WikidataProvider,
+} from "./wikidata-provider.js";
 
 @Module({})
 export class PlacesModule {
@@ -54,7 +67,11 @@ export class PlacesModule {
           provide: PLACE_CATALOG,
           useFactory: (): PlaceCatalog => {
             const catalog = new PlaceCatalog();
-            catalog.remember(mockPlaces);
+            // Fixtures only when the places provider is mock (tests/demo offline).
+            // Live providers must not resolve Kyoto/Valencia hardcodes silently.
+            if (env.PLACES_PROVIDER === "mock") {
+              catalog.remember(mockPlaces);
+            }
             return catalog;
           },
         },
@@ -86,6 +103,31 @@ export class PlacesModule {
             env.WIKIPEDIA_PROVIDER === "mediawiki"
               ? new MediawikiWikipediaProvider({ userAgent }, fetch)
               : new MockWikipediaProvider(),
+        },
+        {
+          provide: WIKIDATA_PROVIDER,
+          useFactory: (): WikidataProvider =>
+            env.WIKIDATA_PROVIDER === "wikidata"
+              ? new HttpWikidataProvider(
+                  {
+                    userAgent:
+                      env.OSM_APP_USER_AGENT.length > 0
+                        ? env.OSM_APP_USER_AGENT
+                        : defaultWikidataUserAgent,
+                  },
+                  fetch,
+                )
+              : new MockWikidataProvider(),
+        },
+        {
+          provide: OPENING_HOURS_PROVIDER,
+          useFactory: (): OpeningHoursProvider =>
+            env.OPENING_HOURS_PROVIDER === "google"
+              ? new GoogleOpeningHoursProvider(
+                  { apiKey: env.GOOGLE_MAPS_API_KEY },
+                  fetch,
+                )
+              : new MockOpeningHoursProvider(),
         },
         {
           provide: OFFICIAL_SITE_PROVIDER,
@@ -126,6 +168,7 @@ export class PlacesModule {
         GetPlace,
         GetPlaceDetails,
         WIKIPEDIA_PROVIDER,
+        OPENING_HOURS_PROVIDER,
         PLACE_CATALOG,
       ],
     };

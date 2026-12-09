@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   itinerarySchema,
   type Itinerary,
@@ -11,6 +11,7 @@ import {
 } from "@travelmind/contracts";
 import { randomUUID } from "node:crypto";
 import { sanitizeFactText } from "../../assistant/place-facts.js";
+import { EnqueueKnowledgeEvent } from "../../knowledge/application/enqueue-knowledge-event.js";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { PlacesRequestError } from "../../places/places-provider.js";
 import { ROUTING_PROVIDER } from "../../routing/routing.tokens.js";
@@ -132,6 +133,9 @@ export class ModifyItinerary {
     @Inject(ROUTING_PROVIDER) private readonly routing: RoutingProvider,
     @Inject(ITINERARIES_REPOSITORY)
     private readonly itineraries: ItinerariesRepository,
+    @Optional()
+    @Inject(EnqueueKnowledgeEvent)
+    private readonly enqueueKnowledge: EnqueueKnowledgeEvent | null = null,
   ) {}
 
   /**
@@ -734,6 +738,7 @@ export class ModifyItinerary {
       days,
     });
     const itinerary = itinerarySchema.parse(saved);
+    await this.enqueueKnowledgeDiff(input.tripId, input.itinerary, itinerary);
     return {
       kind: "updated",
       itinerary,
@@ -742,6 +747,40 @@ export class ModifyItinerary {
         !unavailableModes.has("walking"),
       ),
     };
+  }
+
+  private async enqueueKnowledgeDiff(
+    tripId: string,
+    previous: Itinerary,
+    next: Itinerary,
+  ): Promise<void> {
+    if (!this.enqueueKnowledge) {
+      return;
+    }
+    const oldIds = new Set(
+      previous.days.flatMap((day) => day.stops.map((stop) => stop.place.id)),
+    );
+    const newIds = new Set(
+      next.days.flatMap((day) => day.stops.map((stop) => stop.place.id)),
+    );
+    for (const placeId of newIds) {
+      if (!oldIds.has(placeId)) {
+        await this.enqueueKnowledge.execute({
+          type: "ItineraryPlaceAdded",
+          tripId,
+          payload: { placeId },
+        });
+      }
+    }
+    for (const placeId of oldIds) {
+      if (!newIds.has(placeId)) {
+        await this.enqueueKnowledge.execute({
+          type: "ItineraryPlaceRemoved",
+          tripId,
+          payload: { placeId },
+        });
+      }
+    }
   }
 }
 

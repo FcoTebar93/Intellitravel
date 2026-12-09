@@ -49,13 +49,22 @@ describe("CreateTrip", () => {
       }),
     };
 
-    const result = await new CreateTrip(trips, geocoding).execute(input);
+    const enqueue = { execute: vi.fn().mockResolvedValue(undefined) };
+    const result = await new CreateTrip(
+      trips,
+      geocoding,
+      enqueue as never,
+    ).execute(input);
 
     expect(trips.create).toHaveBeenCalledWith({
       ...input,
       destinationName: "Madrid, España",
       destinationLat: 40.4168,
       destinationLon: -3.7038,
+    });
+    expect(enqueue.execute).toHaveBeenCalledWith({
+      type: "TripCreated",
+      tripId: saved.id,
     });
     expect(result).toEqual(saved);
   });

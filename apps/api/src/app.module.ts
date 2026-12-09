@@ -7,6 +7,7 @@ import { ConversationsModule } from "./modules/conversations/conversations.modul
 import { GeocodingModule } from "./modules/geocoding/geocoding.module.js";
 import { HealthModule } from "./modules/health/health.module.js";
 import { ItinerariesModule } from "./modules/itineraries/itineraries.module.js";
+import { KnowledgeModule } from "./modules/knowledge/knowledge.module.js";
 import { MapModule } from "./modules/map/map.module.js";
 import { PlacesModule } from "./modules/places/places.module.js";
 import { RoutingModule } from "./modules/routing/routing.module.js";
@@ -18,7 +19,15 @@ export class AppModule {
     const places = PlacesModule.forRoot(env);
     const routing = RoutingModule.forRoot(env);
     const assistant = AssistantModule.forRoot(env);
-    const itineraries = ItinerariesModule.forRoot([places, routing, assistant]);
+    const knowledge = KnowledgeModule.forRoot(env, [places]);
+    const trips = TripsModule.forRoot([knowledge]);
+    const itineraries = ItinerariesModule.forRoot([
+      trips,
+      places,
+      routing,
+      assistant,
+      knowledge,
+    ]);
 
     return {
       module: AppModule,
@@ -30,10 +39,17 @@ export class AppModule {
         MapModule.forRoot(env),
         AppConfigModule.forRoot(env),
         HealthModule,
-        TripsModule,
+        trips,
         assistant,
+        knowledge,
         itineraries,
-        ConversationsModule.forRoot([places, assistant, itineraries]),
+        ConversationsModule.forRoot([
+          trips,
+          places,
+          assistant,
+          itineraries,
+          knowledge,
+        ]),
       ],
     };
   }
