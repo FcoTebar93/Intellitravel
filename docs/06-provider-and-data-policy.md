@@ -18,14 +18,25 @@ GROQ_MODEL=openai/gpt-oss-20b
 GEOCODING_PROVIDER=mock
 PLACES_PROVIDER=mock
 WIKIPEDIA_PROVIDER=mock
+WIKIDATA_PROVIDER=mock
+OPENING_HOURS_PROVIDER=mock
 OFFICIAL_SITE_PROVIDER=mock
 PLACE_WEBSITE_PROVIDER=mock
+WEB_SEARCH_PROVIDER=mock
+TAVILY_API_KEY=
+BRAVE_SEARCH_API_KEY=
+EMBEDDING_PROVIDER=mock
+TOPIC_PACK_PROVIDER=none
+KNOWLEDGE_WORKER_ENABLED=true
 OVERPASS_ENDPOINTS=
 ROUTING_PROVIDER=mock
 GOOGLE_MAPS_API_KEY=
 MAP_STYLE_URL=
 OSM_APP_USER_AGENT=TravelMind/0.1 (contact: replace-with-your-email)
 ```
+
+Travel Knowledge Base (ADR-0020–0023): `WEB_SEARCH_PROVIDER` elige SERP (`mock` | `tavily` | `brave`). `TOPIC_PACK_PROVIDER=fixture` solo para tests/demo; producción usa `none`. Los embeddings usan `EMBEDDING_PROVIDER=mock` offline; pgvector vive en el mismo PostgreSQL.
+
 
 No poner valores reales de secretos en `.env.example`. El backend valida la configuración al iniciar.
 
@@ -111,7 +122,17 @@ El adaptador hace `POST` al endpoint `interpreter` con Overpass QL `[out:json][t
 
 `WIKIPEDIA_PROVIDER` acepta `mock` (por defecto) o `mediawiki`. Si el lugar ya tiene `wikipediaUrl` (etiqueta OSM `wikipedia` o resuelta antes), se pide el resumen REST. Si no, `mediawiki` resuelve con OpenSearch: primero solo el **nombre**, luego `nombre` + ciudad si hace falta; idiomas `es` y, si no hay hits, `en`. Solo acepta URLs `https://{lang}.wikipedia.org/wiki/…` y luego el mismo resumen. `mock` devuelve textos fijos para fixtures conocidos (también por nombre) y `null` para el resto, sin red. Sin clave; timeout 10 s; `User-Agent` de `OSM_APP_USER_AGENT` o uno fijo de TravelMind; ~1 petición/s; caché en memoria. Cualquier fallo devuelve «sin extracto»: el enriquecimiento nunca bloquea una respuesta.
 
-El extracto se trata como dato no confiable: se sanea (sin caracteres de control, longitud acotada), se descarta si parece contener instrucciones y solo llega al modelo como línea `Extracto de Wikipedia:` del bloque de hechos. Se muestra en la UI con su fuente (`GET /places/:placeId/details` → `enrichment`) y como fuente «Wikipedia» en las respuestas de `ask_about_place`. El texto de Wikipedia está bajo licencia CC BY-SA: se enlaza siempre a la página original.
+El extracto se trata como dato no confiable: se sanea (sin caracteres de control, longitud acotada), se descarta si parece contener instrucciones y solo llega al modelo como línea `Extracto de Wikipedia:` del bloque de hechos. Se muestra en la UI con su fuente (`GET /places/:placeId/details` → `enrichment`) y como fuente «Wikipedia» en las respuestas de `ask_about_place`. El texto de Wikipedia está bajo licencia CC BY-SA: se enlaza siempre a la página original. Si el summary REST trae `thumbnail`, se expone en `enrichment.image` solo cuando la URL es HTTPS de `upload.wikimedia.org`, con atribución CC BY-SA; no se usan fotos de Google Places (siguen fuera de la máscara; ver ADR-0007).
+
+**Investigación acotada a viaje ([ADR-0017](./adr/0017-travel-scoped-free-research.md)).** El asistente puede enriquecer preguntas sobre cualquier categoría de lugar del destino con la cascada gratuita (Wikipedia → Wikidata → web del POI → allowlist de museos). No se usan motores SERP de pago ni scrapers de resultados de búsqueda en este corte; un híbrido queda diferido a un ADR posterior.
+
+### Enriquecimiento opcional con Wikidata
+
+`WIKIDATA_PROVIDER` acepta `mock` (por defecto) o `wikidata`. Resuelve la entidad vía URL de Wikipedia (`sites`+`titles`) o `wbsearchentities` por nombre. Lee claims acotados: P571 (inicio/fundación), P149 (estilo arquitectónico), P1435 (protección patrimonial), P84 (arquitecto). Formatea un extracto corto en español y enlaza `https://www.wikidata.org/wiki/Q…`. Sin clave; timeout 10 s; ~1 petición/s; caché en memoria. Fallos → `null` (nunca bloquea). El texto llega como `Extracto de Wikidata:` en la guía de lugar y como `wikidata` en `GET /places/:id/details`. Complementa el summary de Wikipedia en preguntas multipartitas (p. ej. arquitectura) sin inventar prosa.
+
+### Horarios de apertura (ADR-0015)
+
+`OPENING_HOURS_PROVIDER` acepta `mock` (por defecto) o `google`. Devuelve texto weekday + `openNow` opcional. `mock` cubre el Kyoto National Museum (lunes cerrado; resto 09:00–17:00) con `openNow: null`. `google` llama a Place Details (`regularOpeningHours` / `currentOpeningHours`) solo si el lugar es `provider=google`; exige `GOOGLE_MAPS_API_KEY`. El resultado va en `PlaceDetails.openingHours` y como `Horarios del proveedor:` en la guía de lugar, marcado como sujeto a cambio. El LLM no inventa horarios. Al generar el itinerario, `openingStatus` refleja `openNow` cuando es booleano; con `openNow: null` permanece `unknown`. Ante «si estuviera cerrado», la guía ejecuta `search_alternatives` sin aplicar cambios.
 
 ### Sitios oficiales de museos (allowlist)
 

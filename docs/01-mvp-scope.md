@@ -89,7 +89,7 @@ Criterios:
 - Transporte público en tiempo real o GTFS-RT.
 - Vuelos, hoteles, reservas, pagos y compra de entradas.
 - Meteorología y replanificación meteorológica.
-- RAG vectorial, embeddings y vector database.
+- Vector database externa / microservicio de embeddings (pgvector en el mismo PostgreSQL está permitido vía ADR-0023).
 - Multiagente autónomo.
 - Notificaciones push, correo y calendario.
 - Panel de administración.

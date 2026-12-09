@@ -6,9 +6,14 @@ export const defaultGroqModel = "openai/gpt-oss-20b";
 const geocodingProviderSchema = z.enum(["mock", "nominatim", "google"]);
 const placesProviderSchema = z.enum(["mock", "overpass", "google"]);
 const wikipediaProviderSchema = z.enum(["mock", "mediawiki"]);
+const wikidataProviderSchema = z.enum(["mock", "wikidata"]);
+const openingHoursProviderSchema = z.enum(["mock", "google"]);
 const officialSiteProviderSchema = z.enum(["mock", "http"]);
 const placeWebsiteProviderSchema = z.enum(["mock", "http"]);
 const routingProviderSchema = z.enum(["mock", "osrm", "valhalla", "google"]);
+const webSearchProviderSchema = z.enum(["mock", "tavily", "brave"]);
+const embeddingProviderSchema = z.enum(["mock"]);
+const topicPackProviderSchema = z.enum(["none", "fixture"]);
 
 export const defaultValhallaBaseUrl = "https://valhalla.bwnkl.de";
 
@@ -80,9 +85,43 @@ const envSchema = z
     GEOCODING_PROVIDER: geocodingProviderSchema.default("mock"),
     PLACES_PROVIDER: placesProviderSchema.default("mock"),
     WIKIPEDIA_PROVIDER: wikipediaProviderSchema.default("mock"),
+    WIKIDATA_PROVIDER: wikidataProviderSchema.default("mock"),
+    OPENING_HOURS_PROVIDER: openingHoursProviderSchema.default("mock"),
     OFFICIAL_SITE_PROVIDER: officialSiteProviderSchema.default("mock"),
     PLACE_WEBSITE_PROVIDER: placeWebsiteProviderSchema.default("mock"),
     ROUTING_PROVIDER: routingProviderSchema.default("mock"),
+    WEB_SEARCH_PROVIDER: webSearchProviderSchema.default("mock"),
+    TAVILY_API_KEY: z.string().default(""),
+    BRAVE_SEARCH_API_KEY: z.string().default(""),
+    EMBEDDING_PROVIDER: embeddingProviderSchema.default("mock"),
+    TOPIC_PACK_PROVIDER: topicPackProviderSchema.default("none"),
+    KNOWLEDGE_WORKER_ENABLED: envBoolean.default(true),
+    KNOWLEDGE_WORKER_POLL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(2_000),
+    KNOWLEDGE_MAX_SEARCHES_PER_BUILD: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(8),
+    KNOWLEDGE_MAX_PAGES_PER_ENTITY: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(3),
+    KNOWLEDGE_MAX_CHUNKS_PER_DOCUMENT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(8),
+    KNOWLEDGE_PROVIDER_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(10_000),
+    KNOWLEDGE_MAX_JOB_ATTEMPTS: z.coerce.number().int().min(1).default(3),
     VALHALLA_BASE_URL: z
       .string()
       .default(defaultValhallaBaseUrl)
@@ -166,13 +205,36 @@ const envSchema = z
     const needsGoogleKey =
       value.GEOCODING_PROVIDER === "google" ||
       value.PLACES_PROVIDER === "google" ||
-      value.ROUTING_PROVIDER === "google";
+      value.ROUTING_PROVIDER === "google" ||
+      value.OPENING_HOURS_PROVIDER === "google";
     if (needsGoogleKey && value.GOOGLE_MAPS_API_KEY.trim().length === 0) {
       context.addIssue({
         code: "custom",
         path: ["GOOGLE_MAPS_API_KEY"],
         message:
-          "Required when geocoding, places or routing uses Google Maps Platform.",
+          "Required when geocoding, places, routing or opening hours uses Google Maps Platform.",
+      });
+    }
+
+    if (
+      value.WEB_SEARCH_PROVIDER === "tavily" &&
+      value.TAVILY_API_KEY.trim().length === 0
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["TAVILY_API_KEY"],
+        message: "Required when WEB_SEARCH_PROVIDER=tavily.",
+      });
+    }
+
+    if (
+      value.WEB_SEARCH_PROVIDER === "brave" &&
+      value.BRAVE_SEARCH_API_KEY.trim().length === 0
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["BRAVE_SEARCH_API_KEY"],
+        message: "Required when WEB_SEARCH_PROVIDER=brave.",
       });
     }
 
