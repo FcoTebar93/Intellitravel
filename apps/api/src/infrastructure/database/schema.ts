@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   doublePrecision,
   index,
   integer,
@@ -17,6 +18,39 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+
+/** pgvector column (ADR-0023). Driver format: `[0.1,0.2,...]`. */
+export const EMBEDDING_DIMENSIONS = 64;
+
+const vector = customType<{
+  data: number[];
+  driverData: string;
+  config: { dimensions: number };
+}>({
+  dataType(config) {
+    return `vector(${config?.dimensions ?? EMBEDDING_DIMENSIONS})`;
+  },
+  toDriver(value: number[]): string {
+    return `[${value.join(",")}]`;
+  },
+  fromDriver(value: unknown): number[] {
+    if (Array.isArray(value)) {
+      return value.map((entry) => Number(entry));
+    }
+    if (typeof value !== "string") {
+      return [];
+    }
+    const trimmed = value.trim();
+    if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
+      return [];
+    }
+    return trimmed
+      .slice(1, -1)
+      .split(",")
+      .map((part) => Number.parseFloat(part.trim()))
+      .filter((n) => Number.isFinite(n));
+  },
+});
 
 export const trips = pgTable(
   "trips",
@@ -308,4 +342,394 @@ export const pendingItineraryProposals = pgTable(
       .notNull()
       .defaultNow(),
   },
+);
+
+/** Real-world entities (destination, neighborhood, theme) or POI projections. */
+export const knowledgeEntities = pgTable(
+  "knowledge_entities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entityType: text("entity_type", {
+      enum: [
+        "destination",
+        "neighborhood",
+        "theme",
+        "place",
+        "attraction",
+        "other",
+      ],
+    }).notNull(),
+    canonicalName: text("canonical_name").notNull(),
+    description: text("description"),
+    address: text("address"),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    placeId: uuid("place_id").references(() => places.id, {
+      onDelete: "set null",
+    }),
+    externalIds: jsonb("external_ids")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("knowledge_entities_place_id_idx").on(table.placeId),
+    index("knowledge_entities_canonical_name_idx").on(table.canonicalName),
+    check(
+      "knowledge_entities_type",
+      sql`${table.entityType} in ('destination', 'neighborhood', 'theme', 'place', 'attraction', 'other')`,
+    ),
+  ],
+);
+
+export const tripKnowledge = pgTable(
+  "trip_knowledge",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => knowledgeEntities.id, { onDelete: "cascade" }),
+    relevance: doublePrecision("relevance").notNull().default(1),
+    knowledgeRole: text("knowledge_role", {
+      enum: ["destination", "itinerary_place", "interest_topic", "context"],
+    }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("trip_knowledge_trip_entity_unique").on(
+      table.tripId,
+      table.entityId,
+    ),
+    index("trip_knowledge_trip_id_idx").on(table.tripId),
+    index("trip_knowledge_entity_id_idx").on(table.entityId),
+    check(
+      "trip_knowledge_role",
+      sql`${table.knowledgeRole} in ('destination', 'itinerary_place', 'interest_topic', 'context')`,
+    ),
+  ],
+);
+
+export const knowledgeSources = pgTable(
+  "knowledge_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(),
+    sourceType: text("source_type", {
+      enum: [
+        "wikipedia",
+        "wikidata",
+        "official_site",
+        "place_website",
+        "web_search",
+        "places_provider",
+        "other",
+      ],
+    }).notNull(),
+    url: text("url"),
+    canonicalUrl: text("canonical_url"),
+    domain: text("domain"),
+    title: text("title"),
+    retrievedAt: timestamp("retrieved_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    lastVerifiedAt: timestamp("last_verified_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    reliability: doublePrecision("reliability").notNull().default(0.5),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+  },
+  (table) => [
+    index("knowledge_sources_canonical_url_idx").on(table.canonicalUrl),
+    index("knowledge_sources_provider_idx").on(table.provider),
+    check(
+      "knowledge_sources_type",
+      sql`${table.sourceType} in ('wikipedia', 'wikidata', 'official_site', 'place_website', 'web_search', 'places_provider', 'other')`,
+    ),
+  ],
+);
+
+export const knowledgeDocuments = pgTable(
+  "knowledge_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id").references(() => knowledgeEntities.id, {
+      onDelete: "set null",
+    }),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => knowledgeSources.id, { onDelete: "restrict" }),
+    documentType: text("document_type", {
+      enum: [
+        "destination_overview",
+        "historical_context",
+        "cultural_information",
+        "restaurant_information",
+        "museum_information",
+        "practical_information",
+        "opening_hours",
+        "exhibitions",
+        "events",
+        "transportation",
+        "topic_research",
+      ],
+    }).notNull(),
+    title: text("title").notNull(),
+    content: text("content").notNull(),
+    language: text("language").notNull().default("es"),
+    contentHash: text("content_hash").notNull(),
+    contentOrigin: text("content_origin", {
+      enum: ["extracted", "normalized", "llm_synthesis"],
+    })
+      .notNull()
+      .default("extracted"),
+    retrievedAt: timestamp("retrieved_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    lastVerifiedAt: timestamp("last_verified_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    expiresAt: timestamp("expires_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("knowledge_documents_trip_hash_unique").on(
+      table.tripId,
+      table.contentHash,
+    ),
+    index("knowledge_documents_trip_id_idx").on(table.tripId),
+    index("knowledge_documents_entity_id_idx").on(table.entityId),
+    index("knowledge_documents_source_id_idx").on(table.sourceId),
+    index("knowledge_documents_type_idx").on(table.documentType),
+    check(
+      "knowledge_documents_type",
+      sql`${table.documentType} in ('destination_overview', 'historical_context', 'cultural_information', 'restaurant_information', 'museum_information', 'practical_information', 'opening_hours', 'exhibitions', 'events', 'transportation', 'topic_research')`,
+    ),
+    check(
+      "knowledge_documents_origin",
+      sql`${table.contentOrigin} in ('extracted', 'normalized', 'llm_synthesis')`,
+    ),
+  ],
+);
+
+export const knowledgeChunks = pgTable(
+  "knowledge_chunks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => knowledgeDocuments.id, { onDelete: "cascade" }),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id").references(() => knowledgeEntities.id, {
+      onDelete: "set null",
+    }),
+    content: text("content").notNull(),
+    chunkIndex: integer("chunk_index").notNull(),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+    embeddingModel: text("embedding_model").notNull().default("mock-hash-v1"),
+    tokenCount: integer("token_count").notNull().default(0),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("knowledge_chunks_document_index_unique").on(
+      table.documentId,
+      table.chunkIndex,
+    ),
+    index("knowledge_chunks_trip_id_idx").on(table.tripId),
+    index("knowledge_chunks_entity_id_idx").on(table.entityId),
+    index("knowledge_chunks_document_id_idx").on(table.documentId),
+  ],
+);
+
+export const knowledgeBuilds = pgTable(
+  "knowledge_builds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    status: text("status", {
+      enum: [
+        "pending",
+        "building",
+        "completed",
+        "partially_completed",
+        "failed",
+      ],
+    })
+      .notNull()
+      .default("pending"),
+    buildType: text("build_type", {
+      enum: ["full", "destination", "incremental", "entity_rebuild"],
+    }).notNull(),
+    itineraryVersion: integer("itinerary_version"),
+    startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }),
+    completedAt: timestamp("completed_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    error: text("error"),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("knowledge_builds_trip_id_idx").on(table.tripId),
+    index("knowledge_builds_status_idx").on(table.status),
+    check(
+      "knowledge_builds_status",
+      sql`${table.status} in ('pending', 'building', 'completed', 'partially_completed', 'failed')`,
+    ),
+    check(
+      "knowledge_builds_type",
+      sql`${table.buildType} in ('full', 'destination', 'incremental', 'entity_rebuild')`,
+    ),
+  ],
+);
+
+export const knowledgeJobs = pgTable(
+  "knowledge_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    buildId: uuid("build_id")
+      .notNull()
+      .references(() => knowledgeBuilds.id, { onDelete: "cascade" }),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    jobType: text("job_type", {
+      enum: [
+        "destination_research",
+        "place_research",
+        "unlink_place",
+        "interest_research",
+      ],
+    }).notNull(),
+    targetEntityId: uuid("target_entity_id").references(
+      () => knowledgeEntities.id,
+      { onDelete: "set null" },
+    ),
+    targetPlaceId: uuid("target_place_id").references(() => places.id, {
+      onDelete: "set null",
+    }),
+    status: text("status", {
+      enum: ["pending", "running", "completed", "failed"],
+    })
+      .notNull()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextRetryAt: timestamp("next_retry_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    error: text("error"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("knowledge_jobs_idempotency_unique").on(table.idempotencyKey),
+    index("knowledge_jobs_build_id_idx").on(table.buildId),
+    index("knowledge_jobs_trip_id_idx").on(table.tripId),
+    index("knowledge_jobs_status_idx").on(table.status),
+    check(
+      "knowledge_jobs_type",
+      sql`${table.jobType} in ('destination_research', 'place_research', 'unlink_place', 'interest_research')`,
+    ),
+    check(
+      "knowledge_jobs_status",
+      sql`${table.status} in ('pending', 'running', 'completed', 'failed')`,
+    ),
+  ],
+);
+
+export const knowledgeOutbox = pgTable(
+  "knowledge_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    eventType: text("event_type", {
+      enum: [
+        "TripCreated",
+        "ItineraryPlaceAdded",
+        "ItineraryPlaceRemoved",
+        "ItineraryPlaceUpdated",
+        "TripDestinationChanged",
+        "TripInterestsChanged",
+        "ItineraryGenerated",
+      ],
+    }).notNull(),
+    payload: jsonb("payload")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    processedAt: timestamp("processed_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("knowledge_outbox_trip_id_idx").on(table.tripId),
+    index("knowledge_outbox_unprocessed_idx").on(table.processedAt),
+    check(
+      "knowledge_outbox_event_type",
+      sql`${table.eventType} in ('TripCreated', 'ItineraryPlaceAdded', 'ItineraryPlaceRemoved', 'ItineraryPlaceUpdated', 'TripDestinationChanged', 'TripInterestsChanged', 'ItineraryGenerated')`,
+    ),
+  ],
 );
