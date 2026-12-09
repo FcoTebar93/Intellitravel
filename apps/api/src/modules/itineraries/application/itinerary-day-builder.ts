@@ -29,6 +29,8 @@ export interface PlannedDayStop {
   place: Place;
   visitMinutes: number;
   reason: string;
+  /** From OpeningHoursProvider.openNow when known; defaults to unknown. */
+  openingStatus?: ItineraryStop["openingStatus"];
 }
 
 /** Shared across days so a 429 stops further routing calls in this generation. */
@@ -60,7 +62,7 @@ export async function buildItineraryDay(
       position: index + 1,
       estimatedVisitMinutes: candidate.visitMinutes,
       reason: candidate.reason,
-      openingStatus: "unknown",
+      openingStatus: candidate.openingStatus ?? "unknown",
       place: {
         id: candidate.place.id,
         provider: candidate.place.provider,

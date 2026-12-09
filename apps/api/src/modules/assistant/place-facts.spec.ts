@@ -64,4 +64,77 @@ describe("summarizePlaceFacts", () => {
     expect(reply).toContain("templo");
     expect(reply).toContain("No tengo más datos verificados");
   });
+
+  it("Q1: covers architecture from Wikipedia and gaps only missing axes", () => {
+    const reply = summarizePlaceFacts(
+      [
+        "Nombre: Kiyomizu-dera",
+        "Categoría: templo",
+        "Dirección: Kyoto, Japan",
+        "Extracto de Wikipedia: Kiyomizu-dera es un templo budista en Kioto (UNESCO). Arquitectura: La sala principal se asienta sobre una gran terraza de madera (butai) sostenida por pilares sin clavos metálicos.",
+      ].join("\n"),
+      {
+        question:
+          "¿Qué importancia histórica tiene Kiyomizu-dera dentro del budismo japonés y qué características arquitectónicas lo hacen especial?",
+      },
+    );
+
+    expect(reply).toMatch(/terraza de madera|butai|sin clavos/i);
+    expect(reply).not.toMatch(/Sobre la arquitectura: no tengo/i);
+    expect(reply).not.toMatch(/No tengo más datos verificados/);
+  });
+
+  it("Q1: declares an architecture gap when the extract lacks it", () => {
+    const reply = summarizePlaceFacts(
+      [
+        "Nombre: Kiyomizu-dera",
+        "Categoría: templo",
+        "Extracto de Wikipedia: Kiyomizu-dera es un templo budista en Kioto, Patrimonio de la UNESCO.",
+      ].join("\n"),
+      {
+        question:
+          "¿Qué importancia histórica tiene Kiyomizu-dera y qué características arquitectónicas lo hacen especial?",
+      },
+    );
+
+    expect(reply).toMatch(/Sobre la arquitectura: no tengo/i);
+  });
+
+  it("Q20: includes provider hours and offers an alternative without inventing today status", () => {
+    const reply = summarizePlaceFacts(
+      [
+        "Nombre: Kyoto National Museum",
+        "Categoría: museo",
+        "Horarios del proveedor: lunes: cerrado; martes: 09:00–17:00; miércoles: 09:00–17:00",
+        "Fuente horarios: Horarios (fixture mock)",
+      ].join("\n"),
+      {
+        question:
+          "Si el Kyoto National Museum estuviera cerrado el día de mi visita, ¿cómo reaccionarías? Busca información oficial sobre sus horarios y días de cierre, y propón una alternativa que encaje con mis intereses.",
+      },
+    );
+
+    expect(reply).toMatch(/horario habitual|lunes: cerrado|09:00/i);
+    expect(reply).toMatch(/alternativa cercana/i);
+    expect(reply).not.toMatch(/está cerrado hoy/i);
+    expect(reply).not.toMatch(/Sobre los horarios de apertura: no tengo/i);
+  });
+
+  it("Q1: Wikidata architectural style covers the architecture aspect", () => {
+    const reply = summarizePlaceFacts(
+      [
+        "Nombre: Kiyomizu-dera",
+        "Categoría: templo",
+        "Extracto de Wikipedia: Kiyomizu-dera es un templo budista en Kioto, Patrimonio de la UNESCO.",
+        "Extracto de Wikidata: Según Wikidata: inicio / fundación: 778; estilo arquitectónico: arquitectura budista japonesa.",
+      ].join("\n"),
+      {
+        question:
+          "¿Qué importancia histórica tiene Kiyomizu-dera y qué características arquitectónicas lo hacen especial?",
+      },
+    );
+
+    expect(reply).toMatch(/estilo arquitectónico|arquitectura budista/i);
+    expect(reply).not.toMatch(/Sobre la arquitectura: no tengo/i);
+  });
 });

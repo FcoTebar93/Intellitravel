@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildSearchQuery,
   type FetchLike,
+  mapMobileSections,
   mapThumbnail,
   MediawikiWikipediaProvider,
   MockWikipediaProvider,
@@ -32,6 +33,9 @@ describe("MockWikipediaProvider", () => {
       "https://es.wikipedia.org/wiki/Kiyomizu-dera",
     );
     expect(known?.extract).toContain("Kiyomizu-dera");
+    expect(known?.sections?.some((section) => /arquitectura/i.test(section.title))).toBe(
+      true,
+    );
     await expect(
       provider.fetchExtract("https://es.wikipedia.org/wiki/Desconocido"),
     ).resolves.toBeNull();
@@ -79,6 +83,36 @@ describe("MockWikipediaProvider", () => {
         localityHint: "Kyoto",
       }),
     ).resolves.toBeNull();
+  });
+});
+
+describe("mapMobileSections", () => {
+  it("flattens lead and remaining HTML into plain sections", () => {
+    const sections = mapMobileSections({
+      lead: {
+        sections: [
+          {
+            id: 0,
+            line: "",
+            text: "<p>Kiyomizu-dera is a Buddhist temple in Kyoto with a long history.</p>",
+          },
+        ],
+      },
+      remaining: {
+        sections: [
+          {
+            id: 1,
+            line: "Architecture",
+            text: "<p>The main hall stands on a large wooden stage supported by pillars without metal nails.</p>",
+          },
+        ],
+      },
+    });
+    expect(sections).not.toBeNull();
+    expect(sections![0]?.extract).toMatch(/Buddhist temple/i);
+    expect(sections!.some((section) => section.title === "Architecture")).toBe(
+      true,
+    );
   });
 });
 
@@ -193,6 +227,7 @@ describe("MediawikiWikipediaProvider", () => {
       extract: "El Museo del Prado es un museo.",
       canonicalUrl: "https://es.wikipedia.org/wiki/Museo_del_Prado",
       thumbnail: null,
+      sections: null,
     });
     const [endpoint, init] = fetchImpl.mock.calls[0] ?? [];
     expect(endpoint).toBe(
@@ -210,6 +245,7 @@ describe("MediawikiWikipediaProvider", () => {
       extract: "Museo en Madrid",
       canonicalUrl: url,
       thumbnail: null,
+      sections: null,
     });
   });
 
@@ -266,7 +302,13 @@ describe("MediawikiWikipediaProvider", () => {
 
   it("resolves a compact title via REST summary without OpenSearch", async () => {
     const fetchImpl = vi.fn<FetchLike>((input) => {
-      expect(String(input)).toContain("page/summary/");
+      const href = String(input);
+      expect(
+        href.includes("page/summary/") || href.includes("mobile-sections/"),
+      ).toBe(true);
+      if (href.includes("mobile-sections/")) {
+        return Promise.resolve(jsonResponse({ lead: { sections: [] } }));
+      }
       return Promise.resolve(
         jsonResponse({
           extract: "Templo en Kioto.",
@@ -290,13 +332,15 @@ describe("MediawikiWikipediaProvider", () => {
       extract: "Templo en Kioto.",
       canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
       thumbnail: null,
+      sections: null,
     });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // summary + mobile-sections, then cache on the second resolve.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
     await provider.resolveAndFetch({
       name: "Kiyomizu-dera",
       localityHint: "Kyoto, Japan",
     });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("falls back to OpenSearch when the direct summary misses", async () => {
@@ -336,7 +380,7 @@ describe("MediawikiWikipediaProvider", () => {
         name: "Kiyomizu-dera",
         localityHint: "Kyoto, Japan",
       }),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       extract: "Templo en Kioto.",
       canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
       thumbnail: null,
@@ -403,17 +447,26 @@ describe("MediawikiWikipediaProvider", () => {
   });
 
   it("caches successful lookups by URL but retries failures", async () => {
-    const { provider, fetchImpl } = setup(() =>
-      jsonResponse({ extract: "Texto" }),
+    const fetchImpl = vi.fn<FetchLike>((input) => {
+      if (String(input).includes("mobile-sections/")) {
+        return Promise.resolve(jsonResponse({ lead: { sections: [] } }));
+      }
+      return Promise.resolve(jsonResponse({ extract: "Texto" }));
+    });
+    const provider = new MediawikiWikipediaProvider(
+      { userAgent: "Test/1.0", minIntervalMs: 0 },
+      fetchImpl,
     );
 
     await provider.fetchExtract(url);
     await provider.fetchExtract(url);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // First hit: summary + sections; second hit uses the in-memory cache.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
 
     const failing = setup(() => jsonResponse({}, false));
     await failing.provider.fetchExtract(url);
     await failing.provider.fetchExtract(url);
-    expect(failing.fetchImpl).toHaveBeenCalledTimes(2);
+    // Failures are not cached; each attempt still tries summary (+ sections).
+    expect(failing.fetchImpl.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -101,6 +101,8 @@ function setup(options: {
   places?: Place[];
   routing?: RoutingProvider;
   model?: LanguageModel;
+  /** When set, maps place name → openNow for openingStatus sync. */
+  openNowByName?: ReadonlyMap<string, boolean | null>;
 }) {
   const trip = options.trip ?? buildTrip();
   const search = vi.fn<
@@ -123,12 +125,32 @@ function setup(options: {
   };
   const repository = new InMemoryItineraries();
   const routing = options.routing ?? new MockRoutingProvider();
+  const openNowByName = options.openNowByName;
   const useCase = new GenerateItinerary(
     new GetTrip(trips, geocoding),
     new SearchPlaces(placesProvider, new PlaceCatalog()),
     routing,
     repository,
     options.model ?? new MockLanguageModel(),
+    {
+      provider: "mock",
+      fetchHours: async (query) => {
+        if (openNowByName === undefined) {
+          return null;
+        }
+        const openNow = openNowByName.get(query.name);
+        if (openNow === undefined) {
+          return null;
+        }
+        return {
+          weekdayText: ["lunes: 09:00–17:00"],
+          openNow,
+          sourceLabel: "test",
+          sourceUrl: null,
+          fetchedAt: "2026-01-01T00:00:00.000Z",
+        };
+      },
+    },
   );
 
   return { useCase, search, repository, trip };
@@ -285,6 +307,30 @@ describe("GenerateItinerary", () => {
         .every((s) => s.openingStatus === "unknown"),
     ).toBe(true);
     expect(repository.saved[0]?.places).toHaveLength(8);
+  });
+
+  it("syncs openingStatus from provider openNow when generating", async () => {
+    const places = museums(2);
+    const first = places[0];
+    const second = places[1];
+    if (first === undefined || second === undefined) {
+      throw new Error("expected two museums");
+    }
+    const { useCase } = setup({
+      trip: buildTrip({ durationDays: 1 }),
+      places,
+      openNowByName: new Map([
+        [first.name, true],
+        [second.name, false],
+      ]),
+    });
+
+    const result = await useCase.execute("id", noInstructions);
+    const statuses = result.days.flatMap((day) =>
+      day.stops.map((stop) => [stop.place.name, stop.openingStatus] as const),
+    );
+    expect(statuses).toContainEqual([first.name, "reported_open"]);
+    expect(statuses).toContainEqual([second.name, "reported_closed"]);
   });
 
   it("stops further routing after a rate limit and warns", async () => {

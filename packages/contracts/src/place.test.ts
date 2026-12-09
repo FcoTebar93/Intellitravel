@@ -62,6 +62,8 @@ describe("place contracts", () => {
         enrichment: null,
         officialSite: null,
         websitePage: null,
+        wikidata: null,
+        openingHours: null,
       }).enrichment,
     ).toBeNull();
     const enrichment = {
@@ -82,6 +84,8 @@ describe("place contracts", () => {
         enrichment,
         officialSite: null,
         websitePage: null,
+        wikidata: null,
+        openingHours: null,
       }).enrichment?.image?.url,
     ).toMatch(/upload\.wikimedia\.org/);
     expect(() =>

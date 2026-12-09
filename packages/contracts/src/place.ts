@@ -108,12 +108,28 @@ export const placeEnrichmentSchema = z.object({
   image: placeImageSchema.nullable().optional(),
 });
 
+/**
+ * Provider-reported opening hours (ADR-0015). Never invent; `openNow` may be
+ * null when the source does not state live status.
+ */
+export const placeOpeningHoursSchema = z.object({
+  weekdayText: z.array(z.string().min(1).max(160)).max(7),
+  openNow: z.boolean().nullable(),
+  sourceLabel: z.string().min(1).max(80),
+  sourceUrl: z.url().nullable(),
+  fetchedAt: z.iso.datetime().nullable(),
+});
+
 export const placeDetailsSchema = placeSchema.extend({
   enrichment: placeEnrichmentSchema.nullable(),
   /** Optional scrape of an allowlisted official museum page (exhibitions, etc.). */
   officialSite: placeEnrichmentSchema.nullable(),
   /** Optional scrape of the place's own `website` URL (ADR-0010). */
   websitePage: placeEnrichmentSchema.nullable(),
+  /** Optional structured Wikidata claims (architecture, inception, heritage). */
+  wikidata: placeEnrichmentSchema.nullable(),
+  /** Optional weekday hours from Places / mock (ADR-0015). */
+  openingHours: placeOpeningHoursSchema.nullable(),
 });
 
 export type PlaceProviderName = z.infer<typeof placeProviderSchema>;
@@ -121,6 +137,7 @@ export type PlaceCategory = z.infer<typeof placeCategorySchema>;
 export type Place = z.infer<typeof placeSchema>;
 export type PlaceImage = z.infer<typeof placeImageSchema>;
 export type PlaceEnrichment = z.infer<typeof placeEnrichmentSchema>;
+export type PlaceOpeningHours = z.infer<typeof placeOpeningHoursSchema>;
 export type PlaceDetails = z.infer<typeof placeDetailsSchema>;
 export type PlaceSearchQuery = z.infer<typeof placeSearchQuerySchema>;
 export type PlaceSearchResponse = z.infer<typeof placeSearchResponseSchema>;

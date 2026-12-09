@@ -4,6 +4,7 @@ import type {
   PlaceDetails,
   PlaceEnrichment,
   PlaceImage,
+  PlaceOpeningHours,
 } from "@travelmind/contracts";
 import {
   containsInjection,
@@ -11,11 +12,16 @@ import {
 } from "../../assistant/place-facts.js";
 import {
   OFFICIAL_SITE_PROVIDER,
+  OPENING_HOURS_PROVIDER,
   PLACE_WEBSITE_PROVIDER,
+  WIKIDATA_PROVIDER,
   WIKIPEDIA_PROVIDER,
 } from "../places.tokens.js";
 import type { OfficialSiteProvider } from "../official-site-provider.js";
+import type { OpeningHoursProvider } from "../opening-hours-provider.js";
 import type { PlaceWebsiteProvider } from "../place-website-provider.js";
+import type { WikidataProvider } from "../wikidata-provider.js";
+import { composeWikipediaExtractForQuestion } from "../../assistant/question-aspects.js";
 import type {
   WikipediaExtract,
   WikipediaProvider,
@@ -23,6 +29,7 @@ import type {
 import { GetPlace } from "./get-place.js";
 
 export const wikipediaLabel = "Wikipedia";
+export const wikidataLabel = "Wikidata";
 const maxExtractLength = 2000;
 const wikipediaImageAttribution =
   "Imagen: Wikipedia / Wikimedia Commons (CC BY-SA).";
@@ -30,6 +37,10 @@ const wikipediaImageAttribution =
 export interface PlaceEnrichOptions {
   /** City/destination hint for Wikipedia search when `wikipediaUrl` is absent. */
   localityHint?: string | null;
+  /** Traveler question: used to pull matching Wikipedia sections (multipart asks). */
+  question?: string | null;
+  /** Wikipedia page URL when already resolved in this turn. */
+  wikipediaUrl?: string | null;
 }
 
 @Injectable()
@@ -37,6 +48,9 @@ export class GetPlaceDetails {
   constructor(
     @Inject(GetPlace) private readonly getPlace: GetPlace,
     @Inject(WIKIPEDIA_PROVIDER) private readonly wikipedia: WikipediaProvider,
+    @Inject(WIKIDATA_PROVIDER) private readonly wikidata: WikidataProvider,
+    @Inject(OPENING_HOURS_PROVIDER)
+    private readonly openingHoursProvider: OpeningHoursProvider,
     @Inject(OFFICIAL_SITE_PROVIDER)
     private readonly officialSites: OfficialSiteProvider,
     @Inject(PLACE_WEBSITE_PROVIDER)
@@ -49,12 +63,28 @@ export class GetPlaceDetails {
   ): Promise<PlaceDetails> {
     const place = this.getPlace.execute(placeId);
     const localityHint = options.localityHint ?? place.address ?? null;
-    const [enrichment, officialSite, websitePage] = await Promise.all([
-      this.enrich(place, { localityHint }),
-      this.enrichOfficialSite(place),
-      this.enrichWebsite(place),
-    ]);
-    return { ...place, enrichment, officialSite, websitePage };
+    const enrichment = await this.enrich(place, {
+      localityHint,
+      question: options.question,
+    });
+    const [officialSite, websitePage, wikidata, openingHours] =
+      await Promise.all([
+        this.enrichOfficialSite(place),
+        this.enrichWebsite(place),
+        this.enrichWikidata(place, {
+          localityHint,
+          wikipediaUrl: enrichment?.sourceUrl ?? place.wikipediaUrl,
+        }),
+        this.enrichOpeningHours(place),
+      ]);
+    return {
+      ...place,
+      enrichment,
+      officialSite,
+      websitePage,
+      wikidata,
+      openingHours,
+    };
   }
 
   /**
@@ -83,8 +113,16 @@ export class GetPlaceDetails {
         return null;
       }
 
-      const extract =
-        found === null ? "" : sanitizeFactText(found.extract, maxExtractLength);
+      const composed =
+        found === null
+          ? ""
+          : composeWikipediaExtractForQuestion(
+              found.extract,
+              found.sections,
+              options.question,
+              maxExtractLength,
+            );
+      const extract = sanitizeFactText(composed, maxExtractLength);
       const sourceUrl = found?.canonicalUrl ?? place.wikipediaUrl ?? null;
       if (sourceUrl === null) {
         return null;
@@ -110,6 +148,62 @@ export class GetPlaceDetails {
         sourceLabel: wikipediaLabel,
         fetchedAt: new Date().toISOString(),
         image: placeImageFromWikipedia(found),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Optional weekday hours from Places / mock (ADR-0015). Never invents.
+   */
+  async enrichOpeningHours(
+    place: Pick<Place, "name" | "provider" | "providerPlaceId">,
+  ): Promise<PlaceOpeningHours | null> {
+    try {
+      return await this.openingHoursProvider.fetchHours({
+        name: place.name,
+        providerPlaceId: place.providerPlaceId,
+        provider: place.provider,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Optional structured Wikidata claims (inception, architectural style…).
+   * Prefer resolving via Wikipedia URL when present. Never throws.
+   */
+  async enrichWikidata(
+    place: Pick<Place, "name" | "address" | "wikipediaUrl">,
+    options: PlaceEnrichOptions = {},
+  ): Promise<PlaceEnrichment | null> {
+    try {
+      const found = await this.wikidata.resolveAndFetch({
+        name: place.name,
+        localityHint: options.localityHint ?? place.address,
+        wikipediaUrl: options.wikipediaUrl ?? place.wikipediaUrl,
+      });
+      if (found === null) {
+        return null;
+      }
+      const extract = sanitizeFactText(found.extract, maxExtractLength);
+      if (extract.length === 0 || containsInjection(extract)) {
+        return {
+          extract: null,
+          sourceUrl: found.entityUrl,
+          sourceLabel: wikidataLabel,
+          fetchedAt: null,
+          image: null,
+        };
+      }
+      return {
+        extract,
+        sourceUrl: found.entityUrl,
+        sourceLabel: wikidataLabel,
+        fetchedAt: new Date().toISOString(),
+        image: null,
       };
     } catch {
       return null;

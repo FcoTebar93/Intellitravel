@@ -1,4 +1,9 @@
 import type { PlaceCategory } from "@travelmind/contracts";
+import {
+  aspectGapSentence,
+  aspectHasEvidence,
+  detectQuestionAspects,
+} from "./question-aspects.js";
 
 /**
  * Place facts are rendered as `Clave: valor` lines. Everything in them comes
@@ -39,6 +44,16 @@ export function containsInjection(value: string): boolean {
 /** True when a model reply states that the available facts are not enough. */
 export function declaresInsufficiency(reply: string): boolean {
   return insufficiencyPattern.test(reply);
+}
+
+/**
+ * Hypothetical «si estuviera cerrado…» (Q20): hours + alternative, without
+ * inventing that the place is closed on the visit day.
+ */
+export function asksClosedHypothetical(question: string): boolean {
+  return /cerrad|si (?:el|la|ese|esa).{0,40}cerrad|estuviera cerrado/i.test(
+    question,
+  );
 }
 
 /** Decodes common HTML entities before treating text as plain facts. */
@@ -103,6 +118,9 @@ export interface PlaceFactsSource {
   tags: readonly string[];
   attribution: string | null;
   sourceUrl: string | null;
+  /** When known (catalog Place); used for Google opening-hours lookup. */
+  provider?: "mock" | "osm" | "google";
+  providerPlaceId?: string | null;
   website?: string | null;
   wikipediaUrl: string | null;
   /** Optional Wikipedia summary: untrusted text, sanitized when rendered. */
@@ -115,6 +133,15 @@ export interface PlaceFactsSource {
   websitePageExtract?: string | null;
   websitePageUrl?: string | null;
   websitePageLabel?: string | null;
+  /** Optional structured Wikidata claims. */
+  wikidataExtract?: string | null;
+  wikidataUrl?: string | null;
+  wikidataLabel?: string | null;
+  /** Optional weekday hours from Places / mock (ADR-0015). */
+  openingHoursText?: string | null;
+  openingHoursSourceLabel?: string | null;
+  openingHoursSourceUrl?: string | null;
+  openingHoursOpenNow?: boolean | null;
 }
 
 const maxExtractFactLength = 1200;
@@ -185,6 +212,44 @@ export function buildPlaceFacts(place: PlaceFactsSource): string {
     if (extract.length > 0 && !containsInjection(extract)) {
       lines.push(`Extracto de la web del lugar: ${extract}`);
     }
+  }
+  if (place.wikidataUrl) {
+    lines.push(`Wikidata: ${sanitizeFactText(place.wikidataUrl, 300)}`);
+  }
+  if (place.wikidataLabel) {
+    lines.push(
+      `Fuente Wikidata: ${sanitizeFactText(place.wikidataLabel, 120)}`,
+    );
+  }
+  if (place.wikidataExtract) {
+    const extract = sanitizeFactText(
+      place.wikidataExtract,
+      maxExtractFactLength,
+    );
+    if (extract.length > 0 && !containsInjection(extract)) {
+      lines.push(`Extracto de Wikidata: ${extract}`);
+    }
+  }
+  if (place.openingHoursText) {
+    const hours = sanitizeFactText(place.openingHoursText, maxExtractFactLength);
+    if (hours.length > 0 && !containsInjection(hours)) {
+      lines.push(`Horarios del proveedor: ${hours}`);
+    }
+  }
+  if (place.openingHoursSourceLabel) {
+    lines.push(
+      `Fuente horarios: ${sanitizeFactText(place.openingHoursSourceLabel, 120)}`,
+    );
+  }
+  if (place.openingHoursSourceUrl) {
+    lines.push(
+      `URL horarios: ${sanitizeFactText(place.openingHoursSourceUrl, 300)}`,
+    );
+  }
+  if (place.openingHoursOpenNow === true) {
+    lines.push("Estado reportado ahora: abierto (según el proveedor).");
+  } else if (place.openingHoursOpenNow === false) {
+    lines.push("Estado reportado ahora: cerrado (según el proveedor).");
   }
 
   return lines.join("\n");
@@ -338,6 +403,8 @@ function summarizeSinglePlaceFacts(
     return value === null || value === redacted ? null : value;
   };
   const wikipedia = extract("Extracto de Wikipedia");
+  const wikidata = extract("Extracto de Wikidata");
+  const openingHours = extract("Horarios del proveedor");
   const websiteRaw = extract("Extracto de la web del lugar");
   const websitePage =
     websiteRaw !== null && looksLikeProse(websiteRaw) ? websiteRaw : null;
@@ -363,7 +430,12 @@ function summarizeSinglePlaceFacts(
 
   const parts: string[] = [];
 
-  if (preferred === "official" && official !== null) {
+  const askedAspects =
+    question !== undefined ? detectQuestionAspects(question) : [];
+  const hoursAsked = askedAspects.some((aspect) => aspect.id === "hours");
+
+  // Hours questions must not collapse into the exhibitions-only short path.
+  if (preferred === "official" && official !== null && !hoursAsked) {
     parts.push(
       `En ${name} (${category}), según su sitio oficial, figuran estas exposiciones o muestras: ${withoutTrailingPunctuation(truncateAtSentence(official, maxSummaryExtractLength))}.`,
     );
@@ -380,12 +452,62 @@ function summarizeSinglePlaceFacts(
   }
   if (preferred === "wikipedia" && wikipedia !== null) {
     parts.push(truncateAtSentence(wikipedia, maxSummaryExtractLength));
+  } else if (
+    preferred === "official" &&
+    official !== null &&
+    askedExhibitions
+  ) {
+    parts.push(
+      `Según su sitio oficial: ${withoutTrailingPunctuation(truncateAtSentence(official, maxSummaryExtractLength))}.`,
+    );
   } else if (preferred === "website" && websitePage !== null) {
     parts.push(
       `Según la web del lugar: ${truncateAtSentence(websitePage, maxSummaryExtractLength)}`,
     );
   }
-  parts.push(summaryDisclaimer);
+  if (wikidata !== null) {
+    parts.push(truncateAtSentence(wikidata, 400));
+  }
+  if (openingHours !== null) {
+    parts.push(
+      `Horario habitual según el proveedor (sujeto a cambio): ${truncateAtSentence(openingHours, 500)}.`,
+    );
+    const openNow = extract("Estado reportado ahora");
+    if (openNow !== null) {
+      parts.push(openNow);
+    }
+    if (question !== undefined && asksClosedHypothetical(question)) {
+      parts.push(
+        "Si ese día no pudieras visitarlo, una alternativa cercana alineada con tus intereses puede encajar; no aplico cambios en el itinerario sin que lo confirmes.",
+      );
+    }
+  }
+
+  const evidenceBlob = [
+    wikipedia,
+    wikidata,
+    openingHours,
+    websitePage,
+    official,
+  ]
+    .filter((value): value is string => value !== null)
+    .join(" ");
+  if (askedAspects.length > 0) {
+    for (const aspect of askedAspects) {
+      if (!aspectHasEvidence(aspect, evidenceBlob)) {
+        parts.push(aspectGapSentence(aspect));
+      }
+    }
+    // Multipart asks: only keep the blanket disclaimer when every aspect missed.
+    const anyCovered = askedAspects.some((aspect) =>
+      aspectHasEvidence(aspect, evidenceBlob),
+    );
+    if (!anyCovered) {
+      parts.push(summaryDisclaimer);
+    }
+  } else {
+    parts.push(summaryDisclaimer);
+  }
 
   return parts.join(" ");
 }

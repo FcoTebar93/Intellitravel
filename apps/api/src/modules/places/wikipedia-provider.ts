@@ -1,4 +1,5 @@
 import { TtlMemoryCache } from "../../infrastructure/cache/ttl-memory-cache.js";
+import { extractReadableText } from "./readable-text.js";
 
 export interface WikipediaThumbnail {
   url: string;
@@ -6,11 +7,19 @@ export interface WikipediaThumbnail {
   height: number | null;
 }
 
+/** One article section (from mobile-sections), plain text. */
+export interface WikipediaSection {
+  title: string;
+  extract: string;
+}
+
 export interface WikipediaExtract {
   extract: string;
   canonicalUrl: string;
   /** Optional REST-summary thumbnail; null when the page has none. */
   thumbnail: WikipediaThumbnail | null;
+  /** Optional body sections for multipart place questions; null when unavailable. */
+  sections: readonly WikipediaSection[] | null;
 }
 
 export interface WikipediaResolveQuery {
@@ -52,13 +61,25 @@ const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
     "https://es.wikipedia.org/wiki/Kiyomizu-dera",
     {
       extract:
-        "Kiyomizu-dera es un templo budista situado en las colinas orientales de Kioto, famoso por su gran terraza de madera. (Texto de ejemplo del proveedor mock.)",
+        "Kiyomizu-dera es un templo budista situado en las colinas orientales de Kioto; el conjunto forma parte de los Monumentos históricos de la antigua Kioto (UNESCO). (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Kiyomizu-dera",
       thumbnail: {
         url: mockKiyomizuThumb,
         width: 320,
         height: 213,
       },
+      sections: [
+        {
+          title: "Arquitectura",
+          extract:
+            "La sala principal se asienta sobre una gran terraza de madera (butai) sostenida por un entramado de pilares; la estructura tradicional se caracteriza por ensamblajes de madera sin clavos metálicos. (Texto de ejemplo del proveedor mock.)",
+        },
+        {
+          title: "Historia",
+          extract:
+            "El templo está ligado a la escuela Hossō del budismo japonés y a la vida religiosa de Kioto desde la época Heian. (Texto de ejemplo del proveedor mock.)",
+        },
+      ],
     },
   ],
   [
@@ -69,6 +90,7 @@ const mockExtracts: ReadonlyMap<string, WikipediaExtract> = new Map([
       canonicalUrl:
         "https://es.wikipedia.org/wiki/Museo_de_Bellas_Artes_de_Valencia",
       thumbnail: null,
+      sections: null,
     },
   ],
 ]);
@@ -98,6 +120,7 @@ const mockTopicExtracts: ReadonlyArray<{
         "El período Sengoku fue una era de conflictos civiles en Japón (aprox. 1467–1615). Kioto, sede de la corte imperial, sufrió guerras entre clanes samurái y cambios de poder que marcaron la unificación posterior. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Per%C3%ADodo_Sengoku",
       thumbnail: null,
+      sections: null,
     },
   },
   {
@@ -107,6 +130,7 @@ const mockTopicExtracts: ReadonlyArray<{
         "La guerra de Ōnin (1467–1477) devastó Kioto y suele marcar el inicio del período Sengoku. La ciudad imperial quedó dividida entre clanes rivales; barrios y templos sufrieron incendios y saqueos, y el poder de la corte se debilitó durante décadas. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Guerra_de_%C5%8Cnin",
       thumbnail: null,
+      sections: null,
     },
   },
   {
@@ -116,6 +140,7 @@ const mockTopicExtracts: ReadonlyArray<{
         "Los samuráis fueron la clase militar dominante en el Japón feudal. En Kioto se conservan castillos, templos y museos vinculados a esa historia. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Samur%C3%A1i",
       thumbnail: null,
+      sections: null,
     },
   },
   {
@@ -125,6 +150,7 @@ const mockTopicExtracts: ReadonlyArray<{
         "El mercado Nishiki de Kioto es conocido por productos frescos y platos locales como tsukemono, tofu y pescado preparado. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Mercado_Nishiki",
       thumbnail: null,
+      sections: null,
     },
   },
   {
@@ -141,6 +167,7 @@ const mockTopicExtracts: ReadonlyArray<{
         "En Japón el budismo y el sintoísmo han coexistido durante siglos: templos budistas y santuarios sintoístas a menudo se visitan en el mismo recorrido cultural. (Texto de ejemplo del proveedor mock.)",
       canonicalUrl: "https://es.wikipedia.org/wiki/Religi%C3%B3n_en_Jap%C3%B3n",
       thumbnail: null,
+      sections: null,
     },
   },
 ];
@@ -405,7 +432,39 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
       if (!response.ok) {
         return null;
       }
-      return mapSummary(await response.json(), target);
+      const summary = mapSummary(await response.json(), target);
+      if (summary === null) {
+        return null;
+      }
+      const sections = await this.requestSections(target);
+      return { ...summary, sections };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Optional mobile-sections body. Failures return null sections; summary alone
+   * still answers the traveler.
+   */
+  private async requestSections(target: {
+    lang: string;
+    title: string;
+  }): Promise<readonly WikipediaSection[] | null> {
+    const endpoint = `https://${target.lang}.wikipedia.org/api/rest_v1/page/mobile-sections/${encodeURIComponent(target.title)}`;
+    await this.waitForSlot();
+    try {
+      const response = await this.fetchImpl(endpoint, {
+        headers: {
+          accept: "application/json",
+          "user-agent": this.settings.userAgent,
+        },
+        signal: AbortSignal.timeout(requestTimeoutMs),
+      });
+      if (!response.ok) {
+        return null;
+      }
+      return mapMobileSections(await response.json());
     } catch {
       return null;
     }
@@ -684,7 +743,57 @@ function mapSummary(
     extract: text.slice(0, maxExtractLength),
     canonicalUrl: canonicalPageUrl(record.content_urls) ?? fallbackUrl(target),
     thumbnail: mapThumbnail(record.thumbnail),
+    sections: null,
   };
+}
+
+const maxSectionExtractLength = 900;
+const maxSectionsKept = 12;
+
+/** Flattens REST mobile-sections into titled plain-text chunks. */
+export function mapMobileSections(
+  body: unknown,
+): readonly WikipediaSection[] | null {
+  if (typeof body !== "object" || body === null) {
+    return null;
+  }
+  const record = body as Record<string, unknown>;
+  const chunks: WikipediaSection[] = [];
+  for (const key of ["lead", "remaining"] as const) {
+    const block = record[key];
+    if (typeof block !== "object" || block === null) {
+      continue;
+    }
+    const sections = (block as Record<string, unknown>).sections;
+    if (!Array.isArray(sections)) {
+      continue;
+    }
+    for (const entry of sections) {
+      if (typeof entry !== "object" || entry === null) {
+        continue;
+      }
+      const row = entry as Record<string, unknown>;
+      const html = firstText(row.text);
+      if (html === null) {
+        continue;
+      }
+      const plain = extractReadableText(html)
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, maxSectionExtractLength);
+      if (plain.length < 40) {
+        continue;
+      }
+      const title =
+        firstText(row.line) ??
+        (chunks.length === 0 ? "Introducción" : `Sección ${chunks.length + 1}`);
+      chunks.push({ title: title.slice(0, 120), extract: plain });
+      if (chunks.length >= maxSectionsKept) {
+        return chunks;
+      }
+    }
+  }
+  return chunks.length > 0 ? chunks : null;
 }
 
 /** Only Wikimedia Commons HTTPS thumbs; drop other hosts/schemes. */

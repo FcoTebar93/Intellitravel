@@ -20,11 +20,15 @@ import {
   PLACE_CATALOG,
   PLACE_WEBSITE_PROVIDER,
   PLACES_PROVIDER,
+  OPENING_HOURS_PROVIDER,
+  WIKIDATA_PROVIDER,
   WIKIPEDIA_PROVIDER,
 } from "../places.tokens.js";
 import { MockOfficialSiteProvider } from "../official-site-provider.js";
+import { MockOpeningHoursProvider } from "../opening-hours-provider.js";
 import { MockPlaceWebsiteProvider } from "../place-website-provider.js";
 import { MockWikipediaProvider } from "../wikipedia-provider.js";
+import { MockWikidataProvider } from "../wikidata-provider.js";
 import { GetPlaceDetails } from "../application/get-place-details.js";
 import { PlacesController } from "./places.controller.js";
 
@@ -41,6 +45,11 @@ describe("places HTTP", () => {
         GetPlace,
         GetPlaceDetails,
         { provide: WIKIPEDIA_PROVIDER, useClass: MockWikipediaProvider },
+        { provide: WIKIDATA_PROVIDER, useClass: MockWikidataProvider },
+        {
+          provide: OPENING_HOURS_PROVIDER,
+          useClass: MockOpeningHoursProvider,
+        },
         {
           provide: OFFICIAL_SITE_PROVIDER,
           useClass: MockOfficialSiteProvider,
