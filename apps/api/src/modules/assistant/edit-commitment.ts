@@ -65,6 +65,33 @@ export function classifyEditCommitment(text: string): EditCommitment {
     : "apply";
 }
 
+/** Strong imperative edits that commit to a write even inside a question. */
+const strongWriteVerb =
+  /\b(?:a[ñn]ade|a[ñn]adir|agrega|agregar|quita|quitar|elimina|eliminar|borra|borrar|saca|sacar|mueve|mover|sustituye|sustituir|reemplaza|reemplazar|add|remove|drop|move|replace|swap)\b/i;
+
+/** Review / inventory wording without an imperative edit. */
+const readOnlyTripAsk =
+  /\b(?:revisa|revisar|eval[uú]a|evaluar|comprueba|comprobar|verifica|verificar|analiza|analizar|valida|validar|review|evaluate|check)\b|(?:qu[eé](?!\w)|(?:cu[aá]l(?:es)?|what|which|lista|dime|mu[eé]strame)\b)[^.?!]*\b(?:itinerario|paradas?|visitas?|museos?|itinerary|stops?)\b/i;
+
+/**
+ * True when the traveler is asking about the plan (inventory, review, advice)
+ * rather than ordering a write. Used so bare «incluye» / model modify do not
+ * become `modify_itinerary`.
+ */
+export function lacksWriteCommitment(text: string): boolean {
+  if (strongWriteVerb.test(text)) {
+    return false;
+  }
+  if (isAdvisoryChangeRequest(text)) {
+    return true;
+  }
+  const folded = fold(text);
+  if (softerAdvicePatterns.some((pattern) => pattern.test(folded))) {
+    return true;
+  }
+  return readOnlyTripAsk.test(text);
+}
+
 /**
  * A whole-message confirmation of a pending proposal («sí, aplícalo»,
  * «aplica los cambios», «confirmo»). Anything longer or mixed with another

@@ -36,9 +36,14 @@ export interface PlanToolStepInput {
   hasItinerary: boolean;
   /**
    * Itinerary/catalog places already known this turn (ids never invented by
-   * the model). Used so a topic search can open a named stop's details.
+   * the model). Used so a topic search can open a named stop's details, or so
+   * itinerary-inventory asks can open museum stops without search_places.
    */
-  knownPlaces?: ReadonlyArray<{ id: string; name: string }>;
+  knownPlaces?: ReadonlyArray<{
+    id: string;
+    name: string;
+    category?: string;
+  }>;
 }
 
 export const agentStepSchema = z.discriminatedUnion("kind", [

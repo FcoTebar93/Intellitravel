@@ -96,6 +96,56 @@ const foodEncyclopediaTopic =
 const itineraryRankTopic =
   /\b(?:valor cultural|mas valor|ordena(?:las|los)?|ordenalas|ordenalos|justifica tu seleccion|visitas de mi itinerario)\b/;
 /**
+ * Inventory of stops already on the plan («qué museos incluye mi itinerario»).
+ * Must use trip context / place details — never a fresh search_places dump.
+ */
+/** Exported for the general-question fact composer (keep trip context). */
+export function isItineraryInventoryAsk(text: string): boolean {
+  const folded = fold(text);
+  if (!/\b(?:itinerario|itinerary|mi plan)\b/.test(folded)) {
+    return false;
+  }
+  // Reviews, timings and cultural rankings are not inventory dumps.
+  if (
+    evaluateTopic.test(folded) ||
+    durationTopic.test(folded) ||
+    itineraryRankTopic.test(folded) ||
+    orderTopic.test(folded)
+  ) {
+    return false;
+  }
+  // «qué museos incluye…» / «lista las paradas…»
+  if (/\bmuseos?\b/.test(folded)) {
+    return true;
+  }
+  return (
+    /\b(?:que|cual(?:es)?|what|which|lista|muestrame|dime)\b/.test(folded) &&
+    /\b(?:paradas?|visitas?|stops?|incluye)\b/.test(folded)
+  );
+}
+
+/** Stops to open after trip context for an inventory ask (museums first). */
+function inventoryPlaceIds(
+  question: string,
+  knownPlaces: PlanToolStepInput["knownPlaces"],
+): string[] {
+  if (knownPlaces === undefined || knownPlaces.length === 0) {
+    return [];
+  }
+  const wantMuseums = /\bmuseo|\bmuseum/.test(question);
+  const matched = knownPlaces.filter((place) => {
+    const name = fold(place.name);
+    if (wantMuseums) {
+      return (
+        place.category === "museum" || /museo|museum|manga/.test(name)
+      );
+    }
+    return true;
+  });
+  return (matched.length > 0 ? matched : knownPlaces).map((place) => place.id);
+}
+
+/**
  * Recommendation lists: keep the search result, do not open the first place
  * (which would collapse the reply into a single place guide).
  */
@@ -361,12 +411,60 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     }
   }
 
-  // Trip KB miss → fall back to search_topic (Wikipedia / fixture pack).
-  const onlyFailedKnowledge =
+  // Q3-like inventory: must run before the observations short-circuit below,
+  // so get_trip_context can be followed by get_place_details on plan stops.
+  if (input.hasItinerary && isItineraryInventoryAsk(questionFolded)) {
+    if (!input.contextProvided) {
+      const contextDone = input.observations.some(
+        (observation) => observation.tool === "get_trip_context",
+      );
+      if (!contextDone) {
+        return { kind: "tool", tool: "get_trip_context", arguments: {} };
+      }
+    }
+    const opened = new Set(
+      input.observations.flatMap((observation) => {
+        if (
+          observation.tool !== "get_place_details" ||
+          typeof observation.arguments !== "object" ||
+          observation.arguments === null ||
+          !("placeId" in observation.arguments) ||
+          typeof observation.arguments.placeId !== "string"
+        ) {
+          return [];
+        }
+        return [observation.arguments.placeId];
+      }),
+    );
+    const nextId = inventoryPlaceIds(questionFolded, input.knownPlaces).find(
+      (placeId) => !opened.has(placeId),
+    );
+    if (nextId !== undefined) {
+      return {
+        kind: "tool",
+        tool: "get_place_details",
+        arguments: { placeId: nextId },
+      };
+    }
+    return { kind: "final" };
+  }
+
+  // Religion / dish / Sengoku / pure history: trip KB then Wikipedia, even
+  // when the KB returns a weak hit (FTS noise must not skip encyclopedia).
+  const forceTopicFirst =
+    foodEncyclopediaTopic.test(questionFolded) ||
+    /\b(?:diferencias? entre|budis|sinto|shinto)/.test(questionFolded) ||
+    (/\b(?:sengoku|samur)/.test(questionFolded) &&
+      !replacementAdviceTopic.test(questionFolded)) ||
+    (encyclopediaTopic.test(questionFolded) &&
+      !placeListTopic.test(questionFolded));
+
+  // Trip KB miss or hit → still call search_topic when the ask needs a
+  // verified encyclopedia extract (Q1/Q4/Q5).
+  const onlyKnowledge =
     input.observations.length === 1 &&
-    input.observations[0]?.tool === "search_trip_knowledge" &&
-    input.observations[0]?.ok === false;
-  if (onlyFailedKnowledge) {
+    input.observations[0]?.tool === "search_trip_knowledge";
+  if (onlyKnowledge && forceTopicFirst) {
     return {
       kind: "tool",
       tool: "search_topic",
@@ -487,14 +585,6 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   // Religion / dish / Sengoku-samurai / pure history: trip KB then Wikipedia,
   // even when the question also asks for nearby places (Q4/Q6/Q7).
   // Q17 replacement advice stays on search_places → propose (no topic first).
-  const forceTopicFirst =
-    foodEncyclopediaTopic.test(text) ||
-    // Prefix match: «budismo» / «sintoísmo» fold to budismo / sintoismo.
-    /\b(?:diferencias? entre|budis|sinto|shinto)/.test(text) ||
-    // Thematic history + place list (Q6): topic pack before search_places.
-    (/\b(?:sengoku|samur)/.test(text) &&
-      !replacementAdviceTopic.test(text)) ||
-    (encyclopediaTopic.test(text) && !placeListTopic.test(text));
   if (!knowledgeDone && forceTopicFirst) {
     return {
       kind: "tool",
@@ -503,23 +593,19 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     };
   }
   if (knowledgeDone && !topicDone && forceTopicFirst) {
-    const knowledgeOk = input.observations.some(
-      (observation) =>
-        observation.tool === "search_trip_knowledge" && observation.ok,
-    );
-    if (!knowledgeOk) {
-      return {
-        kind: "tool",
-        tool: "search_topic",
-        arguments: { query: topicQueryFrom(input.question) },
-      };
-    }
+    return {
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: topicQueryFrom(input.question) },
+    };
   }
 
   // Nearby / thematic place lists (any category). Origin coords are resolved
   // in `search_places` from a named itinerary stop when the question says
   // «cerca de …» (ADR-0017); the planner only picks categories.
-  const categories = categoriesFor(text);
+  // Never search new POIs for inventory asks about the current plan.
+  const categories =
+    isItineraryInventoryAsk(text) ? null : categoriesFor(text);
   if (categories !== null) {
     return {
       kind: "tool",
@@ -537,17 +623,11 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     };
   }
   if (knowledgeDone && !topicDone && encyclopediaTopic.test(text)) {
-    const knowledgeOk = input.observations.some(
-      (observation) =>
-        observation.tool === "search_trip_knowledge" && observation.ok,
-    );
-    if (!knowledgeOk) {
-      return {
-        kind: "tool",
-        tool: "search_topic",
-        arguments: { query: topicQueryFrom(input.question) },
-      };
-    }
+    return {
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: topicQueryFrom(input.question) },
+    };
   }
 
   return { kind: "final" };

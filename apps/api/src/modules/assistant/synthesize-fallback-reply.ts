@@ -1,3 +1,4 @@
+import { isItineraryInventoryAsk } from "./mock-tool-planner.js";
 import { summarizePlaceFacts } from "./place-facts.js";
 
 /**
@@ -276,6 +277,167 @@ function recommendFromSearch(facts: string, question: string): string | null {
  * (places, alternatives, proposal, analysis), drop the dump so the traveler
  * does not see a wall of itinerary text before the answer.
  */
+function detailBlockForName(
+  details: Map<
+    string,
+    { body: string; hours: string | null; extract: string | null }
+  >,
+  stopName: string,
+): { body: string; hours: string | null; extract: string | null } | undefined {
+  const key = fold(stopName);
+  for (const [candidate, value] of details) {
+    if (key.includes(candidate) || candidate.includes(key)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+/** Last-resort slice when structured «Sobre/En» parsing missed a stop. */
+function looseExtractAroundName(facts: string, stopName: string): string | null {
+  const key = fold(stopName);
+  const foldedFacts = fold(facts);
+  const at = foldedFacts.indexOf(key);
+  if (at < 0) {
+    return null;
+  }
+  // Map approximate offset back to original by scanning raw facts.
+  const rawAt = facts.toLowerCase().indexOf(stopName.slice(0, 12).toLowerCase());
+  const start = rawAt >= 0 ? rawAt : at;
+  const window = facts.slice(start, start + 420).replace(/\s+/g, " ").trim();
+  if (window.length < 60) {
+    return null;
+  }
+  const cut =
+    window.length > 280
+      ? `${window.slice(0, 277).replace(/\s+\S*$/, "")}…`
+      : window;
+  return cut;
+}
+
+/** Detail prose emitted by `get_place_details` summaries (`Sobre Name: …`). */
+function parsePlaceDetailBlocks(
+  facts: string,
+): Map<string, { body: string; hours: string | null; extract: string | null }> {
+  const blocks = new Map<
+    string,
+    { body: string; hours: string | null; extract: string | null }
+  >();
+
+  const remember = (name: string, body: string) => {
+    const hoursMatch =
+      /Horario habitual según el proveedor[^:]*:\s*([\s\S]*?)(?=\s*(?:cerrado|abierto|No tengo|Si ese día|$))/i.exec(
+        body,
+      ) ?? /Horario habitual:\s*([^.]+)/i.exec(body);
+    let hours = hoursMatch?.[1]?.trim() ?? null;
+    if (hours !== null) {
+      hours = hours.replace(/\s+/g, " ").replace(/\.\s*$/, "").slice(0, 220);
+    }
+    let extract = body
+      .replace(/^es un [^.]+\.\s*/i, "")
+      .replace(/^Dirección:\s*[^.]+.\s*/i, "")
+      .replace(/^Está en [^.]+.\s*/i, "")
+      .replace(/Horario habitual[\s\S]*$/i, "")
+      .replace(/Si ese día no pudieras[\s\S]*$/i, "")
+      .replace(/No tengo más datos verificados[\s\S]*$/i, "")
+      .replace(/Conviene confirmar[\s\S]*$/i, "")
+      .trim();
+    if (extract.length < 40) {
+      extract = "";
+    }
+    const key = fold(name);
+    const previous = blocks.get(key);
+    if (
+      previous !== undefined &&
+      (previous.extract?.length ?? 0) >= extract.length
+    ) {
+      return;
+    }
+    blocks.set(key, {
+      body,
+      hours,
+      extract: extract.length > 0 ? extract : null,
+    });
+  };
+
+  const sobre =
+    /Sobre\s+([^:]+):\s*([\s\S]*?)(?=\nSobre\s+[^:]+:|\nEn\s+[^:]+\([^)]+\),|$)/gi;
+  for (const match of facts.matchAll(sobre)) {
+    const name = match[1]?.trim();
+    const body = match[2]?.trim() ?? "";
+    if (name && body.length > 0) {
+      remember(name, body);
+    }
+  }
+  // Exhibition-first summaries: «En Name (museo), según su sitio oficial…»
+  const enOfficial =
+    /En\s+([^(]+)\s*\([^)]*\),\s*según[^:]+:\s*([\s\S]*?)(?=\nSobre\s+|\nEn\s+[^:]+\([^)]+\),|$)/gi;
+  for (const match of facts.matchAll(enOfficial)) {
+    const name = match[1]?.trim();
+    const body = match[2]?.trim() ?? "";
+    if (name && body.length > 0) {
+      remember(name, body);
+    }
+  }
+  return blocks;
+}
+
+/**
+ * Inventory of stops already on the plan: list each stop with 2–3 grounded
+ * facts; hours only when the provider returned them.
+ */
+function inventoryItineraryReply(
+  facts: string,
+  question: string,
+): string | null {
+  if (!isItineraryInventoryAsk(question)) {
+    return null;
+  }
+  const wantMuseums = /\bmuseos?\b/i.test(question);
+  const stops = parseItineraryStops(facts).filter((stop) =>
+    wantMuseums ? /museo/.test(stop.category) : true,
+  );
+  if (stops.length === 0) {
+    return wantMuseums
+      ? "En el itinerario actual no aparecen paradas categorizadas como museo. Si quieres, puedo hablar de otra parada por nombre."
+      : null;
+  }
+  const details = parsePlaceDetailBlocks(facts);
+  const lines = stops.map((stop, index) => {
+    const detail =
+      details.get(fold(stop.name)) ?? detailBlockForName(details, stop.name);
+    const parts: string[] = [
+      `${index + 1}. ${stop.name} (${stop.category}, ${stop.minutes} min en el plan).`,
+    ];
+    if (detail?.extract) {
+      const short =
+        detail.extract.length > 280
+          ? `${detail.extract.slice(0, 277).replace(/\s+\S*$/, "")}…`
+          : detail.extract;
+      parts.push(short);
+    } else {
+      const loose = looseExtractAroundName(facts, stop.name);
+      if (loose !== null) {
+        parts.push(loose);
+      } else {
+        parts.push(
+          "De este lugar solo tengo los datos del itinerario (categoría y duración estimada); no un extracto enciclopédico verificado en este turno.",
+        );
+      }
+    }
+    if (detail?.hours) {
+      parts.push(`Horario habitual (sujeto a cambio): ${detail.hours}.`);
+    }
+    return parts.join(" ");
+  });
+  return [
+    wantMuseums
+      ? "Museos que incluye tu itinerario, con la información verificada disponible:"
+      : "Paradas de tu itinerario, con la información verificada disponible:",
+    ...lines,
+  ].join("\n");
+}
+
 function preferToolSectionsOverTripDump(facts: string): string {
   if (!/^Tu viaje es a /.test(facts)) {
     return facts;
@@ -317,6 +479,11 @@ export function synthesizeFallbackReply(
 
   if (analysisCue.test(trimmed)) {
     return preferToolSectionsOverTripDump(trimmed);
+  }
+
+  const inventory = inventoryItineraryReply(trimmed, question);
+  if (inventory !== null) {
+    return inventory;
   }
 
   const topic = topicExtractReply(trimmed, question);

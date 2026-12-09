@@ -5,6 +5,7 @@ import type {
   AgentTraceToolCall,
   AssistantIntent,
   AssistantSource,
+  IntentResolution,
 } from "@travelmind/contracts";
 import { sanitizeFactText } from "../../assistant/place-facts.js";
 import type {
@@ -41,6 +42,9 @@ export interface TurnTraceInput {
   messageText: string;
   classifiedIntent: AssistantIntent;
   publicIntent: AssistantIntent;
+  ruledIntent?: AssistantIntent;
+  modelIntent?: AssistantIntent;
+  intentResolution?: IntentResolution;
   placeSelected: boolean;
   hasPlaceHint: boolean;
   contextFields: readonly string[];
@@ -63,6 +67,15 @@ export function buildAgentTrace(input: TurnTraceInput): AgentTrace {
     messageDigest: shortHash(input.messageText),
     classifiedIntent: input.classifiedIntent,
     publicIntent: input.publicIntent,
+    ...(input.ruledIntent !== undefined
+      ? { ruledIntent: input.ruledIntent }
+      : {}),
+    ...(input.modelIntent !== undefined
+      ? { modelIntent: input.modelIntent }
+      : {}),
+    ...(input.intentResolution !== undefined
+      ? { intentResolution: input.intentResolution }
+      : {}),
     placeSelected: input.placeSelected,
     hasPlaceHint: input.hasPlaceHint,
     contextFields: input.contextFields

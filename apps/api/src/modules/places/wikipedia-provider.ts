@@ -304,7 +304,8 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
         });
         if (
           direct !== null &&
-          direct.extract.trim().length >= minUsefulExtractLength
+          direct.extract.trim().length >= minUsefulExtractLength &&
+          wikipediaTitleMatchesPlace(name, direct.canonicalUrl)
         ) {
           this.resolveCache.set(cacheKey, direct);
           return direct;
@@ -312,7 +313,8 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
         if (
           direct !== null &&
           direct.extract.trim().length > 0 &&
-          titles.length === 1
+          titles.length === 1 &&
+          wikipediaTitleMatchesPlace(name, direct.canonicalUrl)
         ) {
           this.resolveCache.set(cacheKey, direct);
           return direct;
@@ -330,7 +332,13 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
       return null;
     }
 
-    const result = await this.fetchExtract(pageUrl);
+    let result = await this.fetchExtract(pageUrl);
+    if (
+      result !== null &&
+      !wikipediaTitleMatchesPlace(name, result.canonicalUrl)
+    ) {
+      result = null;
+    }
     if (
       result !== null &&
       result.extract.trim().length < minUsefulExtractLength &&
@@ -345,6 +353,7 @@ export class MediawikiWikipediaProvider implements WikipediaProvider {
         const retry = await this.fetchExtract(retryUrl);
         if (
           retry !== null &&
+          wikipediaTitleMatchesPlace(name, retry.canonicalUrl) &&
           retry.extract.trim().length > result.extract.trim().length
         ) {
           this.resolveCache.set(cacheKey, retry);
@@ -578,6 +587,24 @@ export function topicTitleCandidates(name: string): string[] {
   if (/samur/.test(key)) {
     aliases.push("Samurái", "Samurai");
   }
+  if (
+    /\bmuseum of kyoto\b/.test(key) ||
+    /\bmuseo (?:de |municipal de )?kioto\b/.test(key)
+  ) {
+    aliases.push("The Museum of Kyoto", "Museo de Kioto");
+  }
+  if (
+    /\bkyoto national museum\b/.test(key) ||
+    /\bmuseo nacional de kioto\b/.test(key)
+  ) {
+    aliases.push("Kyoto National Museum", "Museo Nacional de Kioto");
+  }
+  if (/\bmanga\b/.test(key) && /\b(?:kyoto|kioto)\b/.test(key)) {
+    aliases.push(
+      "Kyoto International Manga Museum",
+      "Museo Internacional del Manga de Kioto",
+    );
+  }
   const seen = new Set<string>();
   const out: string[] = [];
   for (const alias of aliases) {
@@ -619,6 +646,7 @@ export function pickOpenSearchUrl(
   let bestScore = -1;
   let fallback: string | null = null;
 
+  let bestTitleKey = "";
   for (
     let index = 0;
     index < Math.min(titles.length, urls.length);
@@ -646,14 +674,21 @@ export function pickOpenSearchUrl(
     if (score > bestScore) {
       bestScore = score;
       bestUrl = url;
+      bestTitleKey = titleKey;
     }
   }
 
-  if (bestUrl !== null && bestScore >= 2) {
+  // Require a real name overlap. Blind first-hit fallback caused wrong pages
+  // (e.g. «Museum of Photography, Seoul» for «The Museum of Kyoto»).
+  void fallback;
+  if (
+    bestUrl !== null &&
+    bestScore >= 5 &&
+    titleMatchesPlace(nameKey, nameTokens, bestTitleKey)
+  ) {
     return bestUrl;
   }
-  // Weak overlap: still prefer the best scored hit over a blind first URL.
-  return bestUrl ?? fallback;
+  return null;
 }
 
 export function scoreOpenSearchTitle(
@@ -672,8 +707,15 @@ export function scoreOpenSearchTitle(
   }
   if (titleKey === nameKey) {
     score += 10;
-  } else if (titleKey.includes(nameKey) || nameKey.includes(titleKey)) {
+  } else if (titleKey.includes(nameKey)) {
     score += 6;
+  } else if (
+    // Avoid scoring the bare city («Kyoto») as a hit for «The Museum of Kyoto».
+    nameKey.includes(titleKey) &&
+    titleKey.length >= 10 &&
+    titleKey.length >= nameKey.length * 0.45
+  ) {
+    score += 4;
   }
   if (nameTokens.length > 0) {
     const matched = nameTokens.filter((token) => titleKey.includes(token));
@@ -698,13 +740,123 @@ function titleMatchesPlace(
   if (nameKey.length === 0 || titleKey.length === 0) {
     return false;
   }
-  if (titleKey.includes(nameKey) || nameKey.includes(titleKey)) {
+  if (titleKey.includes(nameKey)) {
     return true;
+  }
+  if (
+    nameKey.includes(titleKey) &&
+    titleKey.length >= 10 &&
+    titleKey.length >= nameKey.length * 0.45
+  ) {
+    return true;
+  }
+  const distinctive = distinctivePlaceTokens(nameTokens);
+  if (distinctive.length > 0) {
+    // Need a distinctive token (kyoto) plus a place-type token when present
+    // so the city page alone does not match «The Museum of Kyoto».
+    const typeTokens = nameTokens.filter((token) =>
+      genericPlaceTokens.has(token),
+    );
+    const hasDistinctive = distinctive.some((token) =>
+      tokenAppearsInTitle(token, titleKey),
+    );
+    if (!hasDistinctive) {
+      return false;
+    }
+    if (typeTokens.length === 0) {
+      return true;
+    }
+    return typeTokens.some(
+      (token) =>
+        tokenAppearsInTitle(token, titleKey) ||
+        (token === "museum" && titleKey.includes("museo")) ||
+        (token === "museo" && titleKey.includes("museum")) ||
+        (token === "temple" && titleKey.includes("templo")) ||
+        (token === "templo" && titleKey.includes("temple")),
+    );
   }
   if (nameTokens.length === 0) {
     return false;
   }
   return nameTokens.every((token) => titleKey.includes(token));
+}
+
+const genericPlaceTokens = new Set([
+  "the",
+  "el",
+  "la",
+  "los",
+  "las",
+  "de",
+  "del",
+  "of",
+  "and",
+  "museum",
+  "museo",
+  "temple",
+  "templo",
+  "shrine",
+  "santuario",
+  "park",
+  "parque",
+  "international",
+  "internacional",
+  "national",
+  "nacional",
+]);
+
+function distinctivePlaceTokens(nameTokens: string[]): string[] {
+  return nameTokens.filter(
+    (token) => token.length >= 4 && !genericPlaceTokens.has(token),
+  );
+}
+
+function tokenAppearsInTitle(token: string, titleKey: string): boolean {
+  if (titleKey.includes(token)) {
+    return true;
+  }
+  if (token === "kyoto" && titleKey.includes("kioto")) {
+    return true;
+  }
+  if (token === "kioto" && titleKey.includes("kyoto")) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * True when a Wikipedia page URL/title plausibly refers to `placeName`
+ * (used after resolve to drop cross-city false positives).
+ */
+export function wikipediaTitleMatchesPlace(
+  placeName: string,
+  pageUrlOrTitle: string,
+): boolean {
+  const nameKey = normalizeSearchKey(placeName);
+  const nameTokens = significantTokens(nameKey);
+  let titleKey = normalizeSearchKey(pageUrlOrTitle);
+  const wikiIdx = pageUrlOrTitle.lastIndexOf("/wiki/");
+  if (wikiIdx >= 0) {
+    const raw = pageUrlOrTitle.slice(wikiIdx + "/wiki/".length).split("#")[0] ?? "";
+    try {
+      titleKey = normalizeSearchKey(decodeURIComponent(raw.replace(/_/g, " ")));
+    } catch {
+      titleKey = normalizeSearchKey(raw.replace(/_/g, " "));
+    }
+  }
+  if (!titleMatchesPlace(nameKey, nameTokens, titleKey)) {
+    return false;
+  }
+  // Reject a different city when the place name carries Kyoto/Kioto.
+  if (/\b(?:kyoto|kioto)\b/.test(nameKey)) {
+    if (
+      /\b(?:seoul|seul|tokyo|tokio|osaka|nara|nagoya)\b/.test(titleKey) &&
+      !/\b(?:kyoto|kioto)\b/.test(titleKey)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function significantTokens(normalized: string): string[] {

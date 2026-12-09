@@ -5,6 +5,7 @@ import {
   isAdvisoryChangeRequest,
   isApplyConfirmation,
   isDismissConfirmation,
+  lacksWriteCommitment,
 } from "./edit-commitment.js";
 import { classifyIntentByRules } from "./intent-rules.js";
 
@@ -36,6 +37,24 @@ describe("advice wording", () => {
     expect(asksHowToChange("¿Qué hago si llueve?")).toBe(false);
     expect(isAdvisoryChangeRequest("¿Qué hago si llueve?")).toBe(true);
     expect(isAdvisoryChangeRequest("Quita el museo")).toBe(false);
+  });
+});
+
+describe("lacksWriteCommitment", () => {
+  it.each([
+    "¿Qué museos incluye mi itinerario?",
+    "Revisa si las duraciones del itinerario son razonables",
+    "¿Cómo modificarías el día 2?",
+  ])("is true for read/advice «%s»", (text) => {
+    expect(lacksWriteCommitment(text)).toBe(true);
+  });
+
+  it.each([
+    "Quita Kiyomizu-dera",
+    "Añade Fushimi Inari al día 2",
+    "¿Podría añadir Sanjusangen-do a mi primer día?",
+  ])("is false when a strong write verb is present «%s»", (text) => {
+    expect(lacksWriteCommitment(text)).toBe(false);
   });
 });
 

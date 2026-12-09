@@ -40,6 +40,20 @@ export const agentTraceToolStatusSchema = z.enum([
   "failed",
 ]);
 
+/**
+ * How the final classified intent was chosen (rules vs remote model).
+ * Diagnostic only; never fed back to the model.
+ */
+export const intentResolutionSchema = z.enum([
+  "model",
+  "rules_only",
+  "override_rules_write",
+  "override_rules_read",
+  "override_rules_plan",
+  "override_rules_place",
+  "model_failed",
+]);
+
 /** One tool attempt: sanitized argument digest and a short result digest. */
 export const agentTraceToolCallSchema = z.object({
   tool: z.string().min(1).max(64),
@@ -63,6 +77,12 @@ export const agentTraceSchema = z.object({
   messageDigest: z.string().max(12),
   classifiedIntent: assistantIntentSchema,
   publicIntent: assistantIntentSchema,
+  /** Deterministic rules intent (before remote overrides). */
+  ruledIntent: assistantIntentSchema.optional(),
+  /** Remote model intent when classification ran; absent on mock/rules-only. */
+  modelIntent: assistantIntentSchema.optional(),
+  /** Which path produced `classifiedIntent`. */
+  intentResolution: intentResolutionSchema.optional(),
   placeSelected: z.boolean(),
   hasPlaceHint: z.boolean(),
   /** Trip context fields included in the answer's facts. */
@@ -170,6 +190,7 @@ export type AssistantSource = z.infer<typeof assistantSourceSchema>;
 export type AgentTraceRoute = z.infer<typeof agentTraceRouteSchema>;
 export type AgentTraceToolStatus = z.infer<typeof agentTraceToolStatusSchema>;
 export type AgentTraceToolCall = z.infer<typeof agentTraceToolCallSchema>;
+export type IntentResolution = z.infer<typeof intentResolutionSchema>;
 export type AgentTrace = z.infer<typeof agentTraceSchema>;
 export type ConversationMessageMetadata = z.infer<
   typeof conversationMessageMetadataSchema

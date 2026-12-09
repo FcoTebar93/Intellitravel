@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { classifyIntentByRules } from "./intent-rules.js";
+import {
+  classifyIntentByRules,
+  reconcileRemoteIntent,
+} from "./intent-rules.js";
 
 const places = [
   "Kyoto National Museum",
@@ -82,11 +85,80 @@ describe("classifyIntentByRules overrides", () => {
     ).toMatchObject({ intent: "general_travel_question", placeNameHint: null });
   });
 
+  it("Q3: inventory of itinerary museums is not modify_itinerary despite «incluye»", () => {
+    expect(
+      classify(
+        "¿Qué museos incluye mi itinerario y qué información tienes sobre ellos?",
+      ),
+    ).toMatchObject({ intent: "general_travel_question", placeNameHint: null });
+  });
+
+  it("still classifies an imperative include as modify_itinerary", () => {
+    expect(
+      classify("Incluye el Kyoto National Museum en el día 1"),
+    ).toMatchObject({ intent: "modify_itinerary" });
+  });
+
+  it("frontier: review of the plan is not modify_itinerary", () => {
+    expect(
+      classify(
+        "¿Hay algún problema con mi itinerario actual? Revisa si las duraciones son razonables.",
+      ),
+    ).toMatchObject({ intent: "general_travel_question" });
+  });
+
   it("Q18: full replan stays plan_trip", () => {
     expect(
       classify(
         "Finalmente solo voy a disponer de un día en Kioto. Reorganiza todo el itinerario priorizando historia, templos y gastronomía.",
       ),
     ).toMatchObject({ intent: "plan_trip" });
+  });
+});
+
+describe("reconcileRemoteIntent", () => {
+  it("forces write when rules say modify", () => {
+    const result = reconcileRemoteIntent({
+      text: "Quita el museo",
+      ruled: { intent: "modify_itinerary", placeNameHint: "Kyoto National Museum" },
+      model: { intent: "general_travel_question", placeNameHint: null },
+    });
+    expect(result).toMatchObject({
+      resolution: "override_rules_write",
+      classification: { intent: "modify_itinerary" },
+    });
+  });
+
+  it("forces read when rules say general and model says modify", () => {
+    const result = reconcileRemoteIntent({
+      text: "¿Qué museos incluye mi itinerario?",
+      ruled: { intent: "general_travel_question", placeNameHint: null },
+      model: { intent: "modify_itinerary", placeNameHint: null },
+    });
+    expect(result).toMatchObject({
+      resolution: "override_rules_read",
+      classification: { intent: "general_travel_question" },
+    });
+  });
+
+  it("forces plan when rules say plan_trip", () => {
+    const result = reconcileRemoteIntent({
+      text: "Reorganiza todo el itinerario",
+      ruled: { intent: "plan_trip", placeNameHint: null },
+      model: { intent: "general_travel_question", placeNameHint: null },
+    });
+    expect(result).toMatchObject({
+      resolution: "override_rules_plan",
+      classification: { intent: "plan_trip" },
+    });
+  });
+
+  it("keeps the model when there is no frontier conflict", () => {
+    const result = reconcileRemoteIntent({
+      text: "¿Qué es Kiyomizu-dera?",
+      ruled: { intent: "ask_about_place", placeNameHint: "Kiyomizu-dera" },
+      model: { intent: "ask_about_place", placeNameHint: "Kiyomizu-dera" },
+    });
+    expect(result.resolution).toBe("model");
   });
 });

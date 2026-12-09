@@ -47,6 +47,24 @@ describe("synthesizeFallbackReply", () => {
     expect(synthesizeFallbackReply(facts, "¿Qué visitas hay?")).toBe(facts);
   });
 
+  it("Q3: inventories itinerary museums with extracts, hours only when present", () => {
+    const facts = [
+      tripContext,
+      "Con los datos disponibles del destino:",
+      "Sobre Kyoto National Museum: es un museo. Dirección: Kyoto, Japan. Es uno de los tres museos imperiales de Japón y su colección se centra en el arte japonés y asiático premoderno. Horario habitual según el proveedor (sujeto a cambio): martes a domingo 9:30–17:00.",
+      "Sobre Kiyomizu-dera: es un templo. Dirección: Kyoto, Japan. Templo budista en las colinas orientales.",
+    ].join("\n");
+    const reply = synthesizeFallbackReply(
+      facts,
+      "¿Qué museos incluye mi itinerario y qué información tienes sobre ellos?",
+    );
+    expect(reply).toContain("Kyoto National Museum");
+    expect(reply).toMatch(/arte japonés|museos imperiales/i);
+    expect(reply).toMatch(/Horario habitual/);
+    expect(reply).not.toContain("Kiyomizu-dera");
+    expect(reply).not.toMatch(/Seoul|Photography/i);
+  });
+
   it("handles empty facts", () => {
     expect(synthesizeFallbackReply("  ", "hola")).toMatch(/suficiente/i);
   });

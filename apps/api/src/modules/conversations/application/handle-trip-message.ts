@@ -5,6 +5,7 @@ import type {
   AssistantIntent,
   AssistantSource,
   IntentClassification,
+  IntentResolution,
   Itinerary,
   Place,
   PlaceCategory,
@@ -22,10 +23,10 @@ import {
 import {
   classifyIntentByRules,
   isPluralReferentialFollowUp,
-  isReferentialFollowUp,
-  prefersGeneralTravelQuestion,
+  reconcileRemoteIntent,
   recentPlaceHints,
 } from "../../assistant/intent-rules.js";
+import { isItineraryInventoryAsk } from "../../assistant/mock-tool-planner.js";
 import {
   asksClosedHypothetical,
   buildPlaceFacts,
@@ -36,7 +37,6 @@ import {
 } from "../../assistant/place-facts.js";
 import { LANGUAGE_MODEL } from "../../assistant/reply-to-traveler.js";
 import {
-  asksHowToChange,
   classifyEditCommitment,
   isApplyConfirmation,
   isDismissConfirmation,
@@ -289,6 +289,9 @@ export class HandleTripMessage {
       messageText: request.text,
       classifiedIntent: classified.classification.intent,
       publicIntent: intent,
+      ruledIntent: classified.ruledIntent,
+      modelIntent: classified.modelIntent,
+      intentResolution: classified.intentResolution,
       placeSelected: selected !== null,
       hasPlaceHint: classified.classification.placeNameHint !== null,
       contextFields: outcome.contextFields ?? [],
@@ -358,79 +361,52 @@ export class HandleTripMessage {
     input: Parameters<LanguageModel["classifyIntent"]>[0],
   ): Promise<{
     classification: IntentClassification;
+    ruledIntent: AssistantIntent;
+    modelIntent?: AssistantIntent;
+    intentResolution: IntentResolution;
     modelFailureReason?: ModelFailureReason;
   }> {
     const normalized = {
       ...input,
       recentMessages: input.recentMessages ?? [],
     };
+    const ruled = classifyIntentByRules(normalized);
     if (this.model.provider === "mock") {
-      return { classification: await this.model.classifyIntent(normalized) };
+      const classification = await this.model.classifyIntent(normalized);
+      return {
+        classification,
+        ruledIntent: ruled.intent,
+        intentResolution: "rules_only",
+      };
     }
 
     try {
-      const classification = await this.model.classifyIntent(normalized);
-      const ruled = classifyIntentByRules(normalized);
-      // An explicit add/remove/move wins over a model that calls it a question.
+      const model = await this.model.classifyIntent(normalized);
+      const merged = reconcileRemoteIntent({
+        text: normalized.text,
+        ruled,
+        model,
+      });
       if (
-        ruled.intent === "modify_itinerary" &&
-        classification.intent !== "modify_itinerary"
+        merged.resolution !== "model" &&
+        ruled.intent !== model.intent
       ) {
-        return {
-          classification: {
-            intent: "modify_itinerary",
-            placeNameHint: classification.placeNameHint ?? ruled.placeNameHint,
-          },
-        };
+        console.info(
+          `intent_resolution=${merged.resolution} ruled=${ruled.intent} model=${model.intent} final=${merged.classification.intent}`,
+        );
       }
-      // Conditional advice («¿qué me recomendarías?») must not become a write.
-      if (
-        asksHowToChange(normalized.text) &&
-        ruled.intent === "general_travel_question" &&
-        classification.intent === "modify_itinerary"
-      ) {
-        return {
-          classification: {
-            intent: "general_travel_question",
-            placeNameHint: null,
-          },
-        };
-      }
-      // Thematic / ranking / offbeat recommendations are trip questions, not a
-      // single place guide (Q6/Q9/Q10/Q17) nor a plan_trip redirect (live Q6).
-      if (
-        prefersGeneralTravelQuestion(normalized.text) &&
-        ruled.intent === "general_travel_question" &&
-        (classification.intent === "ask_about_place" ||
-          classification.intent === "plan_trip")
-      ) {
-        return {
-          classification: {
-            intent: "general_travel_question",
-            placeNameHint: null,
-          },
-        };
-      }
-      // Deixis («ahí», «ellos», …): rules beat a model that drops the place.
-      if (
-        isReferentialFollowUp(normalized.text) &&
-        ruled.intent === "ask_about_place" &&
-        ruled.placeNameHint !== null &&
-        (classification.intent !== "ask_about_place" ||
-          classification.placeNameHint === null)
-      ) {
-        return {
-          classification: {
-            intent: "ask_about_place",
-            placeNameHint: classification.placeNameHint ?? ruled.placeNameHint,
-          },
-        };
-      }
-      return { classification };
+      return {
+        classification: merged.classification,
+        ruledIntent: ruled.intent,
+        modelIntent: model.intent,
+        intentResolution: merged.resolution,
+      };
     } catch (error) {
       const modelFailureReason = logModelFailure("classification", error);
       return {
-        classification: classifyIntentByRules(normalized),
+        classification: ruled,
+        ruledIntent: ruled.intent,
+        intentResolution: "model_failed",
         modelFailureReason,
       };
     }
@@ -588,6 +564,9 @@ export class HandleTripMessage {
       knownPlaces: known.map((place) => ({
         id: place.id,
         name: place.facts.name,
+        ...(place.facts.category
+          ? { category: place.facts.category }
+          : {}),
       })),
     });
     if (loop.modelFailureReason && this.model.provider !== "mock") {
@@ -1129,12 +1108,21 @@ export class HandleTripMessage {
         !result.empty &&
         result.tool === agentToolNames.searchTopic,
     );
+    const knowledgeHit = loop.results.some(
+      (result) =>
+        result.ok &&
+        !result.empty &&
+        result.tool === agentToolNames.searchTripKnowledge,
+    );
     const topicAttempted = loop.calls.some(
-      (call) => call.tool === agentToolNames.searchTopic,
+      (call) =>
+        call.tool === agentToolNames.searchTopic ||
+        call.tool === agentToolNames.searchTripKnowledge,
     );
     // Q5/Q7: never answer an encyclopedia ask with a bare itinerary dump.
+    // A real trip-KB hit counts as verified material (same bar as Wikipedia).
     const encyclopediaAsk = isEncyclopediaAsk(travelerText);
-    if (encyclopediaAsk && !topical && !analysed) {
+    if (encyclopediaAsk && !topical && !knowledgeHit && !analysed) {
       const placeHits = loop.results.some(
         (result) =>
           result.ok &&
@@ -1164,21 +1152,27 @@ export class HandleTripMessage {
         !result.empty &&
         result.tool !== agentToolNames.getTripContext,
     );
+    // Inventory asks need the stop list *and* place details together.
+    const keepTripContext = isItineraryInventoryAsk(travelerText);
     const omitTripContext =
-      analysed ||
-      topical ||
-      hasOtherFacts ||
-      (encyclopediaAsk && !topical);
+      !keepTripContext &&
+      (analysed ||
+        topical ||
+        hasOtherFacts ||
+        (encyclopediaAsk && !topical));
     const facts = composeFacts(
       omitTripContext ? null : context.text,
       loop.results,
       { skipTripContext: true },
     );
-    const answered = await this.replyFromFacts(
-      facts,
-      travelerText,
-      recentMessages,
-    );
+    // Inventory asks: deterministic structure beats a model that collapses
+    // into hours-only lists (live Q3).
+    const answered = keepTripContext
+      ? {
+          reply: synthesizeFallbackReply(facts, travelerText),
+          modelUsed: false as const,
+        }
+      : await this.replyFromFacts(facts, travelerText, recentMessages);
     return {
       ...answered,
       sources: sanitizeSources(loop.sources),

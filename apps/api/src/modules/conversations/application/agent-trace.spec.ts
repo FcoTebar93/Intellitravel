@@ -148,6 +148,35 @@ describe("buildAgentTrace", () => {
     expect(trace.messageDigest).toMatch(/^[0-9a-f]{12}$/);
     expect(trace.replyChars).toBe("respuesta".length);
   });
+
+  it("records ruled vs model intent resolution without traveler text", () => {
+    const text = "¿Qué museos incluye mi itinerario?";
+    const trace = buildAgentTrace({
+      route: "trip_question",
+      messageText: text,
+      classifiedIntent: "general_travel_question",
+      publicIntent: "general_travel_question",
+      ruledIntent: "general_travel_question",
+      modelIntent: "modify_itinerary",
+      intentResolution: "override_rules_read",
+      placeSelected: false,
+      hasPlaceHint: false,
+      contextFields: ["summary"],
+      toolCalls: [],
+      provider: "groq",
+      modelUsed: false,
+      clarification: false,
+      itineraryUpdated: false,
+      proposalPending: false,
+      reply: "museos…",
+      sources: [],
+    });
+    expect(agentTraceSchema.safeParse(trace).success).toBe(true);
+    expect(trace.ruledIntent).toBe("general_travel_question");
+    expect(trace.modelIntent).toBe("modify_itinerary");
+    expect(trace.intentResolution).toBe("override_rules_read");
+    expect(JSON.stringify(trace)).not.toContain("museos incluye");
+  });
 });
 
 describe("conversation metadata schema", () => {

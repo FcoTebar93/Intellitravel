@@ -26,6 +26,7 @@ import type {
   WikipediaExtract,
   WikipediaProvider,
 } from "../wikipedia-provider.js";
+import { wikipediaTitleMatchesPlace } from "../wikipedia-provider.js";
 import { GetPlace } from "./get-place.js";
 
 export const wikipediaLabel = "Wikipedia";
@@ -104,6 +105,14 @@ export class GetPlaceDetails {
           name: place.name,
           localityHint: options.localityHint ?? place.address,
         });
+        // Drop cross-city / generic false positives even if the provider
+        // returned an extract (resolve already filters; belt-and-suspenders).
+        if (
+          found !== null &&
+          !wikipediaTitleMatchesPlace(place.name, found.canonicalUrl)
+        ) {
+          found = null;
+        }
         if (found === null) {
           return null;
         }

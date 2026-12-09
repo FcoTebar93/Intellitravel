@@ -13,6 +13,7 @@ import {
   sanitizeFactText,
   summarizePlaceFacts,
 } from "../../../assistant/place-facts.js";
+import { isRelevantToTopic } from "../../../assistant/topic-relevance.js";
 import type { GetTripContext } from "../../../itineraries/application/get-trip-context.js";
 import {
   tripContextFieldSchema,
@@ -313,16 +314,22 @@ export function createAgentToolRegistry(
       if (containsInjection(input.query)) {
         throw new Error("Invalid knowledge query.");
       }
+      const query = sanitizeFactText(input.query, 160);
+      const topic = sanitizeFactText(compactTopicQuery(query), 120);
       const results = await deps.knowledgeRetrieval.searchKnowledge({
         tripId: context.trip.id,
-        query: sanitizeFactText(input.query, 160),
-        limit: 5,
+        query: topic || query,
+        limit: 8,
       });
-      if (results.length === 0) {
+      const relevant = results.filter((hit) =>
+        isRelevantToTopic(topic || query, hit.title, hit.content),
+      );
+      const chosen = relevant.length > 0 ? relevant : [];
+      if (chosen.length === 0) {
         throw new Error("No stored knowledge for this query.");
       }
       return {
-        hits: results.map((hit) => ({
+        hits: chosen.slice(0, 5).map((hit) => ({
           title: sanitizeFactText(hit.title, 200),
           content: sanitizeFactText(hit.content, 2000),
           sourceUrl: hit.sourceUrl,
@@ -372,15 +379,21 @@ export function createAgentToolRegistry(
         80,
       );
       const topic = sanitizeFactText(compactTopicQuery(input.query), 120);
-      const packQuery = `${topic} ${input.query} ${context.question}`;
+      // Prefer the compact topic for retrieval. Appending the full traveler
+      // sentence pollutes FTS/SERP toward unrelated destination POIs.
+      const packQuery = `${topic} ${input.query}`;
 
       if (deps.knowledgeRetrieval) {
         const stored = await deps.knowledgeRetrieval.getDestinationKnowledge({
           tripId: context.trip.id,
-          topic: packQuery,
+          topic,
         });
-        const best = stored[0];
-        if (best && best.content.trim().length >= 20) {
+        const best = stored.find(
+          (hit) =>
+            hit.content.trim().length >= 20 &&
+            isRelevantToTopic(topic, hit.title, hit.content),
+        );
+        if (best) {
           const url =
             best.sourceUrl && z.url().safeParse(best.sourceUrl).success
               ? best.sourceUrl
@@ -406,7 +419,8 @@ export function createAgentToolRegistry(
           if (
             packed !== null &&
             packed.url !== null &&
-            !containsInjection(packed.extract)
+            !containsInjection(packed.extract) &&
+            isRelevantToTopic(topic, packed.title, packed.extract)
           ) {
             const extract = sanitizeFactText(packed.extract, 2000);
             if (extract.length >= 20) {
@@ -420,21 +434,34 @@ export function createAgentToolRegistry(
         }
       }
 
-      const found = await deps.wikipedia.resolveAndFetch({
-        name: topic,
-        localityHint: destination || null,
-      });
-      if (found !== null && !containsInjection(found.extract)) {
+      const wikiTitles =
+        /\b(?:budis|sinto|shinto|religi)/i.test(topic)
+          ? [topic, "Budismo en Japón", "Sintoísmo", "Shinbutsu-shūgō"]
+          : [topic];
+      for (const wikiTitle of wikiTitles) {
+        const found = await deps.wikipedia.resolveAndFetch({
+          name: wikiTitle,
+          // Religion pages are national; locality bias pulls generic «templo».
+          localityHint: /\b(?:budis|sinto|shinto|religi)/i.test(topic)
+            ? null
+            : destination || null,
+        });
+        if (found === null || containsInjection(found.extract)) {
+          continue;
+        }
         const extract = sanitizeFactText(found.extract, 2000);
-        if (extract.length >= 20) {
-          const title =
-            sanitizeFactText(
-              decodeURIComponent(
-                found.canonicalUrl.split("/").pop()?.replace(/_/g, " ") ??
-                  topic,
-              ),
-              160,
-            ) || topic;
+        const title =
+          sanitizeFactText(
+            decodeURIComponent(
+              found.canonicalUrl.split("/").pop()?.replace(/_/g, " ") ??
+                wikiTitle,
+            ),
+            160,
+          ) || wikiTitle;
+        if (
+          extract.length >= 20 &&
+          isRelevantToTopic(topic, title, extract)
+        ) {
           return { title, extract, url: found.canonicalUrl };
         }
       }
@@ -445,8 +472,12 @@ export function createAgentToolRegistry(
             tripId: context.trip.id,
             query: `${topic} ${destination}`.trim(),
           });
-        const hit = external[0];
-        if (hit && hit.snippet.trim().length >= 20) {
+        const hit = external.find(
+          (entry) =>
+            entry.snippet.trim().length >= 20 &&
+            isRelevantToTopic(topic, entry.title, entry.snippet),
+        );
+        if (hit) {
           return {
             title: sanitizeFactText(hit.title, 160) || topic,
             extract: sanitizeFactText(hit.snippet, 2000),
@@ -463,7 +494,8 @@ export function createAgentToolRegistry(
         if (
           packed !== null &&
           packed.url !== null &&
-          !containsInjection(packed.extract)
+          !containsInjection(packed.extract) &&
+          isRelevantToTopic(topic, packed.title, packed.extract)
         ) {
           const extract = sanitizeFactText(packed.extract, 2000);
           if (extract.length >= 20) {

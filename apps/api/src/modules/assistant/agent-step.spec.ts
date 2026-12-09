@@ -109,6 +109,89 @@ describe("MockLanguageModel.planToolStep", () => {
     });
   });
 
+  it("still calls search_topic after a weak trip-knowledge hit (Q1)", async () => {
+    await expect(
+      plan({
+        question:
+          "¿Qué relación hay entre el budismo y el sintoísmo en Kioto?",
+        observations: [
+          {
+            tool: "search_trip_knowledge",
+            arguments: { query: "Religión en Japón" },
+            ok: true,
+            summary: "knowledge_hits=2; Kiyomizu-dera, Fushimi Inari",
+          },
+        ],
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: "Religión en Japón" },
+    });
+  });
+
+  it("inventories itinerary museums via context then place details (Q3)", async () => {
+    const museumA = "11111111-1111-4111-8111-111111111111";
+    const museumB = "22222222-2222-4222-8222-222222222222";
+    await expect(
+      plan({
+        question:
+          "¿Qué museos incluye mi itinerario y qué información tienes sobre ellos?",
+        hasItinerary: true,
+        contextProvided: true,
+        knownPlaces: [
+          { id: museumA, name: "The Museum of Kyoto", category: "museum" },
+          { id: museumB, name: "Museo Nacional de Kioto", category: "museum" },
+          {
+            id: "33333333-3333-4333-8333-333333333333",
+            name: "Kiyomizu-dera",
+            category: "temple",
+          },
+        ],
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "get_place_details",
+      arguments: { placeId: museumA },
+    });
+
+    await expect(
+      plan({
+        question:
+          "¿Qué museos incluye mi itinerario y qué información tienes sobre ellos?",
+        hasItinerary: true,
+        contextProvided: true,
+        knownPlaces: [
+          { id: museumA, name: "The Museum of Kyoto", category: "museum" },
+          { id: museumB, name: "Museo Nacional de Kioto", category: "museum" },
+        ],
+        observations: [
+          {
+            tool: "get_place_details",
+            arguments: { placeId: museumA },
+            ok: true,
+            summary: "Museum of Kyoto…",
+          },
+        ],
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "get_place_details",
+      arguments: { placeId: museumB },
+    });
+  });
+
+  it("does not search_places for itinerary museum inventory", async () => {
+    await expect(
+      plan({
+        question: "¿Qué museos incluye mi itinerario?",
+        hasItinerary: true,
+        contextProvided: true,
+        knownPlaces: [],
+      }),
+    ).resolves.toEqual({ kind: "final" });
+  });
+
   it("opens a named itinerary stop after a successful topic search", async () => {
     await expect(
       plan({

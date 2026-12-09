@@ -1,5 +1,12 @@
-import type { IntentClassification } from "@travelmind/contracts";
-import { asksHowToChange, isAdvisoryChangeRequest } from "./edit-commitment.js";
+import type {
+  IntentClassification,
+  IntentResolution,
+} from "@travelmind/contracts";
+import {
+  asksHowToChange,
+  isAdvisoryChangeRequest,
+  lacksWriteCommitment,
+} from "./edit-commitment.js";
 
 export interface ConversationTurn {
   role: "user" | "assistant";
@@ -173,6 +180,15 @@ export function classifyIntentByRules(
   }
 
   if (modifyItinerary.test(text)) {
+    // Inventory / review / advice («qué incluye…», «revisa si…») hit edit
+    // verbs like «incluye» but lack write commitment → stay informational.
+    if (
+      input.hasTrip &&
+      !generateVerb.test(text) &&
+      lacksWriteCommitment(text)
+    ) {
+      return { intent: "general_travel_question", placeNameHint: null };
+    }
     return {
       intent: "modify_itinerary",
       // The last place in the thread is only a referent for «ese», «ahí»…: a
@@ -277,10 +293,12 @@ export function classifyIntentByRules(
 export function prefersGeneralTravelQuestion(text: string): boolean {
   return (
     asksHowToChange(text) ||
+    lacksWriteCommitment(text) ||
+    itineraryQuestion.test(text) ||
     thematicRecommendation.test(text) ||
     foodTopic.test(text) ||
     (culturalTopic.test(text) && nearPlan.test(text)) ||
-    /\b(?:templo cerca|cerca de|otro templo|algun templo|diferencias? entre)\b/i.test(
+    /\b(?:templo cerca|cerca de|otro templo|algun templo|diferencias? entre|budis|sinto|shinto)\b/i.test(
       text,
     ) ||
     (thematicTopic.test(text) &&
@@ -288,4 +306,92 @@ export function prefersGeneralTravelQuestion(text: string): boolean {
         text,
       ))
   );
+}
+
+/**
+ * Merge remote model classification with deterministic rules.
+ *
+ * Policy (write/read frontier):
+ * - rules say write (`modify_itinerary`) → write
+ * - rules say plan (`plan_trip`) → plan
+ * - rules say read (`general_travel_question`) → read (beats model write/plan
+ *   and thematic `ask_about_place` when `prefersGeneralTravelQuestion`)
+ * - deixis: rules place hint wins when the model drops it
+ */
+export function reconcileRemoteIntent(input: {
+  text: string;
+  ruled: IntentClassification;
+  model: IntentClassification;
+}): {
+  classification: IntentClassification;
+  resolution: IntentResolution;
+} {
+  const { text, ruled, model } = input;
+
+  if (
+    ruled.intent === "modify_itinerary" &&
+    model.intent !== "modify_itinerary"
+  ) {
+    return {
+      classification: {
+        intent: "modify_itinerary",
+        placeNameHint: model.placeNameHint ?? ruled.placeNameHint,
+      },
+      resolution: "override_rules_write",
+    };
+  }
+
+  if (ruled.intent === "plan_trip" && model.intent !== "plan_trip") {
+    return {
+      classification: {
+        intent: "plan_trip",
+        placeNameHint: null,
+      },
+      resolution: "override_rules_plan",
+    };
+  }
+
+  if (ruled.intent === "general_travel_question") {
+    if (
+      model.intent === "modify_itinerary" ||
+      model.intent === "plan_trip"
+    ) {
+      return {
+        classification: {
+          intent: "general_travel_question",
+          placeNameHint: null,
+        },
+        resolution: "override_rules_read",
+      };
+    }
+    if (
+      prefersGeneralTravelQuestion(text) &&
+      model.intent === "ask_about_place"
+    ) {
+      return {
+        classification: {
+          intent: "general_travel_question",
+          placeNameHint: null,
+        },
+        resolution: "override_rules_read",
+      };
+    }
+  }
+
+  if (
+    isReferentialFollowUp(text) &&
+    ruled.intent === "ask_about_place" &&
+    ruled.placeNameHint !== null &&
+    (model.intent !== "ask_about_place" || model.placeNameHint === null)
+  ) {
+    return {
+      classification: {
+        intent: "ask_about_place",
+        placeNameHint: model.placeNameHint ?? ruled.placeNameHint,
+      },
+      resolution: "override_rules_place",
+    };
+  }
+
+  return { classification: model, resolution: "model" };
 }

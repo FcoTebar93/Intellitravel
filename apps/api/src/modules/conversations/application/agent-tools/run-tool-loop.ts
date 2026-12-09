@@ -132,6 +132,15 @@ export async function runToolLoop(
           ) {
             step = heuristic;
             heuristicFallback = true;
+          } else if (
+            // Inventory of the current plan must not become a nearby search.
+            (heuristic.tool === "get_trip_context" ||
+              heuristic.tool === "get_place_details") &&
+            step.kind === "tool" &&
+            step.tool === "search_places"
+          ) {
+            step = heuristic;
+            heuristicFallback = true;
           }
         }
       }

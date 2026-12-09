@@ -10,6 +10,7 @@ import {
   pickOpenSearchUrl,
   resolveSearchLanguages,
   resolveSearchQueries,
+  wikipediaTitleMatchesPlace,
 } from "./wikipedia-provider.js";
 
 function jsonResponse(body: unknown, ok = true) {
@@ -184,6 +185,37 @@ describe("buildSearchQuery / pickOpenSearchUrl", () => {
         ["https://evil.example/wiki/X"],
       ]),
     ).toBeNull();
+  });
+
+  it("rejects a weak museum-only OpenSearch hit in another city", () => {
+    expect(
+      pickOpenSearchUrl("The Museum of Kyoto", [
+        "The Museum of Kyoto",
+        ["Museum of Photography, Seoul", "Kyoto"],
+        ["", ""],
+        [
+          "https://en.wikipedia.org/wiki/Museum_of_Photography,_Seoul",
+          "https://en.wikipedia.org/wiki/Kyoto",
+        ],
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("wikipediaTitleMatchesPlace", () => {
+  it("accepts Kyoto museum pages and rejects Seoul photography", () => {
+    expect(
+      wikipediaTitleMatchesPlace(
+        "The Museum of Kyoto",
+        "https://en.wikipedia.org/wiki/The_Museum_of_Kyoto",
+      ),
+    ).toBe(true);
+    expect(
+      wikipediaTitleMatchesPlace(
+        "The Museum of Kyoto",
+        "https://en.wikipedia.org/wiki/Museum_of_Photography,_Seoul",
+      ),
+    ).toBe(false);
   });
 });
 
