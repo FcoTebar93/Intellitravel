@@ -23,6 +23,7 @@ import type { GetPlaceDetails } from "../../../places/application/get-place-deta
 import type { SearchPlaces } from "../../../places/application/search-places.js";
 import { defaultDestinationTopicPack } from "../../../places/destination-topic-pack.js";
 import type { WikipediaProvider } from "../../../places/wikipedia-provider.js";
+import type { DefaultTravelKnowledgeRetrieval } from "../../../knowledge/application/default-travel-knowledge-retrieval.js";
 import { AgentToolRegistry, defineAgentTool } from "./agent-tool.js";
 import {
   createItineraryTools,
@@ -38,6 +39,9 @@ export interface AgentToolDependencies extends ItineraryToolDependencies {
   getPlace: GetPlace;
   getPlaceDetails: GetPlaceDetails;
   wikipedia: WikipediaProvider;
+  knowledgeRetrieval?: DefaultTravelKnowledgeRetrieval | null;
+  /** `fixture` enables Kyoto topic pack (tests/demo only). */
+  topicPackProvider?: "none" | "fixture";
 }
 
 export const agentToolNames = {
@@ -45,6 +49,7 @@ export const agentToolNames = {
   searchPlaces: "search_places",
   getPlaceDetails: "get_place_details",
   searchTopic: "search_topic",
+  searchTripKnowledge: "search_trip_knowledge",
   ...itineraryToolNames,
 } as const;
 
@@ -206,6 +211,7 @@ export function createAgentToolRegistry(
       const details = await deps.getPlaceDetails.execute(input.placeId, {
         localityHint:
           context.trip.destinationName ?? context.trip.destinationQuery,
+        question: context.question,
       });
       const facts = buildPlaceFacts({
         ...details,
@@ -217,6 +223,17 @@ export function createAgentToolRegistry(
         websitePageExtract: details.websitePage?.extract ?? null,
         websitePageUrl: details.websitePage?.sourceUrl ?? null,
         websitePageLabel: details.websitePage?.sourceLabel ?? null,
+        wikidataExtract: details.wikidata?.extract ?? null,
+        wikidataUrl: details.wikidata?.sourceUrl ?? null,
+        wikidataLabel: details.wikidata?.sourceLabel ?? null,
+        openingHoursText:
+          details.openingHours !== null &&
+          details.openingHours.weekdayText.length > 0
+            ? details.openingHours.weekdayText.join("; ")
+            : null,
+        openingHoursSourceLabel: details.openingHours?.sourceLabel ?? null,
+        openingHoursSourceUrl: details.openingHours?.sourceUrl ?? null,
+        openingHoursOpenNow: details.openingHours?.openNow ?? null,
       });
 
       const sources: AssistantSource[] = [];
@@ -245,6 +262,14 @@ export function createAgentToolRegistry(
         details.websitePage?.sourceLabel ?? null,
         details.websitePage?.sourceUrl ?? null,
       );
+      addSource(
+        details.wikidata?.sourceLabel ?? null,
+        details.wikidata?.sourceUrl ?? null,
+      );
+      addSource(
+        details.openingHours?.sourceLabel ?? null,
+        details.openingHours?.sourceUrl ?? null,
+      );
 
       return {
         placeId: details.id,
@@ -258,10 +283,78 @@ export function createAgentToolRegistry(
     sources: (output) => output.sources,
   });
 
+  const useTopicPack = deps.topicPackProvider === "fixture";
+
+  const searchTripKnowledge = defineAgentTool({
+    name: agentToolNames.searchTripKnowledge,
+    description:
+      "Consulta la base de conocimiento persistida del viaje (documentos y fuentes ya investigados). Úsala antes de buscar en Internet o Wikipedia genérica.",
+    inputSchema: z.strictObject({
+      query: z.string().trim().min(1).max(160),
+    }),
+    outputSchema: z.object({
+      hits: z
+        .array(
+          z.object({
+            title: z.string().min(1).max(200),
+            content: z.string().min(1).max(2000),
+            sourceUrl: z.string().nullable(),
+            sourceProvider: z.string().min(1).max(80),
+            documentType: z.string().min(1).max(80),
+            verifiedAt: z.string().min(1).max(40),
+          }),
+        )
+        .max(8),
+    }),
+    async execute(input, context) {
+      if (!deps.knowledgeRetrieval) {
+        throw new Error("Knowledge retrieval unavailable.");
+      }
+      if (containsInjection(input.query)) {
+        throw new Error("Invalid knowledge query.");
+      }
+      const results = await deps.knowledgeRetrieval.searchKnowledge({
+        tripId: context.trip.id,
+        query: sanitizeFactText(input.query, 160),
+        limit: 5,
+      });
+      if (results.length === 0) {
+        throw new Error("No stored knowledge for this query.");
+      }
+      return {
+        hits: results.map((hit) => ({
+          title: sanitizeFactText(hit.title, 200),
+          content: sanitizeFactText(hit.content, 2000),
+          sourceUrl: hit.sourceUrl,
+          sourceProvider: hit.sourceProvider,
+          documentType: hit.documentType,
+          verifiedAt: hit.lastVerifiedAt,
+        })),
+      };
+    },
+    summarize: (output) =>
+      output.hits
+        .map((hit) => `«${hit.title}»: ${hit.content}`)
+        .join("\n")
+        .slice(0, 2000),
+    isEmpty: (output) => output.hits.length === 0,
+    sources: (output) =>
+      output.hits.flatMap((hit) =>
+        hit.sourceUrl
+          ? [{ label: `${hit.sourceProvider} (${hit.title})`, url: hit.sourceUrl }]
+          : [],
+      ),
+    summarizeForPlanner: (output) =>
+      `knowledge_hits=${output.hits.length}; ${output.hits
+        .map((hit) => hit.title)
+        .join(", ")
+        .slice(0, 160)}`,
+  });
+
   const searchTopic = defineAgentTool({
     name: agentToolNames.searchTopic,
     description:
-      "Busca un extracto enciclopédico (Wikipedia) sobre un tema ligado al destino del viaje: historia, periodos, gastronomía, tradiciones. No acepta URLs.",
+      "Busca información sobre un tema del destino: primero conocimiento del viaje, luego Wikipedia; si falta, búsqueda web externa. No acepta URLs.",
     inputSchema: z.strictObject({
       query: z.string().trim().min(1).max(120),
     }),
@@ -278,37 +371,51 @@ export function createAgentToolRegistry(
         context.trip.destinationName ?? context.trip.destinationQuery,
         80,
       );
-      // Compact even if the remote planner passed the full traveler sentence.
       const topic = sanitizeFactText(compactTopicQuery(input.query), 120);
-      // Pass the topic alone; localityHint already drives the city cascade.
-      // Appending the destination into `name` broke MediaWiki OpenSearch
-      // (long noisy queries) and mocked short titles alike.
-      // Include the traveler question: planners often pass a compact title
-      // («Nishiki Market») that loses dish/religion cues needed for pack-first.
       const packQuery = `${topic} ${input.query} ${context.question}`;
-      // Food / religion / Sengoku: prefer the curated destination pack over a
-      // generic Wikipedia market/POI page (live Q7 returned Nishiki geography).
-      const preferPack =
-        /\b(?:platos?|gastronom|origen|caracter|budis|sinto|shinto|religi|diferencias?|sengoku|samur|nishiki|mercado)\b/i.test(
-          packQuery,
-        );
-      if (preferPack) {
-        const packed = defaultDestinationTopicPack.lookup(
-          packQuery,
-          destination || null,
-        );
-        if (
-          packed !== null &&
-          packed.url !== null &&
-          !containsInjection(packed.extract)
-        ) {
-          const extract = sanitizeFactText(packed.extract, 2000);
-          if (extract.length >= 20) {
-            return {
-              title: sanitizeFactText(packed.title, 160) || topic,
-              extract,
-              url: packed.url,
-            };
+
+      if (deps.knowledgeRetrieval) {
+        const stored = await deps.knowledgeRetrieval.getDestinationKnowledge({
+          tripId: context.trip.id,
+          topic: packQuery,
+        });
+        const best = stored[0];
+        if (best && best.content.trim().length >= 20) {
+          const url =
+            best.sourceUrl && z.url().safeParse(best.sourceUrl).success
+              ? best.sourceUrl
+              : "https://example.invalid/knowledge";
+          return {
+            title: sanitizeFactText(best.title, 160) || topic,
+            extract: sanitizeFactText(best.content, 2000),
+            url,
+          };
+        }
+      }
+
+      if (useTopicPack) {
+        const preferPack =
+          /\b(?:platos?|gastronom|origen|caracter|budis|sinto|shinto|religi|diferencias?|sengoku|samur|nishiki|mercado)\b/i.test(
+            packQuery,
+          );
+        if (preferPack) {
+          const packed = defaultDestinationTopicPack.lookup(
+            packQuery,
+            destination || null,
+          );
+          if (
+            packed !== null &&
+            packed.url !== null &&
+            !containsInjection(packed.extract)
+          ) {
+            const extract = sanitizeFactText(packed.extract, 2000);
+            if (extract.length >= 20) {
+              return {
+                title: sanitizeFactText(packed.title, 160) || topic,
+                extract,
+                url: packed.url,
+              };
+            }
           }
         }
       }
@@ -332,30 +439,50 @@ export function createAgentToolRegistry(
         }
       }
 
-      // Curated destination pack (Kioto demo): fills systematic Wikipedia gaps
-      // without opening a SERP.
-      const packed = defaultDestinationTopicPack.lookup(
-        packQuery,
-        destination || null,
-      );
-      if (packed === null || containsInjection(packed.extract)) {
-        throw new Error("No topic extract available.");
+      if (deps.knowledgeRetrieval) {
+        const external =
+          await deps.knowledgeRetrieval.searchExternalInformation({
+            tripId: context.trip.id,
+            query: `${topic} ${destination}`.trim(),
+          });
+        const hit = external[0];
+        if (hit && hit.snippet.trim().length >= 20) {
+          return {
+            title: sanitizeFactText(hit.title, 160) || topic,
+            extract: sanitizeFactText(hit.snippet, 2000),
+            url: hit.url,
+          };
+        }
       }
-      const extract = sanitizeFactText(packed.extract, 2000);
-      if (extract.length < 20 || packed.url === null) {
-        throw new Error("No topic extract available.");
+
+      if (useTopicPack) {
+        const packed = defaultDestinationTopicPack.lookup(
+          packQuery,
+          destination || null,
+        );
+        if (
+          packed !== null &&
+          packed.url !== null &&
+          !containsInjection(packed.extract)
+        ) {
+          const extract = sanitizeFactText(packed.extract, 2000);
+          if (extract.length >= 20) {
+            return {
+              title: sanitizeFactText(packed.title, 160) || topic,
+              extract,
+              url: packed.url,
+            };
+          }
+        }
       }
-      return {
-        title: sanitizeFactText(packed.title, 160) || topic,
-        extract,
-        url: packed.url,
-      };
+
+      throw new Error("No topic extract available.");
     },
     summarize: (output) =>
-      `Tema «${output.title}» (Wikipedia): ${output.extract}`,
+      `Tema «${output.title}»: ${output.extract}`,
     isEmpty: () => false,
     sources: (output) => [
-      { label: `Wikipedia (${output.title})`, url: output.url },
+      { label: `Fuente (${output.title})`, url: output.url },
     ],
     summarizeForPlanner: (output) =>
       `topic=${output.title}; ${output.extract.slice(0, 180)}`,
@@ -365,6 +492,7 @@ export function createAgentToolRegistry(
     getTripContext,
     searchPlaces,
     getPlaceDetails,
+    searchTripKnowledge,
     searchTopic,
     ...createItineraryTools(deps),
   ]);

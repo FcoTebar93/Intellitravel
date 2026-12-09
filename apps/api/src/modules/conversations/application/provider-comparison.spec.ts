@@ -119,10 +119,13 @@ describe("a real remote adapter with an offline transport", () => {
     expect(response.reply).toBe("Te recomiendo Nijo Castle y Kiyomizu-dera.");
     expect(response.intent).toBe("general_travel_question");
     expect(trace.provider).toBe("groq");
-    expect(trace.toolCalls.map((call) => call.tool)).toEqual(["search_places"]);
+    expect(trace.toolCalls.map((call) => call.tool)).toEqual([
+      "search_trip_knowledge",
+      "search_topic",
+    ]);
     expect(harness.itinerariesRepository.saveRevision).not.toHaveBeenCalled();
-    // classify + plan (tool) + plan (final) + reply: all through the stub.
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    // classify + first remote plan + reply; later tool steps use mock heuristics.
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
     // The key only travels as a header; it never reaches the trace or the reply.
     expect(JSON.stringify(trace)).not.toContain(settings.apiKey);
     expect(response.reply).not.toContain(settings.apiKey);

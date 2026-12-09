@@ -118,15 +118,17 @@ export async function runToolLoop(
         const heuristic = planMockToolStep(planInput);
         // Empty `final` → heal with heuristics (existing).
         // Encyclopedia/food topics: if the remote picks the wrong first tool
-        // (e.g. search_places for budismo/sintoísmo) force search_topic (Q4/Q7).
+        // (e.g. search_places for budismo/sintoísmo) force trip KB / topic (Q4/Q7).
         if (heuristic.kind === "tool") {
           if (step.kind === "final") {
             step = heuristic;
             heuristicFallback = true;
           } else if (
-            heuristic.tool === "search_topic" &&
+            (heuristic.tool === "search_topic" ||
+              heuristic.tool === "search_trip_knowledge") &&
             step.kind === "tool" &&
-            step.tool !== "search_topic"
+            step.tool !== "search_topic" &&
+            step.tool !== "search_trip_knowledge"
           ) {
             step = heuristic;
             heuristicFallback = true;

@@ -27,6 +27,7 @@ import {
   recentPlaceHints,
 } from "../../assistant/intent-rules.js";
 import {
+  asksClosedHypothetical,
   buildPlaceFacts,
   declaresInsufficiency,
   sanitizeFactText,
@@ -53,6 +54,8 @@ import { GetPlaceDetails } from "../../places/application/get-place-details.js";
 import { PlaceNotFoundError } from "../../places/application/place-not-found.error.js";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { PlacesRequestError } from "../../places/places-provider.js";
+import { DefaultTravelKnowledgeRetrieval } from "../../knowledge/application/default-travel-knowledge-retrieval.js";
+import { TOPIC_PACK_PROVIDER } from "../../knowledge/knowledge.tokens.js";
 import { WIKIPEDIA_PROVIDER } from "../../places/places.tokens.js";
 import type { WikipediaProvider } from "../../places/wikipedia-provider.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
@@ -168,6 +171,12 @@ export class HandleTripMessage {
     @Inject(SearchAlternatives) searchAlternatives: SearchAlternatives,
     @Inject(WIKIPEDIA_PROVIDER) wikipedia: WikipediaProvider,
     @Optional()
+    @Inject(DefaultTravelKnowledgeRetrieval)
+    knowledgeRetrieval?: DefaultTravelKnowledgeRetrieval | null,
+    @Optional()
+    @Inject(TOPIC_PACK_PROVIDER)
+    topicPackProvider?: "none" | "fixture",
+    @Optional()
     @Inject(PENDING_PROPOSAL_STORE)
     pendingProposals?: PendingProposalStore,
   ) {
@@ -179,6 +188,8 @@ export class HandleTripMessage {
       getPlace,
       getPlaceDetails,
       wikipedia,
+      knowledgeRetrieval: knowledgeRetrieval ?? null,
+      topicPackProvider: topicPackProvider ?? "none",
       getCurrentItinerary,
       modifyItinerary,
       compareRouteOrder,
@@ -830,11 +841,17 @@ export class HandleTripMessage {
       > = null;
       let websitePage: Awaited<ReturnType<GetPlaceDetails["enrichWebsite"]>> =
         null;
+      let wikidata: Awaited<ReturnType<GetPlaceDetails["enrichWikidata"]>> =
+        null;
+      let openingHours: Awaited<
+        ReturnType<GetPlaceDetails["enrichOpeningHours"]>
+      > = null;
       try {
-        [enrichment, officialSite, websitePage] = await Promise.all([
-          this.getPlaceDetails.enrich(place.facts, {
-            localityHint: localityHint ?? place.facts.address,
-          }),
+        enrichment = await this.getPlaceDetails.enrich(place.facts, {
+          localityHint: localityHint ?? place.facts.address,
+          question: request.text,
+        });
+        [officialSite, websitePage, wikidata, openingHours] = await Promise.all([
           this.getPlaceDetails.enrichOfficialSite({
             name: place.facts.name,
             category: place.facts.category,
@@ -843,22 +860,41 @@ export class HandleTripMessage {
             name: place.facts.name,
             website: place.facts.website ?? null,
           }),
+          this.getPlaceDetails.enrichWikidata(place.facts, {
+            localityHint: localityHint ?? place.facts.address,
+            wikipediaUrl: enrichment?.sourceUrl ?? place.facts.wikipediaUrl,
+          }),
+          this.getPlaceDetails.enrichOpeningHours({
+            name: place.facts.name,
+            provider: place.facts.provider ?? "mock",
+            providerPlaceId: place.facts.providerPlaceId ?? "",
+          }),
         ]);
       } catch {
         // Enrichment is optional: OSM facts alone still answer the traveler.
       }
-      if (enrichment?.sourceUrl) {
+      if (enrichment?.sourceUrl && enrichment.extract) {
         pushSafeSource(sources, enrichment.sourceLabel, enrichment.sourceUrl);
       }
-      if (officialSite?.sourceUrl) {
+      if (officialSite?.sourceUrl && officialSite.extract) {
         pushSafeSource(
           sources,
           officialSite.sourceLabel,
           officialSite.sourceUrl,
         );
       }
-      if (websitePage?.sourceUrl) {
+      if (websitePage?.sourceUrl && websitePage.extract) {
         pushSafeSource(sources, websitePage.sourceLabel, websitePage.sourceUrl);
+      }
+      if (wikidata?.sourceUrl && wikidata.extract) {
+        pushSafeSource(sources, wikidata.sourceLabel, wikidata.sourceUrl);
+      }
+      if (openingHours?.sourceUrl && openingHours.weekdayText.length > 0) {
+        pushSafeSource(
+          sources,
+          openingHours.sourceLabel,
+          openingHours.sourceUrl,
+        );
       }
       factBlocks.push(
         buildPlaceFacts({
@@ -871,6 +907,16 @@ export class HandleTripMessage {
           websitePageExtract: websitePage?.extract ?? null,
           websitePageUrl: websitePage?.sourceUrl ?? null,
           websitePageLabel: websitePage?.sourceLabel ?? null,
+          wikidataExtract: wikidata?.extract ?? null,
+          wikidataUrl: wikidata?.sourceUrl ?? null,
+          wikidataLabel: wikidata?.sourceLabel ?? null,
+          openingHoursText:
+            openingHours !== null && openingHours.weekdayText.length > 0
+              ? openingHours.weekdayText.join("; ")
+              : null,
+          openingHoursSourceLabel: openingHours?.sourceLabel ?? null,
+          openingHoursSourceUrl: openingHours?.sourceUrl ?? null,
+          openingHoursOpenNow: openingHours?.openNow ?? null,
         }),
       );
     }
@@ -885,54 +931,113 @@ export class HandleTripMessage {
     const deterministic = summarizePlaceFacts(placeFacts, {
       question: request.text,
     });
+    let outcome: Outcome;
     if (this.model.provider === "mock") {
-      return {
+      outcome = {
         reply: await this.model.explainPlace(explainInput),
         sources: explainInput.sources,
         clarification: false,
         modelUsed: false,
       };
-    }
-
-    try {
-      const reply = await this.model.explainPlace(explainInput);
-      if (declaresInsufficiency(reply)) {
-        // Prefer the grounded place summary when Wikipedia/web extracts exist;
-        // do not replace them with the encyclopedia "no source" refusal.
-        return {
-          reply:
-            /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
-              placeFacts,
-            )
-              ? deterministic
-              : synthesizeFallbackReply(placeFacts, request.text),
+    } else {
+      try {
+        const reply = await this.model.explainPlace(explainInput);
+        if (declaresInsufficiency(reply)) {
+          // Prefer the grounded place summary when Wikipedia/web extracts exist;
+          // do not replace them with the encyclopedia "no source" refusal.
+          outcome = {
+            reply:
+              /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
+                placeFacts,
+              )
+                ? deterministic
+                : synthesizeFallbackReply(placeFacts, request.text),
+            sources: explainInput.sources,
+            clarification: false,
+            modelUsed: false,
+          };
+        } else {
+          // A reply identical to the deterministic summary means the provider fell
+          // back (ungrounded model text): the model did not write the answer.
+          outcome = {
+            reply,
+            sources: explainInput.sources,
+            clarification: false,
+            modelUsed: reply !== deterministic,
+          };
+        }
+      } catch (error) {
+        const modelFailureReason = logModelFailure("place explanation", error);
+        outcome = {
+          reply: /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
+            placeFacts,
+          )
+            ? deterministic
+            : synthesizeFallbackReply(placeFacts, request.text),
           sources: explainInput.sources,
           clarification: false,
           modelUsed: false,
+          modelFailureReason,
         };
       }
-      // A reply identical to the deterministic summary means the provider fell
-      // back (ungrounded model text): the model did not write the answer.
-      return {
-        reply,
-        sources: explainInput.sources,
-        clarification: false,
-        modelUsed: reply !== deterministic,
-      };
-    } catch (error) {
-      const modelFailureReason = logModelFailure("place explanation", error);
-      return {
-        reply: /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
-          placeFacts,
-        )
-          ? deterministic
-          : synthesizeFallbackReply(placeFacts, request.text),
-        sources: explainInput.sources,
-        clarification: false,
-        modelUsed: false,
-        modelFailureReason,
-      };
     }
+
+    return this.attachClosedHypotheticalAlternatives(trip, request, outcome);
+  }
+
+  /**
+   * Q20: after the place guide, run `search_alternatives` so the reply lists
+   * real candidates (never applied). No-op when the ask is not a closed hypo.
+   */
+  private async attachClosedHypotheticalAlternatives(
+    trip: Trip,
+    request: PostTripMessageRequest,
+    outcome: Outcome,
+  ): Promise<Outcome> {
+    if (!asksClosedHypothetical(request.text)) {
+      return outcome;
+    }
+
+    const itinerary = await this.currentItinerary(trip.id);
+    const exclusions = itineraryPlaceExclusions(
+      (itinerary?.days ?? []).flatMap((day) =>
+        day.stops.map((stop) => ({
+          placeId: stop.placeId,
+          name: stop.place.name,
+        })),
+      ),
+    );
+    const toolArguments = { indoor: true, limit: 5 } as const;
+    const context: AgentToolContext = {
+      trip,
+      question: request.text,
+      knownPlaceIds: new Set(exclusions.ids),
+      itineraryStopIds: exclusions.ids,
+      itineraryStopNames: exclusions.names,
+      writeAuthorized: false,
+      effects: { itineraryUpdated: false },
+    };
+    const result = await this.tools.run(
+      agentToolNames.searchAlternatives,
+      toolArguments,
+      context,
+    );
+    const toolCalls: ToolLoopCall[] = [
+      ...(outcome.toolCalls ?? []),
+      {
+        tool: agentToolNames.searchAlternatives,
+        arguments: toolArguments,
+        result,
+      },
+    ];
+    if (!result.ok || result.empty) {
+      return { ...outcome, toolCalls };
+    }
+    return {
+      ...outcome,
+      reply: `${outcome.reply} ${result.summary}`.trim(),
+      toolCalls,
+    };
   }
 
   private async resolvePlace(

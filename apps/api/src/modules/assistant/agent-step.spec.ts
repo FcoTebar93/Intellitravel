@@ -67,19 +67,40 @@ describe("MockLanguageModel.planToolStep", () => {
   const plan = (overrides: Partial<PlanToolStepInput>) =>
     new MockLanguageModel().planToolStep(input(overrides));
 
-  it("searches Wikipedia for a pure Sengoku history question", async () => {
+  it("searches trip knowledge first for a pure Sengoku history question", async () => {
     await expect(plan({})).resolves.toEqual({
       kind: "tool",
-      tool: "search_topic",
+      tool: "search_trip_knowledge",
       arguments: { query: "Período Sengoku" },
     });
   });
 
-  it("searches Kyoto-local history for Sengoku questions about Kioto", async () => {
+  it("searches trip knowledge first for Sengoku questions about Kioto", async () => {
     await expect(
       plan({
         question:
           "¿Qué acontecimientos históricos importantes sucedieron en Kioto durante el período Sengoku?",
+      }),
+    ).resolves.toEqual({
+      kind: "tool",
+      tool: "search_trip_knowledge",
+      arguments: { query: "Guerra de Ōnin" },
+    });
+  });
+
+  it("falls back to search_topic after a failed trip knowledge lookup", async () => {
+    await expect(
+      plan({
+        question:
+          "¿Qué acontecimientos históricos importantes sucedieron en Kioto durante el período Sengoku?",
+        observations: [
+          {
+            tool: "search_trip_knowledge",
+            arguments: { query: "Guerra de Ōnin" },
+            ok: false,
+            summary: "No stored knowledge",
+          },
+        ],
       }),
     ).resolves.toEqual({
       kind: "tool",
@@ -112,7 +133,7 @@ describe("MockLanguageModel.planToolStep", () => {
     });
   });
 
-  it("forces search_topic before places for samurai recommendations (Q6)", async () => {
+  it("forces search_trip_knowledge before places for samurai recommendations (Q6)", async () => {
     await expect(
       plan({
         question:
@@ -122,7 +143,7 @@ describe("MockLanguageModel.planToolStep", () => {
       }),
     ).resolves.toEqual({
       kind: "tool",
-      tool: "search_topic",
+      tool: "search_trip_knowledge",
       arguments: { query: "Samurái" },
     });
   });
@@ -191,7 +212,7 @@ describe("MockLanguageModel.planToolStep", () => {
     });
   });
 
-  it("uses search_topic for traditional dishes encyclopedia asks", async () => {
+  it("uses search_trip_knowledge for traditional dishes encyclopedia asks", async () => {
     await expect(
       plan({
         question: "¿Cuáles son los platos tradicionales de Kioto?",
@@ -199,7 +220,7 @@ describe("MockLanguageModel.planToolStep", () => {
         contextProvided: true,
       }),
     ).resolves.toMatchObject({
-      tool: "search_topic",
+      tool: "search_trip_knowledge",
       arguments: { query: "Nishiki Market" },
     });
   });

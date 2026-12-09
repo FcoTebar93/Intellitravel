@@ -134,6 +134,7 @@ describe("createAgentToolRegistry", () => {
         agentToolNames.getTripContext,
         agentToolNames.searchPlaces,
         agentToolNames.searchTopic,
+        agentToolNames.searchTripKnowledge,
         agentToolNames.calculateDaySchedule,
         agentToolNames.evaluateItinerary,
         agentToolNames.getRoute,

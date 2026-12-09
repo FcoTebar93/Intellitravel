@@ -361,6 +361,19 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     }
   }
 
+  // Trip KB miss → fall back to search_topic (Wikipedia / fixture pack).
+  const onlyFailedKnowledge =
+    input.observations.length === 1 &&
+    input.observations[0]?.tool === "search_trip_knowledge" &&
+    input.observations[0]?.ok === false;
+  if (onlyFailedKnowledge) {
+    return {
+      kind: "tool",
+      tool: "search_topic",
+      arguments: { query: topicQueryFrom(input.question) },
+    };
+  }
+
   // A lone failed `search_topic` may fall through for food/place-list asks
   // (Q7). Pure encyclopedia history (Q5) must stop here so we do not invent
   // a museum dump as a fake answer.
@@ -379,10 +392,15 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   } else if (input.observations.length > 0) {
     // Q4: after religion topic, still list nearby temples/shrines.
     // Q6: after Sengoku/samurai pack, still list castles/museums/temples.
+    // Allow trip-KB miss → search_topic hit (two observations).
     const onlyTopicOk =
-      input.observations.length === 1 &&
-      input.observations[0]?.tool === "search_topic" &&
-      input.observations[0]?.ok === true;
+      (input.observations.length === 1 &&
+        input.observations[0]?.tool === "search_topic" &&
+        input.observations[0]?.ok === true) ||
+      (input.observations.length === 2 &&
+        input.observations[0]?.tool === "search_trip_knowledge" &&
+        input.observations[1]?.tool === "search_topic" &&
+        input.observations[1]?.ok === true);
     if (
       onlyTopicOk &&
       /\b(?:diferencias? entre|budis|sinto|shinto)/.test(questionFolded) &&
@@ -460,10 +478,13 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     return { kind: "tool", tool: "get_trip_context", arguments: {} };
   }
 
+  const knowledgeDone = input.observations.some(
+    (observation) => observation.tool === "search_trip_knowledge",
+  );
   const topicDone = input.observations.some(
     (observation) => observation.tool === "search_topic",
   );
-  // Religion / dish / Sengoku-samurai / pure history: pack or Wikipedia first,
+  // Religion / dish / Sengoku-samurai / pure history: trip KB then Wikipedia,
   // even when the question also asks for nearby places (Q4/Q6/Q7).
   // Q17 replacement advice stays on search_places → propose (no topic first).
   const forceTopicFirst =
@@ -474,12 +495,25 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     (/\b(?:sengoku|samur)/.test(text) &&
       !replacementAdviceTopic.test(text)) ||
     (encyclopediaTopic.test(text) && !placeListTopic.test(text));
-  if (!topicDone && forceTopicFirst) {
+  if (!knowledgeDone && forceTopicFirst) {
     return {
       kind: "tool",
-      tool: "search_topic",
+      tool: "search_trip_knowledge",
       arguments: { query: topicQueryFrom(input.question) },
     };
+  }
+  if (knowledgeDone && !topicDone && forceTopicFirst) {
+    const knowledgeOk = input.observations.some(
+      (observation) =>
+        observation.tool === "search_trip_knowledge" && observation.ok,
+    );
+    if (!knowledgeOk) {
+      return {
+        kind: "tool",
+        tool: "search_topic",
+        arguments: { query: topicQueryFrom(input.question) },
+      };
+    }
   }
 
   // Nearby / thematic place lists (any category). Origin coords are resolved
@@ -495,12 +529,25 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
     };
   }
 
-  if (!topicDone && encyclopediaTopic.test(text)) {
+  if (!knowledgeDone && encyclopediaTopic.test(text)) {
     return {
       kind: "tool",
-      tool: "search_topic",
+      tool: "search_trip_knowledge",
       arguments: { query: topicQueryFrom(input.question) },
     };
+  }
+  if (knowledgeDone && !topicDone && encyclopediaTopic.test(text)) {
+    const knowledgeOk = input.observations.some(
+      (observation) =>
+        observation.tool === "search_trip_knowledge" && observation.ok,
+    );
+    if (!knowledgeOk) {
+      return {
+        kind: "tool",
+        tool: "search_topic",
+        arguments: { query: topicQueryFrom(input.question) },
+      };
+    }
   }
 
   return { kind: "final" };

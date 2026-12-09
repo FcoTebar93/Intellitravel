@@ -23,6 +23,18 @@ function stubRegistry() {
         "Evaluación del itinerario: día 1 ~100 min. No verificado: horarios de apertura.",
     }),
     defineAgentTool({
+      name: "search_trip_knowledge",
+      description: "Trip KB.",
+      inputSchema: z.strictObject({
+        query: z.string().trim().min(1).max(160),
+      }),
+      outputSchema: z.object({
+        hits: z.array(z.object({ title: z.string(), content: z.string() })),
+      }),
+      execute: () => Promise.reject(new Error("No stored knowledge")),
+      summarize: () => "Sin conocimiento persistido.",
+    }),
+    defineAgentTool({
       name: "search_topic",
       description: "Topic.",
       inputSchema: z.strictObject({
@@ -152,10 +164,10 @@ describe("runToolLoop remote fallback", () => {
       maxToolCalls: 2,
     });
 
-    expect(result.calls[0]?.tool).toBe("search_topic");
+    expect(result.calls[0]?.tool).toBe("search_trip_knowledge");
   });
 
-  it("forces search_topic when the remote picks search_places for a samurai ask (Q6)", async () => {
+  it("forces search_trip_knowledge when the remote picks search_places for a samurai ask (Q6)", async () => {
     const plan = vi.fn(() =>
       Promise.resolve({
         kind: "tool" as const,
@@ -185,6 +197,6 @@ describe("runToolLoop remote fallback", () => {
       maxToolCalls: 2,
     });
 
-    expect(result.calls[0]?.tool).toBe("search_topic");
+    expect(result.calls[0]?.tool).toBe("search_trip_knowledge");
   });
 });

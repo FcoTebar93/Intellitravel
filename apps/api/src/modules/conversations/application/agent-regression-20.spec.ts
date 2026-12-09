@@ -69,28 +69,28 @@ const expectations: Record<number, Expectation> = {
   4: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_topic", "search_places"],
+    tools: ["search_trip_knowledge", "search_topic", "search_places"],
     replyExcludes: [/No he entendido/i, /Generar itinerario/],
     sources: true,
   },
   5: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_topic"],
+    tools: ["search_trip_knowledge", "search_topic"],
     replyIncludes: [/Sengoku/i],
     sources: true,
   },
   6: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_topic", "search_places"],
+    tools: ["search_trip_knowledge", "search_topic", "search_places"],
     replyIncludes: ["Nijo Castle"],
     notTools: ["get_place_details"],
   },
   7: {
     route: "trip_question",
     intent: "general_travel_question",
-    tools: ["search_topic"],
+    tools: ["search_trip_knowledge", "search_topic"],
     replyIncludes: [/Nishiki|tsukemono|tofu|platos?/i],
     replyExcludes: [/No he entendido/i],
   },
@@ -176,9 +176,15 @@ const expectations: Record<number, Expectation> = {
   20: {
     route: "place_guide",
     intent: "ask_about_place",
-    replyIncludes: ["Kyoto National Museum"],
-    // Opening hours are never claimed without a verified source.
-    replyExcludes: [/\b(?:abierto|cerrado|cierra|abre)\b/i],
+    tools: ["search_alternatives"],
+    replyIncludes: [
+      "Kyoto National Museum",
+      /horario|lunes: cerrado|09:00/i,
+      /alternativa/i,
+      /Alternativas cercanas/,
+    ],
+    // Do not invent live open/closed for "today" without openNow.
+    replyExcludes: [/está (?:abierto|cerrado) (?:ahora|hoy)/i],
     sources: true,
   },
 };
@@ -472,6 +478,13 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
         );
       }
     });
+
+    it("Q20 auto-runs search_alternatives without writing the itinerary", async () => {
+      const { result } = await ask(question(20));
+      expect(toolsOf(result.trace)).toContain("search_alternatives");
+      expect(result.response.reply).toMatch(/Alternativas cercanas/);
+      expect(result.response.itineraryUpdated).toBe(false);
+    });
   });
 
   // Known gaps of product scope (see ADR-0014/0015/0016 and docs/04).
@@ -480,9 +493,6 @@ describe("agent regression: the 20 evaluation questions (mock, offline)", () => 
   );
   it.todo(
     "Q17 (literal): remote models may still omit propose_itinerary_changes; heuristics propose a day-1 replace after search",
-  );
-  it.todo(
-    "Q20: official opening hours and closing days are not retrieved (openingStatus stays unknown; ADR-0015); no alternative is proposed",
   );
 });
 

@@ -42,6 +42,8 @@ import {
   MockWikipediaProvider,
   type WikipediaProvider,
 } from "../../places/wikipedia-provider.js";
+import { MockWikidataProvider } from "../../places/wikidata-provider.js";
+import { MockOpeningHoursProvider } from "../../places/opening-hours-provider.js";
 import { MockRoutingProvider } from "../../routing/routing-provider.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import type { TripsRepository } from "../../trips/application/trips.repository.js";
@@ -332,6 +334,8 @@ export function setup(options: SetupOptions = {}) {
     new GetPlaceDetails(
       getPlace,
       options.wikipedia ?? new MockWikipediaProvider(),
+      new MockWikidataProvider(),
+      new MockOpeningHoursProvider(),
       options.officialSites ?? new MockOfficialSiteProvider(),
       new MockPlaceWebsiteProvider(),
     ),
@@ -344,6 +348,9 @@ export function setup(options: SetupOptions = {}) {
     new CompareRouteOrder(new MockRoutingProvider()),
     new SearchAlternatives(new SearchPlaces(placesProvider, catalog)),
     options.wikipedia ?? new MockWikipediaProvider(),
+    null,
+    // Regression/demo fixtures still use the curated Kyoto pack (TOPIC_PACK=fixture).
+    "fixture",
   );
 
   return {
