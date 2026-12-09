@@ -97,6 +97,7 @@ export {
   placeEnrichmentSchema,
   placeIdSchema,
   placeImageSchema,
+  placeOpeningHoursSchema,
   placeProviderSchema,
   placeSchema,
   placeSearchQuerySchema,
@@ -108,6 +109,7 @@ export type {
   PlaceDetails,
   PlaceEnrichment,
   PlaceImage,
+  PlaceOpeningHours,
   PlaceProviderName,
   PlaceSearchQuery,
   PlaceSearchResponse,
@@ -143,5 +145,16 @@ export type {
   Pace,
   Trip,
 } from "./trip.js";
+export {
+  knowledgeBuildStatusSchema,
+  knowledgeBuildTypeSchema,
+  knowledgeResultSchema,
+  tripKnowledgeStatusSchema,
+} from "./knowledge.js";
+export type {
+  KnowledgeBuildStatus,
+  KnowledgeResult,
+  TripKnowledgeStatus,
+} from "./knowledge.js";
 export { applyUserMessage, emptyDraft, replyAboutTrip } from "./travel-turn.js";
 export type { AssistantTurn, TripDraft } from "./travel-turn.js";
