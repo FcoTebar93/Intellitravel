@@ -634,72 +634,35 @@ export function WorkspacePage() {
                 setWorkspaceTab("assistant");
                 void send(askAboutPlaceText(place.name), place.id);
               }}
-              footer={
-                <>
-                  <MapRouteToolbar
-                    itinerary={currentItinerary}
-                    selectedDayNumber={selectedDayNumber}
-                    onSelectedDayNumberChange={setSelectedDayNumber}
-                    travelMode={travelMode}
-                    onTravelModeChange={setTravelMode}
-                    places={tripPlaces.data?.places ?? []}
-                    selectedPlace={selectedPlace}
-                    selectedPlaceId={selectedPlace?.id ?? null}
-                    onSelectPlace={setSelectedPlace}
-                    readOnly={demoReadOnly}
-                    editing={editItinerary.isPending}
-                    onRemoveStop={(placeId, dayNumber) => {
-                      void applyEdit({ action: "remove", placeId, dayNumber });
-                    }}
-                    onMoveStop={(placeId, dayNumber) => {
-                      void applyEdit({ action: "move", placeId, dayNumber });
-                    }}
-                    onAddSelectedPlace={(dayNumber) => {
-                      if (selectedPlace) {
-                        void applyEdit({
-                          action: "add",
-                          placeId: selectedPlace.id,
-                          dayNumber,
-                        });
-                      }
-                    }}
-                  />
-                  <div className="w-full max-w-sm rounded-2xl border border-white/60 bg-white/92 p-3 shadow-lg backdrop-blur-md sm:w-80">
-                    <div className="mb-2 flex gap-1 rounded-full bg-stone-100 p-1">
-                      <button
-                        type="button"
-                        className={
-                          assistantTool === "search"
-                            ? "flex-1 rounded-full bg-stone-900 px-2 py-1 text-xs font-medium text-white"
-                            : "flex-1 rounded-full px-2 py-1 text-xs font-medium text-stone-600"
-                        }
-                        onClick={() => {
-                          setAssistantTool("search");
-                        }}
-                      >
-                        Buscar
-                      </button>
-                      <button
-                        type="button"
-                        className="flex-1 rounded-full px-2 py-1 text-xs font-medium text-stone-600 hover:bg-white"
-                        onClick={() => {
-                          setWorkspaceTab("assistant");
-                          setAssistantTool("chat");
-                        }}
-                      >
-                        Hablar
-                      </button>
-                    </div>
-                    <SearchPanel
-                      value={searchText}
-                      onChange={setSearchText}
-                      onSubmit={() => {
-                        void send(searchText);
-                      }}
-                      readOnly={demoReadOnly}
-                    />
-                  </div>
-                </>
+                  footer={
+                <MapRouteToolbar
+                  itinerary={currentItinerary}
+                  selectedDayNumber={selectedDayNumber}
+                  onSelectedDayNumberChange={setSelectedDayNumber}
+                  travelMode={travelMode}
+                  onTravelModeChange={setTravelMode}
+                  places={tripPlaces.data?.places ?? []}
+                  selectedPlace={selectedPlace}
+                  selectedPlaceId={selectedPlace?.id ?? null}
+                  onSelectPlace={setSelectedPlace}
+                  readOnly={demoReadOnly}
+                  editing={editItinerary.isPending}
+                  onRemoveStop={(placeId, dayNumber) => {
+                    void applyEdit({ action: "remove", placeId, dayNumber });
+                  }}
+                  onMoveStop={(placeId, dayNumber) => {
+                    void applyEdit({ action: "move", placeId, dayNumber });
+                  }}
+                  onAddSelectedPlace={(dayNumber) => {
+                    if (selectedPlace) {
+                      void applyEdit({
+                        action: "add",
+                        placeId: selectedPlace.id,
+                        dayNumber,
+                      });
+                    }
+                  }}
+                />
               }
             />
           </div>
