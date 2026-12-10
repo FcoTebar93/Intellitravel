@@ -92,8 +92,10 @@ export function ItineraryPanel({
     : "Generar itinerario";
 
   return (
-    <section className="flex min-h-80 flex-col rounded-3xl bg-white p-4 shadow-xl">
-      <h2 className="text-sm font-medium text-stone-500">Itinerario</h2>
+    <section className="flex min-h-full flex-col rounded-3xl border border-white/70 bg-white/95 p-4 shadow-sm">
+      <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight text-stone-900">
+        Trayecto
+      </h2>
       {tripLoad.kind === "loading" ? (
         <p className="mt-3 text-sm text-stone-600" role="status">
           {tripLoad.message}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,6 +21,7 @@ import { TripApiError } from "../trips/trip-api.js";
 import { useCreateTrip } from "../trips/use-create-trip.js";
 import { useTrip } from "../trips/use-trip.js";
 import { askAboutPlaceText } from "../places/place-selection.js";
+import { useTripPlaces } from "../places/use-trip-places.js";
 import { emptyDraft, type TripDraft } from "./travel-conversation.js";
 import { toTripLoadView } from "./workspace-view.js";
 import { askAssistant } from "./assistant-api.js";
@@ -30,13 +31,13 @@ import {
 } from "./trip-message-api.js";
 import { tripMessagesKey, useTripMessages } from "./use-trip-messages.js";
 import type { AssistantSource } from "@travelmind/contracts";
+import { MapRouteToolbar } from "./MapRouteToolbar.js";
 import { ChatPanel, SearchPanel, type ChatMessage } from "./WorkspaceChat.js";
-import { ChatIcon, PlusIcon, SearchIcon } from "./WorkspaceIcons.js";
 import { ItineraryPanel } from "./WorkspaceItinerary.js";
 import { MapPanel } from "./WorkspaceMap.js";
 
-type Panel = "chat" | "search";
-type MobilePane = "chat" | "itinerary" | "map";
+type WorkspaceTab = "map" | "assistant";
+type AssistantTool = "chat" | "search";
 
 function isAbortError(error: unknown): boolean {
   return (
@@ -133,14 +134,15 @@ export function WorkspacePage() {
   });
   const createTrip = useCreateTrip();
   const itinerary = useCurrentItinerary(trip.data ? tripId : undefined);
+  const tripPlaces = useTripPlaces(trip.data);
   const generateItinerary = useGenerateItinerary();
   const editItinerary = useEditItinerary();
   const tripMessages = useTripMessages(trip.data?.id);
   const queryClient = useQueryClient();
   const appConfig = useAppConfig();
   const demoReadOnly = appConfig.data?.demoReadOnly === true;
-  const [panel, setPanel] = useState<Panel>("chat");
-  const [mobilePane, setMobilePane] = useState<MobilePane>("chat");
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("assistant");
+  const [assistantTool, setAssistantTool] = useState<AssistantTool>("chat");
   const [draft, setDraft] = useState<TripDraft>(emptyDraft);
   const [liveChat, setLiveChat] = useState<{
     historyRevision: number;
@@ -283,8 +285,8 @@ export function WorkspacePage() {
     if (!trip.data || demoReadOnly || generateItinerary.isPending) {
       return;
     }
-    setPanel("chat");
-    setMobilePane("itinerary");
+    setWorkspaceTab("assistant");
+    setAssistantTool("chat");
     const signal = beginAbortSignal();
     generateItinerary.mutate({
       tripId: trip.data.id,
@@ -390,7 +392,8 @@ export function WorkspacePage() {
     setSelectedPlace(null);
     setDraft(emptyDraft);
     setNotice(null);
-    setPanel("chat");
+    setWorkspaceTab("assistant");
+    setAssistantTool("chat");
     setLiveChat({ historyRevision, extras: [] });
     void navigate("/trips/new");
   }
@@ -409,8 +412,8 @@ export function WorkspacePage() {
     push("user", trimmed);
     setChatText("");
     setSearchText("");
-    setPanel("chat");
-    setMobilePane("chat");
+    setWorkspaceTab("assistant");
+    setAssistantTool("chat");
     setNotice(null);
     setReplying(true);
     const signal = beginAbortSignal();
@@ -534,188 +537,91 @@ export function WorkspacePage() {
   }
 
   return (
-    <div className="relative min-h-screen">
-      <div className="map-stage absolute inset-0" aria-hidden="true" />
-      <div className="relative mx-auto flex min-h-screen max-w-[1440px] flex-col px-3 py-3 sm:px-4">
-        <header className="mb-3 flex items-center justify-between gap-3 px-2">
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            <Link to="/" className="text-lg font-semibold text-stone-900">
-              TravelMind
-            </Link>
-            <Link
-              to="/trips"
-              className="text-sm text-stone-600 underline-offset-2 hover:underline"
+    <div className="workspace-shell flex h-dvh min-h-0 flex-col overflow-hidden bg-[#e8eef1] text-[var(--ink)]">
+      <header className="z-30 flex shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] bg-white/85 px-3 py-2.5 backdrop-blur-md sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            to="/"
+            className="truncate font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight text-stone-900"
+          >
+            TravelMind
+          </Link>
+          <nav
+            className="flex rounded-full bg-stone-100/90 p-1"
+            aria-label="Secciones del viaje"
+          >
+            {(
+              [
+                ["assistant", "Asistente"],
+                ["map", "Mapa"],
+              ] as const
+            ).map(([id, label]) => {
+              const active = workspaceTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  className={
+                    active
+                      ? "rounded-full bg-stone-900 px-4 py-1.5 text-sm font-medium text-white shadow-sm"
+                      : "rounded-full px-4 py-1.5 text-sm font-medium text-stone-600 hover:text-stone-900"
+                  }
+                  onClick={() => {
+                    setWorkspaceTab(id);
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            to="/trips"
+            className="rounded-full px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100"
+          >
+            Viajes
+          </Link>
+          {!demoReadOnly ? (
+            <button
+              type="button"
+              className="hidden rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50 sm:inline-flex"
+              onClick={resetConversation}
             >
-              Viajes
-            </Link>
-            <nav className="flex gap-2 text-sm">
-              <button
-                type="button"
-                className="rounded-full bg-white px-3 py-1 shadow-sm"
-                onClick={() => {
-                  setPanel("chat");
-                  setMobilePane("chat");
-                }}
-              >
-                Explorar
-              </button>
-              <button
-                type="button"
-                className="rounded-full px-3 py-1 text-stone-600"
-                onClick={() => {
-                  setPanel("search");
-                  setMobilePane("chat");
-                }}
-              >
-                Buscar
-              </button>
-            </nav>
-          </div>
-          <div className="flex items-center gap-2">
-            {replying ||
-            generateItinerary.isPending ||
-            editItinerary.isPending ? (
-              <button
-                type="button"
-                className="rounded-full border border-stone-300 bg-white px-3 py-1 text-sm text-stone-700"
-                onClick={cancelPending}
-              >
-                Cancelar
-              </button>
-            ) : null}
-          </div>
-        </header>
-        {demoReadOnly ? (
-          <p
-            className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-950"
-            role="status"
-          >
-            Modo demo de solo lectura: puedes explorar el viaje sembrado, pero
-            no crear viajes, generar itinerarios ni enviar mensajes.
-          </p>
-        ) : null}
-        <div className="grid flex-1 gap-3 lg:grid-cols-[64px_340px_minmax(280px,380px)_minmax(280px,1fr)]">
-          <aside className="hidden gap-2 rounded-3xl bg-white/90 p-2 shadow-lg lg:flex lg:flex-col">
-            <RailButton
-              label="Chatear con el asistente"
-              pressed={panel === "chat"}
-              onClick={() => {
-                setPanel("chat");
-              }}
+              Nuevo viaje
+            </button>
+          ) : null}
+          {replying ||
+          generateItinerary.isPending ||
+          editItinerary.isPending ? (
+            <button
+              type="button"
+              className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700"
+              onClick={cancelPending}
             >
-              <ChatIcon />
-            </RailButton>
-            <RailButton
-              label="Buscar una dirección"
-              pressed={panel === "search"}
-              onClick={() => {
-                setPanel("search");
-              }}
-            >
-              <SearchIcon />
-            </RailButton>
-            {!demoReadOnly ? (
-              <RailButton
-                label="Nuevo viaje"
-                pressed={false}
-                onClick={resetConversation}
-              >
-                <PlusIcon />
-              </RailButton>
-            ) : null}
-          </aside>
-          <section
-            className={`min-h-[420px] flex-col rounded-3xl bg-white p-4 shadow-xl ${mobilePane === "chat" ? "flex" : "hidden lg:flex"}`}
-          >
-            {tripMessages.isPending && trip.data ? (
-              <p className="mb-2 text-sm text-stone-600" role="status">
-                Cargando historial del chat…
-              </p>
-            ) : null}
-            {panel === "search" ? (
-              <SearchPanel
-                value={searchText}
-                onChange={setSearchText}
-                onSubmit={() => {
-                  void send(searchText);
-                }}
-                readOnly={demoReadOnly}
-              />
-            ) : (
-              <ChatPanel
-                messages={messages}
-                value={chatText}
-                pending={createTrip.isPending || replying}
-                tripLoad={tripLoad}
-                readOnly={demoReadOnly}
-                onChange={setChatText}
-                onSubmit={() => {
-                  void send(chatText);
-                }}
-                onAction={handleChatAction}
-                onFeedback={(messageId, rating) => {
-                  void handleFeedback(messageId, rating);
-                }}
-                actionBusy={generateItinerary.isPending}
-                feedbackBusyId={feedbackBusyId}
-              />
-            )}
-            {notice ? (
-              <p className="mt-2 text-sm text-red-700" role="alert">
-                {notice}
-              </p>
-            ) : null}
-          </section>
-          <div
-            className={
-              mobilePane === "itinerary" ? "block min-h-0" : "hidden lg:block"
-            }
-          >
-            <ItineraryPanel
-              trip={trip.data}
-              tripLoad={tripLoad}
-              itinerary={itinerary.data}
-              itineraryPending={itinerary.isLoading}
-              itineraryFailed={itinerary.isError}
-              itineraryChanged={itineraryChanged}
-              selectedDayNumber={selectedDayNumber}
-              onSelectedDayNumberChange={setSelectedDayNumber}
-              travelMode={travelMode}
-              onTravelModeChange={setTravelMode}
-              generating={generateItinerary.isPending}
-              generateFailed={generateItinerary.isError}
-              generateErrorCode={
-                generateItinerary.error instanceof TripApiError
-                  ? generateItinerary.error.body.error.code
-                  : undefined
-              }
-              readOnly={demoReadOnly}
-              editing={editItinerary.isPending}
-              selectedPlace={selectedPlace}
-              onGenerate={runGenerateFromChat}
-              onRemoveStop={(placeId, dayNumber) => {
-                void applyEdit({ action: "remove", placeId, dayNumber });
-              }}
-              onMoveStop={(placeId, dayNumber) => {
-                void applyEdit({ action: "move", placeId, dayNumber });
-              }}
-              onAddSelectedPlace={(dayNumber) => {
-                if (selectedPlace) {
-                  void applyEdit({
-                    action: "add",
-                    placeId: selectedPlace.id,
-                    dayNumber,
-                  });
-                }
-              }}
-            />
-          </div>
-          <div
-            className={
-              mobilePane === "map" ? "block min-h-[420px]" : "hidden lg:block"
-            }
-          >
+              Cancelar
+            </button>
+          ) : null}
+        </div>
+      </header>
+
+      {demoReadOnly ? (
+        <p
+          className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-950"
+          role="status"
+        >
+          Modo demo de solo lectura: puedes explorar, pero no crear viajes ni
+          enviar mensajes.
+        </p>
+      ) : null}
+
+      <main className="relative min-h-0 flex-1">
+        {workspaceTab === "map" ? (
+          <div className="absolute inset-0">
             <MapPanel
+              variant="fullscreen"
               trip={trip.data}
               itinerary={currentItinerary}
               selectedDayNumber={selectedDayNumber}
@@ -725,65 +631,198 @@ export function WorkspacePage() {
               asking={createTrip.isPending || replying}
               onSelectPlace={setSelectedPlace}
               onAskAboutPlace={(place) => {
+                setWorkspaceTab("assistant");
                 void send(askAboutPlaceText(place.name), place.id);
               }}
+              footer={
+                <>
+                  <MapRouteToolbar
+                    itinerary={currentItinerary}
+                    selectedDayNumber={selectedDayNumber}
+                    onSelectedDayNumberChange={setSelectedDayNumber}
+                    travelMode={travelMode}
+                    onTravelModeChange={setTravelMode}
+                    places={tripPlaces.data?.places ?? []}
+                    selectedPlace={selectedPlace}
+                    selectedPlaceId={selectedPlace?.id ?? null}
+                    onSelectPlace={setSelectedPlace}
+                    readOnly={demoReadOnly}
+                    editing={editItinerary.isPending}
+                    onRemoveStop={(placeId, dayNumber) => {
+                      void applyEdit({ action: "remove", placeId, dayNumber });
+                    }}
+                    onMoveStop={(placeId, dayNumber) => {
+                      void applyEdit({ action: "move", placeId, dayNumber });
+                    }}
+                    onAddSelectedPlace={(dayNumber) => {
+                      if (selectedPlace) {
+                        void applyEdit({
+                          action: "add",
+                          placeId: selectedPlace.id,
+                          dayNumber,
+                        });
+                      }
+                    }}
+                  />
+                  <div className="w-full max-w-sm rounded-2xl border border-white/60 bg-white/92 p-3 shadow-lg backdrop-blur-md sm:w-80">
+                    <div className="mb-2 flex gap-1 rounded-full bg-stone-100 p-1">
+                      <button
+                        type="button"
+                        className={
+                          assistantTool === "search"
+                            ? "flex-1 rounded-full bg-stone-900 px-2 py-1 text-xs font-medium text-white"
+                            : "flex-1 rounded-full px-2 py-1 text-xs font-medium text-stone-600"
+                        }
+                        onClick={() => {
+                          setAssistantTool("search");
+                        }}
+                      >
+                        Buscar
+                      </button>
+                      <button
+                        type="button"
+                        className="flex-1 rounded-full px-2 py-1 text-xs font-medium text-stone-600 hover:bg-white"
+                        onClick={() => {
+                          setWorkspaceTab("assistant");
+                          setAssistantTool("chat");
+                        }}
+                      >
+                        Hablar
+                      </button>
+                    </div>
+                    <SearchPanel
+                      value={searchText}
+                      onChange={setSearchText}
+                      onSubmit={() => {
+                        void send(searchText);
+                      }}
+                      readOnly={demoReadOnly}
+                    />
+                  </div>
+                </>
+              }
             />
           </div>
-        </div>
-        <nav
-          className="mt-3 grid grid-cols-3 gap-2 rounded-3xl bg-white/90 p-2 shadow-lg lg:hidden"
-          aria-label="Paneles del viaje"
-        >
-          {(
-            [
-              ["chat", "Chat"],
-              ["itinerary", "Itinerario"],
-              ["map", "Mapa"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={
-                mobilePane === id
-                  ? "rounded-2xl bg-stone-900 px-3 py-2 text-sm text-white"
-                  : "rounded-2xl px-3 py-2 text-sm text-stone-700"
-              }
-              aria-pressed={mobilePane === id}
-              onClick={() => {
-                setMobilePane(id);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-      </div>
+        ) : (
+          <div className="absolute inset-0 grid min-h-0 gap-0 lg:grid-cols-[minmax(320px,1.1fr)_minmax(300px,0.9fr)]">
+            <section className="flex min-h-0 flex-col border-r border-[var(--line)] bg-white/95 p-3 sm:p-4">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h1 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight">
+                  Asistente
+                </h1>
+                <div className="flex rounded-full bg-stone-100 p-1 text-xs">
+                  <button
+                    type="button"
+                    className={
+                      assistantTool === "chat"
+                        ? "rounded-full bg-stone-900 px-3 py-1 font-medium text-white"
+                        : "rounded-full px-3 py-1 text-stone-600"
+                    }
+                    onClick={() => {
+                      setAssistantTool("chat");
+                    }}
+                  >
+                    Chat
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      assistantTool === "search"
+                        ? "rounded-full bg-stone-900 px-3 py-1 font-medium text-white"
+                        : "rounded-full px-3 py-1 text-stone-600"
+                    }
+                    onClick={() => {
+                      setAssistantTool("search");
+                    }}
+                  >
+                    Buscar
+                  </button>
+                </div>
+              </div>
+              {tripMessages.isPending && trip.data ? (
+                <p className="mb-2 text-sm text-stone-600" role="status">
+                  Cargando historial del chat…
+                </p>
+              ) : null}
+              <div className="min-h-0 flex-1">
+                {assistantTool === "search" ? (
+                  <SearchPanel
+                    value={searchText}
+                    onChange={setSearchText}
+                    onSubmit={() => {
+                      void send(searchText);
+                    }}
+                    readOnly={demoReadOnly}
+                  />
+                ) : (
+                  <ChatPanel
+                    messages={messages}
+                    value={chatText}
+                    pending={createTrip.isPending || replying}
+                    tripLoad={tripLoad}
+                    readOnly={demoReadOnly}
+                    onChange={setChatText}
+                    onSubmit={() => {
+                      void send(chatText);
+                    }}
+                    onAction={handleChatAction}
+                    onFeedback={(messageId, rating) => {
+                      void handleFeedback(messageId, rating);
+                    }}
+                    actionBusy={generateItinerary.isPending}
+                    feedbackBusyId={feedbackBusyId}
+                  />
+                )}
+              </div>
+              {notice ? (
+                <p className="mt-2 text-sm text-red-700" role="alert">
+                  {notice}
+                </p>
+              ) : null}
+            </section>
+            <section className="min-h-0 overflow-y-auto bg-[#f3f6f8] p-3 sm:p-4">
+              <ItineraryPanel
+                trip={trip.data}
+                tripLoad={tripLoad}
+                itinerary={itinerary.data}
+                itineraryPending={itinerary.isLoading}
+                itineraryFailed={itinerary.isError}
+                itineraryChanged={itineraryChanged}
+                selectedDayNumber={selectedDayNumber}
+                onSelectedDayNumberChange={setSelectedDayNumber}
+                travelMode={travelMode}
+                onTravelModeChange={setTravelMode}
+                generating={generateItinerary.isPending}
+                generateFailed={generateItinerary.isError}
+                generateErrorCode={
+                  generateItinerary.error instanceof TripApiError
+                    ? generateItinerary.error.body.error.code
+                    : undefined
+                }
+                readOnly={demoReadOnly}
+                editing={editItinerary.isPending}
+                selectedPlace={selectedPlace}
+                onGenerate={runGenerateFromChat}
+                onRemoveStop={(placeId, dayNumber) => {
+                  void applyEdit({ action: "remove", placeId, dayNumber });
+                }}
+                onMoveStop={(placeId, dayNumber) => {
+                  void applyEdit({ action: "move", placeId, dayNumber });
+                }}
+                onAddSelectedPlace={(dayNumber) => {
+                  if (selectedPlace) {
+                    void applyEdit({
+                      action: "add",
+                      placeId: selectedPlace.id,
+                      dayNumber,
+                    });
+                  }
+                }}
+              />
+            </section>
+          </div>
+        )}
+      </main>
     </div>
-  );
-}
-
-function RailButton({
-  label,
-  pressed,
-  onClick,
-  children,
-}: {
-  label: string;
-  pressed: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={pressed}
-      title={label}
-      className={`flex h-11 w-11 items-center justify-center rounded-2xl ${pressed ? "bg-teal-700 text-white" : "text-stone-600 hover:bg-stone-100"}`}
-      onClick={onClick}
-    >
-      {children}
-    </button>
   );
 }

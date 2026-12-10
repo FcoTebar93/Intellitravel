@@ -113,10 +113,9 @@ export function ChatPanel({
   feedbackBusyId?: string | null;
 }) {
   return (
-    <>
-      <h1 className="text-sm font-medium text-stone-500">Asistente</h1>
+    <div className="flex h-full min-h-0 flex-col">
       <ol
-        className="mt-3 flex flex-1 flex-col gap-3 overflow-auto pr-1"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto pr-1"
         aria-live="polite"
       >
         {messages.map((message) => (
@@ -293,7 +292,7 @@ export function ChatPanel({
           </button>
         </form>
       )}
-    </>
+    </div>
   );
 }
 

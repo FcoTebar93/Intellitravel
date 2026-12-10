@@ -200,10 +200,15 @@ export function TripMap({
       } catch {
         // Style without building/terrain sources: keep the flat basemap.
       }
+      map.resize();
       setError(null);
       setStyleLoading(false);
     });
     mapRef.current = map;
+    // Fullscreen tab mount often lays out one frame later.
+    requestAnimationFrame(() => {
+      map.resize();
+    });
 
     return () => {
       for (const marker of markersRef.current) {
@@ -278,13 +283,21 @@ export function TripMap({
     for (const stop of stopMarkers) {
       const el = document.createElement("button");
       el.type = "button";
-      el.textContent = String(stop.position);
       el.style.backgroundColor = routeColorForDay(stop.dayNumber);
       el.title = `Día ${stop.dayNumber}, parada ${stop.position}: ${stop.name}`;
       el.setAttribute(
         "aria-label",
         `Día ${stop.dayNumber}, parada ${stop.position}: ${stop.name}`,
       );
+      const badge = document.createElement("span");
+      badge.textContent = String(stop.position);
+      el.append(badge);
+      const label = document.createElement("span");
+      label.className =
+        "pointer-events-none absolute left-1/2 top-full z-10 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-white/95 px-1.5 py-0.5 text-[10px] font-medium text-stone-800 shadow";
+      label.textContent = stop.name;
+      el.classList.add("relative");
+      el.append(label);
       addSelectableMarker("stop", stop.placeId, el, [
         stop.longitude,
         stop.latitude,

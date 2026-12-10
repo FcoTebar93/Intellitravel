@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   Itinerary,
   MapViewId,
@@ -31,6 +38,8 @@ export function MapPanel({
   asking,
   onSelectPlace,
   onAskAboutPlace,
+  variant = "card",
+  footer,
 }: {
   trip: Trip | undefined;
   itinerary: Itinerary | null;
@@ -41,6 +50,9 @@ export function MapPanel({
   asking: boolean;
   onSelectPlace: (place: Place | null) => void;
   onAskAboutPlace: (place: Place) => void;
+  /** Fullscreen fills the viewport; card keeps the previous framed panel. */
+  variant?: "card" | "fullscreen";
+  footer?: ReactNode;
 }) {
   const mapConfig = useMapConfig();
   const places = useTripPlaces(trip);
@@ -87,11 +99,13 @@ export function MapPanel({
   const canShowPhotorealistic =
     geocoded && isPhotorealistic && trip !== undefined;
 
+  const shellClass =
+    variant === "fullscreen"
+      ? "relative h-full min-h-0 w-full overflow-hidden"
+      : "relative min-h-80 overflow-hidden rounded-3xl border border-white/70 shadow-xl";
+
   return (
-    <section
-      className="relative min-h-80 overflow-hidden rounded-3xl border border-white/70 shadow-xl"
-      aria-label="Mapa"
-    >
+    <section className={shellClass} aria-label="Mapa">
       <div className="absolute inset-0 map-stage" />
       {canShowPhotorealistic && trip && tilesRootUrl ? (
         <Suspense
@@ -131,7 +145,8 @@ export function MapPanel({
           onSelectPlace={onSelectPlace}
         />
       ) : null}
-      <div className="absolute top-4 right-4 left-4 z-20 flex max-w-sm flex-col gap-3 sm:left-auto">
+      <div className="pointer-events-none absolute inset-0 z-20">
+        <div className="pointer-events-auto absolute top-4 right-4 left-4 flex max-w-sm flex-col gap-3 sm:left-auto">
         {styles.length > 1 && viewId ? (
           <MapViewSelector
             styles={styles}
@@ -142,7 +157,7 @@ export function MapPanel({
             }}
           />
         ) : null}
-        <article className="rounded-2xl bg-white/95 p-4 shadow-lg">
+        <article className="rounded-2xl border border-white/60 bg-white/92 p-4 shadow-lg backdrop-blur-md">
           <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
             Destino
           </p>
@@ -194,6 +209,12 @@ export function MapPanel({
               onSelectPlace(null);
             }}
           />
+        ) : null}
+        </div>
+        {footer ? (
+          <div className="pointer-events-auto absolute bottom-4 left-4 right-4 flex flex-wrap items-end gap-3 sm:right-auto">
+            {footer}
+          </div>
         ) : null}
       </div>
     </section>

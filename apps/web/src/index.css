@@ -35,6 +35,11 @@ body {
     linear-gradient(145deg, #e7eef0 0%, #d5e3e4 48%, #c9d7dc 100%);
 }
 
+/* Keep itinerary stop markers above the basemap chrome. */
+.maplibregl-marker {
+  z-index: 2;
+}
+
 .landing-shell {
   --landing-bg: #0f0f0f;
   --landing-text: #f4f4f5;
