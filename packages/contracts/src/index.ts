@@ -91,8 +91,18 @@ export type {
   ModeGeometries,
   RouteSegment,
 } from "./itinerary.js";
-export { mapConfigSchema } from "./map.js";
-export type { MapConfig } from "./map.js";
+export {
+  mapConfigSchema,
+  mapRendererSchema,
+  mapStyleOptionSchema,
+  mapViewIdSchema,
+} from "./map.js";
+export type {
+  MapConfig,
+  MapRenderer,
+  MapStyleOption,
+  MapViewId,
+} from "./map.js";
 export {
   placeCategorySchema,
   placeDetailsSchema,

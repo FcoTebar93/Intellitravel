@@ -2,6 +2,10 @@ import { Controller, Get, HttpCode, HttpStatus, Inject } from "@nestjs/common";
 import { mapConfigSchema, type MapConfig } from "@travelmind/contracts";
 import { APP_ENV } from "../../infrastructure/config/app-env.token.js";
 import type { AppEnv } from "../../infrastructure/config/env.js";
+import { buildMapConfig } from "./build-map-styles.js";
+
+const MAP_ATTRIBUTION =
+  "© OpenStreetMap contributors. Tiles according to the configured style provider.";
 
 @Controller("map")
 export class MapController {
@@ -10,10 +14,12 @@ export class MapController {
   @Get("config")
   @HttpCode(HttpStatus.OK)
   config(): MapConfig {
-    return mapConfigSchema.parse({
-      styleUrl: this.env.mapStyleUrl,
-      attribution:
-        "© OpenStreetMap contributors. Tiles according to the configured style provider.",
-    });
+    const googleKey =
+      this.env.GOOGLE_MAPS_API_KEY.trim().length > 0
+        ? this.env.GOOGLE_MAPS_API_KEY.trim()
+        : null;
+    return mapConfigSchema.parse(
+      buildMapConfig(this.env.mapStyleUrl, MAP_ATTRIBUTION, googleKey),
+    );
   }
 }

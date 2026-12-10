@@ -26,11 +26,17 @@ import {
   type RouteLine,
 } from "../itinerary/itinerary-view.js";
 import { resolveSelectablePlace } from "../places/place-selection.js";
+import { applyMap3dEnhancements } from "./map-3d-enhancements.js";
 import { planWalkingRoute } from "./map-api.js";
 import { ensureMapLibreWorker } from "./maplibre-setup.js";
 
 type TripMapProps = {
   styleUrl: string;
+  /** Camera pitch in degrees; >0 reveals extruded buildings in 3D views. */
+  pitch?: number;
+  bearing?: number;
+  buildings3d?: boolean;
+  terrain?: boolean;
   trip: Trip;
   places: Place[];
   itinerary?: Itinerary | null;
@@ -85,6 +91,10 @@ function styleMarker(
 
 export function TripMap({
   styleUrl,
+  pitch = 0,
+  bearing = 0,
+  buildings3d = false,
+  terrain = false,
   trip,
   places,
   itinerary = null,
@@ -141,10 +151,16 @@ export function TripMap({
       style: styleUrl,
       center: [lon, lat],
       zoom: 13,
+      pitch,
+      bearing,
       attributionControl: { compact: true },
+      maxPitch: 85,
     });
     map.addControl(
-      new NavigationControl({ showCompass: false }),
+      new NavigationControl({
+        showCompass: pitch > 0,
+        visualizePitch: pitch > 0,
+      }),
       "bottom-right",
     );
     map.on("error", (event) => {
@@ -175,6 +191,15 @@ export function TripMap({
       );
     });
     map.on("load", () => {
+      try {
+        applyMap3dEnhancements(map, {
+          styleUrl,
+          buildings3d,
+          terrain,
+        });
+      } catch {
+        // Style without building/terrain sources: keep the flat basemap.
+      }
       setError(null);
       setStyleLoading(false);
     });
@@ -185,10 +210,13 @@ export function TripMap({
         marker.remove();
       }
       markersRef.current = [];
+      if (map.getTerrain()) {
+        map.setTerrain(null);
+      }
       map.remove();
       mapRef.current = null;
     };
-  }, [styleUrl, lat, lon]);
+  }, [styleUrl, pitch, bearing, buildings3d, terrain, lat, lon]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -275,7 +303,14 @@ export function TripMap({
         bounds.extend([lineLon, lineLat]);
       }
     }
-    map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 600 });
+    map.fitBounds(bounds, {
+      padding: 48,
+      // Buildings extrude from ~z14; keep 3D views a bit closer.
+      maxZoom: buildings3d ? 16.5 : 15,
+      duration: 600,
+      pitch,
+      bearing,
+    });
   }, [
     places,
     stopMarkers,
@@ -284,6 +319,9 @@ export function TripMap({
     trip.destinationQuery,
     lat,
     lon,
+    pitch,
+    bearing,
+    buildings3d,
   ]);
 
   useEffect(() => {

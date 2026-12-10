@@ -1,8 +1,25 @@
-import type { Itinerary, Place, TravelMode, Trip } from "@travelmind/contracts";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import type {
+  Itinerary,
+  MapViewId,
+  Place,
+  TravelMode,
+  Trip,
+} from "@travelmind/contracts";
+import {
+  MapViewSelector,
+  readStoredMapViewId,
+  storeMapViewId,
+} from "../map/MapViewSelector.js";
 import { TripMap } from "../map/TripMap.js";
 import { useMapConfig } from "../map/use-map-config.js";
 import { PlaceDetailPanel } from "../places/PlaceDetailPanel.js";
 import { useTripPlaces } from "../places/use-trip-places.js";
+
+const PhotorealisticTripMap = lazy(async () => {
+  const module = await import("../map/PhotorealisticTripMap.js");
+  return { default: module.PhotorealisticTripMap };
+});
 
 export function MapPanel({
   trip,
@@ -35,7 +52,40 @@ export function MapPanel({
   const lat = trip?.destinationLat ?? null;
   const lon = trip?.destinationLon ?? null;
   const geocoded = lat !== null && lon !== null;
-  const styleUrl = mapConfig.data?.styleUrl ?? null;
+  const styles = mapConfig.data?.styles ?? [];
+  const [viewId, setViewId] = useState<MapViewId | null>(null);
+
+  useEffect(() => {
+    if (styles.length === 0) {
+      setViewId(null);
+      return;
+    }
+    setViewId((current) => {
+      if (current && styles.some((style) => style.id === current)) {
+        return current;
+      }
+      return readStoredMapViewId(styles);
+    });
+  }, [styles]);
+
+  const selectedStyle = useMemo(() => {
+    if (styles.length === 0) {
+      return null;
+    }
+    return (
+      styles.find((style) => style.id === viewId) ?? styles[0] ?? null
+    );
+  }, [styles, viewId]);
+
+  const styleUrl = selectedStyle?.styleUrl ?? mapConfig.data?.styleUrl ?? null;
+  const tilesRootUrl = selectedStyle?.tilesRootUrl ?? null;
+  const isPhotorealistic =
+    selectedStyle?.renderer === "cesium_photorealistic" &&
+    tilesRootUrl !== null;
+  const canShowMapLibre =
+    geocoded && styleUrl !== null && trip !== undefined && selectedStyle !== null;
+  const canShowPhotorealistic =
+    geocoded && isPhotorealistic && trip !== undefined;
 
   return (
     <section
@@ -43,9 +93,35 @@ export function MapPanel({
       aria-label="Mapa"
     >
       <div className="absolute inset-0 map-stage" />
-      {geocoded && styleUrl && trip ? (
+      {canShowPhotorealistic && trip && tilesRootUrl ? (
+        <Suspense
+          fallback={
+            <p className="absolute bottom-4 left-4 z-10 rounded-xl bg-white/95 px-3 py-2 text-sm text-stone-700 shadow">
+              Cargando Cesium…
+            </p>
+          }
+        >
+          <PhotorealisticTripMap
+            tilesRootUrl={tilesRootUrl}
+            pitch={selectedStyle.pitch}
+            bearing={selectedStyle.bearing}
+            trip={trip}
+            places={places.data?.places ?? []}
+            itinerary={itinerary}
+            selectedDayNumber={selectedDayNumber}
+            travelMode={travelMode}
+            selectedPlaceId={selectedPlace?.id ?? null}
+            onSelectPlace={onSelectPlace}
+          />
+        </Suspense>
+      ) : null}
+      {!isPhotorealistic && canShowMapLibre && trip && styleUrl && selectedStyle ? (
         <TripMap
           styleUrl={styleUrl}
+          pitch={selectedStyle.pitch}
+          bearing={selectedStyle.bearing}
+          buildings3d={selectedStyle.buildings3d}
+          terrain={selectedStyle.terrain}
           trip={trip}
           places={places.data?.places ?? []}
           itinerary={itinerary}
@@ -56,6 +132,16 @@ export function MapPanel({
         />
       ) : null}
       <div className="absolute top-4 right-4 left-4 z-20 flex max-w-sm flex-col gap-3 sm:left-auto">
+        {styles.length > 1 && viewId ? (
+          <MapViewSelector
+            styles={styles}
+            selectedId={viewId}
+            onSelect={(id) => {
+              setViewId(id);
+              storeMapViewId(id);
+            }}
+          />
+        ) : null}
         <article className="rounded-2xl bg-white/95 p-4 shadow-lg">
           <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
             Destino
@@ -66,7 +152,10 @@ export function MapPanel({
               No se ha podido cargar la configuración del mapa.
             </p>
           ) : null}
-          {!mapConfig.isError && geocoded && !styleUrl ? (
+          {!mapConfig.isError &&
+          geocoded &&
+          !styleUrl &&
+          !isPhotorealistic ? (
             <p className="mt-2 text-sm leading-6 text-stone-600">
               Falta `MAP_STYLE_URL` en el servidor para mostrar las teselas.
             </p>
@@ -76,7 +165,9 @@ export function MapPanel({
               Cargando la configuración del mapa…
             </p>
           ) : null}
-          {!mapConfig.isError && geocoded && styleUrl ? (
+          {!mapConfig.isError &&
+          geocoded &&
+          (styleUrl || isPhotorealistic) ? (
             <PlacesNote
               loading={places.isLoading}
               failed={places.isError}
