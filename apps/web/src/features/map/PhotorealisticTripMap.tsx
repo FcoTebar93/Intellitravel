@@ -310,14 +310,18 @@ export function PhotorealisticTripMap({
       if (positions.length < 2) {
         continue;
       }
+      const casing = Cesium.Color.WHITE.withAlpha(0.85);
+      const route = Cesium.Color.fromCssColorString(
+        routeColorForDay(line.dayNumber),
+      ).withAlpha(0.95);
       viewer.entities.add({
         id: `route-casing:${index}`,
         polyline: {
           positions,
           width: 10,
-          material: Cesium.Color.WHITE.withAlpha(0.85),
+          material: casing,
+          depthFailMaterial: casing,
           clampToGround: false,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       });
       viewer.entities.add({
@@ -325,11 +329,9 @@ export function PhotorealisticTripMap({
         polyline: {
           positions,
           width: 6,
-          material: Cesium.Color.fromCssColorString(
-            routeColorForDay(line.dayNumber),
-          ).withAlpha(0.95),
+          material: route,
+          depthFailMaterial: route,
           clampToGround: false,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       });
     }

@@ -346,7 +346,7 @@ describe("collectModeLines", () => {
           segments: [],
         },
       ],
-    } as Itinerary;
+    } as unknown as Itinerary;
 
     expect(collectModeLines(itinerary, "walking", 1)).toEqual([
       {
