@@ -46,7 +46,9 @@ describe("buildMapStyles", () => {
     expect(styles.map((s) => s.id)).toEqual(["traditional", "photorealistic"]);
     const photo = styles[1];
     expect(photo?.renderer).toBe("cesium_photorealistic");
-    expect(photo?.tilesRootUrl).toContain("tile.googleapis.com/v1/3dtiles/root.json");
+    expect(photo?.tilesRootUrl).toContain(
+      "tile.googleapis.com/v1/3dtiles/root.json",
+    );
     expect(photo?.tilesRootUrl).toContain("key=google-test-key");
     expect(photo?.styleUrl).toBeNull();
   });

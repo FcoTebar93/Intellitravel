@@ -120,7 +120,10 @@ describe("reconcileRemoteIntent", () => {
   it("forces write when rules say modify", () => {
     const result = reconcileRemoteIntent({
       text: "Quita el museo",
-      ruled: { intent: "modify_itinerary", placeNameHint: "Kyoto National Museum" },
+      ruled: {
+        intent: "modify_itinerary",
+        placeNameHint: "Kyoto National Museum",
+      },
       model: { intent: "general_travel_question", placeNameHint: null },
     });
     expect(result).toMatchObject({

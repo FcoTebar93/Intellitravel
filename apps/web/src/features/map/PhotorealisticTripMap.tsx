@@ -54,7 +54,11 @@ function describePhotorealisticError(cause: unknown): string {
     break;
   }
   const message = parts.join(" | ");
-  if (/403|401|PERMISSION|ACCESS_DENIED|API[_ ]?KEY|Map Tiles|Denied/i.test(message)) {
+  if (
+    /403|401|PERMISSION|ACCESS_DENIED|API[_ ]?KEY|Map Tiles|Denied/i.test(
+      message,
+    )
+  ) {
     return "Google rechazó Photorealistic (403). En Cloud Console activa Map Tiles API, asegúrate de que la facturación esté on y que GOOGLE_MAPS_API_KEY pueda usar ese servicio (referrer http://localhost:5173/*).";
   }
   if (message.length > 0) {

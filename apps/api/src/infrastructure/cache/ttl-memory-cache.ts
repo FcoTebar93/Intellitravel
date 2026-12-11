@@ -25,10 +25,7 @@ export class TtlMemoryCache<T> {
 
   constructor(options: TtlMemoryCacheOptions) {
     this.ttlMs = Math.max(1, options.ttlMs);
-    this.negativeTtlMs = Math.max(
-      1,
-      options.negativeTtlMs ?? options.ttlMs,
-    );
+    this.negativeTtlMs = Math.max(1, options.negativeTtlMs ?? options.ttlMs);
     this.maxEntries = Math.max(1, options.maxEntries ?? 500);
   }
 
@@ -55,9 +52,7 @@ export class TtlMemoryCache<T> {
 
   set(key: string, value: T): void {
     const ttl =
-      value === null || value === undefined
-        ? this.negativeTtlMs
-        : this.ttlMs;
+      value === null || value === undefined ? this.negativeTtlMs : this.ttlMs;
     while (this.store.size >= this.maxEntries && !this.store.has(key)) {
       const oldest = this.store.keys().next().value;
       if (oldest === undefined) {

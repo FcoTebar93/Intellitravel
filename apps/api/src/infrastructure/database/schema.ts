@@ -336,8 +336,10 @@ export const pendingItineraryProposals = pgTable(
       .references(() => trips.id, { onDelete: "cascade" }),
     baseRevision: integer("base_revision").notNull(),
     payload: jsonb("payload").notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" })
-      .notNull(),
+    expiresAt: timestamp("expires_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),

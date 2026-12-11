@@ -96,21 +96,9 @@ const envSchema = z
     EMBEDDING_PROVIDER: embeddingProviderSchema.default("mock"),
     TOPIC_PACK_PROVIDER: topicPackProviderSchema.default("none"),
     KNOWLEDGE_WORKER_ENABLED: envBoolean.default(true),
-    KNOWLEDGE_WORKER_POLL_MS: z.coerce
-      .number()
-      .int()
-      .positive()
-      .default(2_000),
-    KNOWLEDGE_MAX_SEARCHES_PER_BUILD: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .default(8),
-    KNOWLEDGE_MAX_PAGES_PER_ENTITY: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .default(3),
+    KNOWLEDGE_WORKER_POLL_MS: z.coerce.number().int().positive().default(2_000),
+    KNOWLEDGE_MAX_SEARCHES_PER_BUILD: z.coerce.number().int().min(0).default(8),
+    KNOWLEDGE_MAX_PAGES_PER_ENTITY: z.coerce.number().int().min(0).default(3),
     KNOWLEDGE_MAX_CHUNKS_PER_DOCUMENT: z.coerce
       .number()
       .int()

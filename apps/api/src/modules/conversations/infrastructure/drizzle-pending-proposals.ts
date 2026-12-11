@@ -6,9 +6,7 @@ import { pendingItineraryProposals } from "../../../infrastructure/database/sche
 import type { PendingProposalPersister } from "../application/agent-tools/pending-proposals.js";
 
 @Injectable()
-export class DrizzlePendingProposalPersister
-  implements PendingProposalPersister
-{
+export class DrizzlePendingProposalPersister implements PendingProposalPersister {
   constructor(@Inject(DRIZZLE) private readonly db: Database) {}
 
   async upsert(

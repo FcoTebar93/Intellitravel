@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  isRelevantToTopic,
-  topicRelevanceNeedles,
-} from "./topic-relevance.js";
+import { isRelevantToTopic, topicRelevanceNeedles } from "./topic-relevance.js";
 
 describe("topic-relevance", () => {
   it("detects religion needles for Buddhism/Shinto topics", () => {

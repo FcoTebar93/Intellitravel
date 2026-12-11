@@ -14,7 +14,10 @@ export interface DestinationTopicHit {
 }
 
 export interface DestinationTopicPack {
-  lookup(query: string, destinationHint: string | null): DestinationTopicHit | null;
+  lookup(
+    query: string,
+    destinationHint: string | null,
+  ): DestinationTopicHit | null;
 }
 
 function fold(value: string): string {
@@ -27,7 +30,13 @@ function fold(value: string): string {
     .trim();
 }
 
-const kyotoKeys = ["kyoto", "kioto", "kiyomizu", "nishiki", "higashiyama"] as const;
+const kyotoKeys = [
+  "kyoto",
+  "kioto",
+  "kiyomizu",
+  "nishiki",
+  "higashiyama",
+] as const;
 
 const kyotoTopics: ReadonlyArray<{
   needles: readonly string[];

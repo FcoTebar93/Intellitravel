@@ -23,9 +23,7 @@ export class TripFeedbackController {
 
   @Get("feedback-summary")
   @HttpCode(HttpStatus.OK)
-  async summary(
-    @Param("tripId") tripId: string,
-  ): Promise<TripFeedbackSummary> {
+  async summary(@Param("tripId") tripId: string): Promise<TripFeedbackSummary> {
     const id = tripIdSchema.safeParse(tripId);
     if (!id.success) {
       throw new RequestValidationError(

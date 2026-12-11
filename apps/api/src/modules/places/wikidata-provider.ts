@@ -23,7 +23,9 @@ export interface WikidataResolveQuery {
 
 export interface WikidataProvider {
   readonly provider: "mock" | "wikidata";
-  resolveAndFetch(query: WikidataResolveQuery): Promise<WikidataPlaceFacts | null>;
+  resolveAndFetch(
+    query: WikidataResolveQuery,
+  ): Promise<WikidataPlaceFacts | null>;
 }
 
 export const defaultWikidataUserAgent =
@@ -55,7 +57,10 @@ const mockByWikipediaUrl: ReadonlyMap<string, WikidataPlaceFacts> = new Map([
 ]);
 
 const mockByName: ReadonlyMap<string, WikidataPlaceFacts> = new Map([
-  ["kiyomizu-dera", mockByWikipediaUrl.get("https://es.wikipedia.org/wiki/Kiyomizu-dera")!],
+  [
+    "kiyomizu-dera",
+    mockByWikipediaUrl.get("https://es.wikipedia.org/wiki/Kiyomizu-dera")!,
+  ],
 ]);
 
 export class MockWikidataProvider implements WikidataProvider {
@@ -420,10 +425,7 @@ function pickLabel(labels: unknown): string | null {
 
 function parseClaimValue(
   snak: unknown,
-):
-  | { kind: "entity"; id: string }
-  | { kind: "text"; text: string }
-  | null {
+): { kind: "entity"; id: string } | { kind: "text"; text: string } | null {
   if (typeof snak !== "object" || snak === null) {
     return null;
   }
@@ -437,7 +439,11 @@ function parseClaimValue(
   }
   const type = (datavalue as Record<string, unknown>).type;
   const value = (datavalue as Record<string, unknown>).value;
-  if (type === "wikibase-entityid" && typeof value === "object" && value !== null) {
+  if (
+    type === "wikibase-entityid" &&
+    typeof value === "object" &&
+    value !== null
+  ) {
     const id = (value as Record<string, unknown>).id;
     return typeof id === "string" && /^Q\d+$/.test(id)
       ? { kind: "entity", id }
@@ -455,7 +461,11 @@ function parseClaimValue(
     }
     return { kind: "text", text: String(Number(year)) };
   }
-  if (type === "string" && typeof value === "string" && value.trim().length > 0) {
+  if (
+    type === "string" &&
+    typeof value === "string" &&
+    value.trim().length > 0
+  ) {
     return { kind: "text", text: value.trim().slice(0, 120) };
   }
   return null;

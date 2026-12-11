@@ -11,9 +11,7 @@ import type {
 export class MockWebSearchProvider implements WebSearchProvider {
   readonly name = "mock";
 
-  constructor(
-    private readonly seeded: readonly WebSearchResult[] = [],
-  ) {}
+  constructor(private readonly seeded: readonly WebSearchResult[] = []) {}
 
   async search(
     query: string,

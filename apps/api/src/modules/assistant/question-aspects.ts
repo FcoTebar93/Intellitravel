@@ -4,12 +4,7 @@
  */
 
 export type QuestionAspectId =
-  | "architecture"
-  | "history"
-  | "religion"
-  | "exhibitions"
-  | "hours"
-  | "food";
+  "architecture" | "history" | "religion" | "exhibitions" | "hours" | "food";
 
 export interface QuestionAspect {
   id: QuestionAspectId;
@@ -66,13 +61,7 @@ const aspectsCatalog: readonly QuestionAspect[] = [
   {
     id: "religion",
     label: "el contexto religioso",
-    sectionNeedles: [
-      "religion",
-      "budismo",
-      "buddhism",
-      "culto",
-      "espiritual",
-    ],
+    sectionNeedles: ["religion", "budismo", "buddhism", "culto", "espiritual"],
     evidenceNeedles: ["budis", "sinto", "templo", "religion", "kami"],
   },
   {
@@ -105,10 +94,7 @@ const aspectsCatalog: readonly QuestionAspect[] = [
 ];
 
 function fold(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase();
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 const askPatterns: ReadonlyArray<{
@@ -135,11 +121,13 @@ const askPatterns: ReadonlyArray<{
   },
   {
     id: "hours",
-    pattern: /horario|hora de|abiert|cerrad|opening\s+hours|d[ií]as?\s+de\s+cierre/i,
+    pattern:
+      /horario|hora de|abiert|cerrad|opening\s+hours|d[ií]as?\s+de\s+cierre/i,
   },
   {
     id: "food",
-    pattern: /platos?|gastronom|origen\s+y\s+caracter|culinari|comida\s+t[ií]pic/i,
+    pattern:
+      /platos?|gastronom|origen\s+y\s+caracter|culinari|comida\s+t[ií]pic/i,
   },
 ];
 

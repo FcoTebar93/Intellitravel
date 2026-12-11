@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ttlMsForDocumentType, VOLATILE_DOCUMENT_TYPES } from "../domain/types.js";
+import {
+  ttlMsForDocumentType,
+  VOLATILE_DOCUMENT_TYPES,
+} from "../domain/types.js";
 
 describe("knowledge TTL policy", () => {
   it("marks hours and exhibitions as volatile", () => {

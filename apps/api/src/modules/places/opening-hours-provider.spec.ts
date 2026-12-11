@@ -38,10 +38,7 @@ describe("mapGoogleOpeningHours", () => {
     expect(
       mapGoogleOpeningHours({
         regularOpeningHours: {
-          weekdayDescriptions: [
-            "Monday: Closed",
-            "Tuesday: 9:00 AM – 5:00 PM",
-          ],
+          weekdayDescriptions: ["Monday: Closed", "Tuesday: 9:00 AM – 5:00 PM"],
         },
         currentOpeningHours: { openNow: false },
         googleMapsUri: "https://maps.google.com/?cid=1",
@@ -54,7 +51,9 @@ describe("mapGoogleOpeningHours", () => {
   });
 
   it("returns null without weekday text", () => {
-    expect(mapGoogleOpeningHours({ currentOpeningHours: { openNow: true } })).toBeNull();
+    expect(
+      mapGoogleOpeningHours({ currentOpeningHours: { openNow: true } }),
+    ).toBeNull();
   });
 });
 

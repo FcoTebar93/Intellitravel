@@ -702,7 +702,10 @@ export function scoreOpenSearchTitle(
   if (titleKey.length === 0) {
     return -1;
   }
-  if (titleKey.includes("desambiguacion") || titleKey.includes("disambiguation")) {
+  if (
+    titleKey.includes("desambiguacion") ||
+    titleKey.includes("disambiguation")
+  ) {
     return -5;
   }
   if (titleKey === nameKey) {
@@ -837,7 +840,8 @@ export function wikipediaTitleMatchesPlace(
   let titleKey = normalizeSearchKey(pageUrlOrTitle);
   const wikiIdx = pageUrlOrTitle.lastIndexOf("/wiki/");
   if (wikiIdx >= 0) {
-    const raw = pageUrlOrTitle.slice(wikiIdx + "/wiki/".length).split("#")[0] ?? "";
+    const raw =
+      pageUrlOrTitle.slice(wikiIdx + "/wiki/".length).split("#")[0] ?? "";
     try {
       titleKey = normalizeSearchKey(decodeURIComponent(raw.replace(/_/g, " ")));
     } catch {

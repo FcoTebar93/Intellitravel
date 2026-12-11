@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import type { Itinerary, Place, TravelMode, Trip } from "@intellitravel/contracts";
+import type {
+  Itinerary,
+  Place,
+  TravelMode,
+  Trip,
+} from "@intellitravel/contracts";
 import {
   generateFailureMessage,
   generateProgressLabel,
@@ -361,11 +366,17 @@ function ItineraryDays({
                             />
                             <span
                               className="mt-0.5 w-px flex-1 min-h-4"
-                              style={{ backgroundColor: dayColor, opacity: 0.45 }}
+                              style={{
+                                backgroundColor: dayColor,
+                                opacity: 0.45,
+                              }}
                             />
                           </div>
                           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pb-1 text-xs">
-                            <p className="font-medium" style={{ color: dayColor }}>
+                            <p
+                              className="font-medium"
+                              style={{ color: dayColor }}
+                            >
                               {formatModeTravelDetail(
                                 segment.estimates,
                                 travelMode,

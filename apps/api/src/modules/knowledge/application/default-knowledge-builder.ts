@@ -18,10 +18,7 @@ import type {
   KnowledgeLimits,
 } from "../domain/types.js";
 import type { WebSearchProvider } from "../domain/web-search-provider.js";
-import {
-  KNOWLEDGE_LIMITS,
-  WEB_SEARCH_PROVIDER,
-} from "../knowledge.tokens.js";
+import { KNOWLEDGE_LIMITS, WEB_SEARCH_PROVIDER } from "../knowledge.tokens.js";
 import {
   DrizzleKnowledgeRepository,
   type KnowledgeDocumentType,
@@ -326,7 +323,10 @@ export class DefaultKnowledgeBuilder implements KnowledgeBuilder {
         eq(itineraryRevisions.itineraryId, itineraries.id),
       )
       .where(
-        and(eq(itineraries.tripId, tripId), eq(itineraryStops.placeId, placeId)),
+        and(
+          eq(itineraries.tripId, tripId),
+          eq(itineraryStops.placeId, placeId),
+        ),
       )
       .orderBy(desc(itineraryRevisions.revisionNumber))
       .limit(1);

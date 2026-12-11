@@ -43,8 +43,7 @@ export class ConversationsModule {
           inject: [DrizzlePendingProposalPersister],
           useFactory: (
             persister: DrizzlePendingProposalPersister,
-          ): PendingProposalStore =>
-            new DurablePendingProposalStore(persister),
+          ): PendingProposalStore => new DurablePendingProposalStore(persister),
         },
       ],
     };

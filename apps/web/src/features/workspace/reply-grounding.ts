@@ -5,11 +5,7 @@ import type { AssistantSource } from "@intellitravel/contracts";
  * Derived from sources + «No verificado» cues already present in the text —
  * no extra API field required.
  */
-export type ReplyGrounding =
-  | "sourced"
-  | "estimated"
-  | "trip_data"
-  | "general";
+export type ReplyGrounding = "sourced" | "estimated" | "trip_data" | "general";
 
 export interface GroundingChrome {
   kind: ReplyGrounding;
@@ -91,8 +87,7 @@ export function groundingChrome(kind: ReplyGrounding): GroundingChrome {
 }
 
 export type ReplySegment =
-  | { kind: "text"; value: string }
-  | { kind: "unverified"; value: string };
+  { kind: "text"; value: string } | { kind: "unverified"; value: string };
 
 /**
  * Splits the reply so «No verificado: …» clauses can be styled apart from

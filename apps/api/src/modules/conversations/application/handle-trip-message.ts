@@ -269,8 +269,7 @@ export class HandleTripMessage {
     const sources = sanitizeSources(outcome.sources);
     const modelFailureReason =
       outcome.modelFailureReason ?? classified.modelFailureReason;
-    const proposalPending =
-      (await this.pendingProposals.get(trip.id)) !== null;
+    const proposalPending = (await this.pendingProposals.get(trip.id)) !== null;
     const actions = tripMessageActions({
       proposalPending,
       intent,
@@ -387,10 +386,7 @@ export class HandleTripMessage {
         ruled,
         model,
       });
-      if (
-        merged.resolution !== "model" &&
-        ruled.intent !== model.intent
-      ) {
+      if (merged.resolution !== "model" && ruled.intent !== model.intent) {
         console.info(
           `intent_resolution=${merged.resolution} ruled=${ruled.intent} model=${model.intent} final=${merged.classification.intent}`,
         );
@@ -564,9 +560,7 @@ export class HandleTripMessage {
       knownPlaces: known.map((place) => ({
         id: place.id,
         name: place.facts.name,
-        ...(place.facts.category
-          ? { category: place.facts.category }
-          : {}),
+        ...(place.facts.category ? { category: place.facts.category } : {}),
       })),
     });
     if (loop.modelFailureReason && this.model.provider !== "mock") {
@@ -830,25 +824,27 @@ export class HandleTripMessage {
           localityHint: localityHint ?? place.facts.address,
           question: request.text,
         });
-        [officialSite, websitePage, wikidata, openingHours] = await Promise.all([
-          this.getPlaceDetails.enrichOfficialSite({
-            name: place.facts.name,
-            category: place.facts.category,
-          }),
-          this.getPlaceDetails.enrichWebsite({
-            name: place.facts.name,
-            website: place.facts.website ?? null,
-          }),
-          this.getPlaceDetails.enrichWikidata(place.facts, {
-            localityHint: localityHint ?? place.facts.address,
-            wikipediaUrl: enrichment?.sourceUrl ?? place.facts.wikipediaUrl,
-          }),
-          this.getPlaceDetails.enrichOpeningHours({
-            name: place.facts.name,
-            provider: place.facts.provider ?? "mock",
-            providerPlaceId: place.facts.providerPlaceId ?? "",
-          }),
-        ]);
+        [officialSite, websitePage, wikidata, openingHours] = await Promise.all(
+          [
+            this.getPlaceDetails.enrichOfficialSite({
+              name: place.facts.name,
+              category: place.facts.category,
+            }),
+            this.getPlaceDetails.enrichWebsite({
+              name: place.facts.name,
+              website: place.facts.website ?? null,
+            }),
+            this.getPlaceDetails.enrichWikidata(place.facts, {
+              localityHint: localityHint ?? place.facts.address,
+              wikipediaUrl: enrichment?.sourceUrl ?? place.facts.wikipediaUrl,
+            }),
+            this.getPlaceDetails.enrichOpeningHours({
+              name: place.facts.name,
+              provider: place.facts.provider ?? "mock",
+              providerPlaceId: place.facts.providerPlaceId ?? "",
+            }),
+          ],
+        );
       } catch {
         // Enrichment is optional: OSM facts alone still answer the traveler.
       }
@@ -948,11 +944,12 @@ export class HandleTripMessage {
       } catch (error) {
         const modelFailureReason = logModelFailure("place explanation", error);
         outcome = {
-          reply: /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
-            placeFacts,
-          )
-            ? deterministic
-            : synthesizeFallbackReply(placeFacts, request.text),
+          reply:
+            /Extracto de (?:Wikipedia|la web del lugar|sitio oficial):/.test(
+              placeFacts,
+            )
+              ? deterministic
+              : synthesizeFallbackReply(placeFacts, request.text),
           sources: explainInput.sources,
           clarification: false,
           modelUsed: false,
@@ -1156,10 +1153,7 @@ export class HandleTripMessage {
     const keepTripContext = isItineraryInventoryAsk(travelerText);
     const omitTripContext =
       !keepTripContext &&
-      (analysed ||
-        topical ||
-        hasOtherFacts ||
-        (encyclopediaAsk && !topical));
+      (analysed || topical || hasOtherFacts || (encyclopediaAsk && !topical));
     const facts = composeFacts(
       omitTripContext ? null : context.text,
       loop.results,

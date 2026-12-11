@@ -5,7 +5,10 @@ import {
   HttpException,
   HttpStatus,
 } from "@nestjs/common";
-import { healthResponseSchema, type ApiErrorCode } from "@intellitravel/contracts";
+import {
+  healthResponseSchema,
+  type ApiErrorCode,
+} from "@intellitravel/contracts";
 import { randomUUID } from "node:crypto";
 import { ConversationMessageNotFoundError } from "../../modules/conversations/application/conversation-message-not-found.error.js";
 import { MessageFeedbackNotAllowedError } from "../../modules/conversations/application/message-feedback-not-allowed.error.js";

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readEnv } from "./env.js";
 
 const base = {
-  DATABASE_URL: "postgresql://intellitravel:intellitravel@127.0.0.1:5434/intellitravel",
+  DATABASE_URL:
+    "postgresql://intellitravel:intellitravel@127.0.0.1:5434/intellitravel",
 };
 
 describe("readEnv", () => {
@@ -79,7 +80,8 @@ describe("readEnv", () => {
       readEnv({
         ...base,
         GEOCODING_PROVIDER: "nominatim",
-        OSM_APP_USER_AGENT: "Intellitravel/0.1 (contact: replace-with-your-email)",
+        OSM_APP_USER_AGENT:
+          "Intellitravel/0.1 (contact: replace-with-your-email)",
       }),
     ).toThrow(/OSM_APP_USER_AGENT/);
   });

@@ -112,8 +112,7 @@ describe("MockLanguageModel.planToolStep", () => {
   it("still calls search_topic after a weak trip-knowledge hit (Q1)", async () => {
     await expect(
       plan({
-        question:
-          "¿Qué relación hay entre el budismo y el sintoísmo en Kioto?",
+        question: "¿Qué relación hay entre el budismo y el sintoísmo en Kioto?",
         observations: [
           {
             tool: "search_trip_knowledge",

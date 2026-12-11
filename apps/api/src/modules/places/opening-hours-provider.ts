@@ -185,7 +185,8 @@ export function mapGoogleOpeningHours(body: unknown): PlaceOpeningHours | null {
   const record = body as Record<string, unknown>;
   const regular = record.regularOpeningHours;
   const current = record.currentOpeningHours;
-  const weekdayText = weekdayDescriptionsOf(regular) ?? weekdayDescriptionsOf(current);
+  const weekdayText =
+    weekdayDescriptionsOf(regular) ?? weekdayDescriptionsOf(current);
   if (weekdayText === null || weekdayText.length === 0) {
     return null;
   }

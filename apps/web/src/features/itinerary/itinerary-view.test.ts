@@ -13,10 +13,7 @@ import {
   sumDayModeTravelSeconds,
 } from "./itinerary-view.js";
 
-const available = (
-  durationSeconds: number,
-  distanceMeters = 100,
-) => ({
+const available = (durationSeconds: number, distanceMeters = 100) => ({
   distanceMeters,
   durationSeconds,
   available: true,

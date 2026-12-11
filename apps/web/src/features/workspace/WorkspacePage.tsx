@@ -25,10 +25,7 @@ import { useTripPlaces } from "../places/use-trip-places.js";
 import { emptyDraft, type TripDraft } from "./travel-conversation.js";
 import { toTripLoadView } from "./workspace-view.js";
 import { askAssistant } from "./assistant-api.js";
-import {
-  postMessageFeedback,
-  postTripMessage,
-} from "./trip-message-api.js";
+import { postMessageFeedback, postTripMessage } from "./trip-message-api.js";
 import { tripMessagesKey, useTripMessages } from "./use-trip-messages.js";
 import type { AssistantSource } from "@intellitravel/contracts";
 import { MapRouteToolbar } from "./MapRouteToolbar.js";
@@ -308,8 +305,9 @@ export function WorkspacePage() {
           current.historyRevision === historyRevision
             ? current.historyRevision
             : historyRevision,
-        extras: (
-          current.historyRevision === historyRevision ? current.extras : []
+        extras: (current.historyRevision === historyRevision
+          ? current.extras
+          : []
         ).map((message) => {
           if (message.id !== messageId || !message.actions?.length) {
             return message;
@@ -349,8 +347,9 @@ export function WorkspacePage() {
           current.historyRevision === historyRevision
             ? current.historyRevision
             : historyRevision,
-        extras: (
-          current.historyRevision === historyRevision ? current.extras : []
+        extras: (current.historyRevision === historyRevision
+          ? current.extras
+          : []
         ).map((message) =>
           message.id === messageId ? { ...message, feedback: rating } : message,
         ),
@@ -634,7 +633,7 @@ export function WorkspacePage() {
                 setWorkspaceTab("assistant");
                 void send(askAboutPlaceText(place.name), place.id);
               }}
-                  footer={
+              footer={
                 <MapRouteToolbar
                   itinerary={currentItinerary}
                   selectedDayNumber={selectedDayNumber}

@@ -152,11 +152,7 @@ export class DrizzleKnowledgeRepository {
   async updateBuildStatus(
     buildId: string,
     status:
-      | "pending"
-      | "building"
-      | "completed"
-      | "partially_completed"
-      | "failed",
+      "pending" | "building" | "completed" | "partially_completed" | "failed",
     patch: { error?: string | null; metadata?: Record<string, unknown> } = {},
   ): Promise<void> {
     const now = new Date();
@@ -248,7 +244,9 @@ export class DrizzleKnowledgeRepository {
       .limit(limit * 2);
     return rows
       .filter(
-        (row) => row.nextRetryAt === null || row.nextRetryAt.getTime() <= now.getTime(),
+        (row) =>
+          row.nextRetryAt === null ||
+          row.nextRetryAt.getTime() <= now.getTime(),
       )
       .slice(0, limit)
       .map((row) => ({
@@ -331,7 +329,10 @@ export class DrizzleKnowledgeRepository {
       return;
     }
     await this.updateBuildStatus(buildId, "partially_completed", {
-      error: failed.map((job) => job.error).filter(Boolean).join("; "),
+      error: failed
+        .map((job) => job.error)
+        .filter(Boolean)
+        .join("; "),
     });
   }
 
@@ -886,8 +887,6 @@ export class DrizzleKnowledgeRepository {
       }
     }
 
-    return [...byId.values()]
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+    return [...byId.values()].sort((a, b) => b.score - a.score).slice(0, limit);
   }
 }

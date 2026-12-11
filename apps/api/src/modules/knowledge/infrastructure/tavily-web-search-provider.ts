@@ -34,10 +34,7 @@ export class TavilyWebSearchProvider implements WebSearchProvider {
 
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      this.options.timeoutMs,
-    );
+    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
     try {
       const response = await fetchImpl("https://api.tavily.com/search", {
         method: "POST",

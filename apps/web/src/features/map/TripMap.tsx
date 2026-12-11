@@ -547,7 +547,10 @@ function setRouteFeatures(map: MapLibreMap, features: RouteFeature[]): void {
         dayRouteColorExpression(),
       );
     }
-    if (!map.getLayer("walking-route-casing") && map.getLayer("walking-route-line")) {
+    if (
+      !map.getLayer("walking-route-casing") &&
+      map.getLayer("walking-route-line")
+    ) {
       map.addLayer(
         {
           id: "walking-route-casing",

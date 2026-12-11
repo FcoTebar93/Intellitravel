@@ -352,10 +352,7 @@ export function reconcileRemoteIntent(input: {
   }
 
   if (ruled.intent === "general_travel_question") {
-    if (
-      model.intent === "modify_itinerary" ||
-      model.intent === "plan_trip"
-    ) {
+    if (model.intent === "modify_itinerary" || model.intent === "plan_trip") {
       return {
         classification: {
           intent: "general_travel_question",

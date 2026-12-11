@@ -348,7 +348,12 @@ export function createAgentToolRegistry(
     sources: (output) =>
       output.hits.flatMap((hit) =>
         hit.sourceUrl
-          ? [{ label: `${hit.sourceProvider} (${hit.title})`, url: hit.sourceUrl }]
+          ? [
+              {
+                label: `${hit.sourceProvider} (${hit.title})`,
+                url: hit.sourceUrl,
+              },
+            ]
           : [],
       ),
     summarizeForPlanner: (output) =>
@@ -434,10 +439,9 @@ export function createAgentToolRegistry(
         }
       }
 
-      const wikiTitles =
-        /\b(?:budis|sinto|shinto|religi)/i.test(topic)
-          ? [topic, "Budismo en Japón", "Sintoísmo", "Shinbutsu-shūgō"]
-          : [topic];
+      const wikiTitles = /\b(?:budis|sinto|shinto|religi)/i.test(topic)
+        ? [topic, "Budismo en Japón", "Sintoísmo", "Shinbutsu-shūgō"]
+        : [topic];
       for (const wikiTitle of wikiTitles) {
         const found = await deps.wikipedia.resolveAndFetch({
           name: wikiTitle,
@@ -458,10 +462,7 @@ export function createAgentToolRegistry(
             ),
             160,
           ) || wikiTitle;
-        if (
-          extract.length >= 20 &&
-          isRelevantToTopic(topic, title, extract)
-        ) {
+        if (extract.length >= 20 && isRelevantToTopic(topic, title, extract)) {
           return { title, extract, url: found.canonicalUrl };
         }
       }
@@ -510,8 +511,7 @@ export function createAgentToolRegistry(
 
       throw new Error("No topic extract available.");
     },
-    summarize: (output) =>
-      `Tema «${output.title}»: ${output.extract}`,
+    summarize: (output) => `Tema «${output.title}»: ${output.extract}`,
     isEmpty: () => false,
     sources: (output) => [
       { label: `Fuente (${output.title})`, url: output.url },

@@ -22,11 +22,7 @@ export interface KnowledgeBuildResult {
   buildId: string;
   tripId: string;
   status:
-    | "pending"
-    | "building"
-    | "completed"
-    | "partially_completed"
-    | "failed";
+    "pending" | "building" | "completed" | "partially_completed" | "failed";
   errors: string[];
 }
 

@@ -42,7 +42,9 @@ function AssistantReplyBody({
         >
           {chrome.label}
         </p>
-        <p className="mt-1 text-[11px] leading-4 text-stone-500">{chrome.hint}</p>
+        <p className="mt-1 text-[11px] leading-4 text-stone-500">
+          {chrome.hint}
+        </p>
         <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-stone-800">
           {segments.map((segment, index) =>
             segment.kind === "unverified" ? (

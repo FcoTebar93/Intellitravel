@@ -178,10 +178,7 @@ function topicExtractReply(facts: string, question: string): string | null {
     reply += ` Sobre «${placeName}» en tu itinerario (Wikipedia): ${short}`;
   }
   // Q6: topic pack + nearby places — keep both when the model is unavailable.
-  if (
-    thematicPlaceQuestion.test(question) &&
-    /Lugares cercanos/.test(facts)
-  ) {
+  if (thematicPlaceQuestion.test(question) && /Lugares cercanos/.test(facts)) {
     const recommended = recommendFromSearch(facts, question);
     if (recommended !== null) {
       reply += ` ${recommended}`;
@@ -205,9 +202,7 @@ function recommendFromSearch(facts: string, question: string): string | null {
     parseItineraryStops(facts).map((stop) => fold(stop.name)),
   );
   // Never recommend a stop already on the plan, even if the search list is thin.
-  const pool = places.filter(
-    (place) => !itineraryNames.has(fold(place.name)),
-  );
+  const pool = places.filter((place) => !itineraryNames.has(fold(place.name)));
   if (pool.length === 0) {
     return "Con los datos disponibles no encuentro un lugar distinto de las paradas de tu itinerario. Si quieres, nombra una zona o categoría y busco de nuevo.";
   }
@@ -294,7 +289,10 @@ function detailBlockForName(
 }
 
 /** Last-resort slice when structured «Sobre/En» parsing missed a stop. */
-function looseExtractAroundName(facts: string, stopName: string): string | null {
+function looseExtractAroundName(
+  facts: string,
+  stopName: string,
+): string | null {
   const key = fold(stopName);
   const foldedFacts = fold(facts);
   const at = foldedFacts.indexOf(key);
@@ -302,9 +300,14 @@ function looseExtractAroundName(facts: string, stopName: string): string | null 
     return null;
   }
   // Map approximate offset back to original by scanning raw facts.
-  const rawAt = facts.toLowerCase().indexOf(stopName.slice(0, 12).toLowerCase());
+  const rawAt = facts
+    .toLowerCase()
+    .indexOf(stopName.slice(0, 12).toLowerCase());
   const start = rawAt >= 0 ? rawAt : at;
-  const window = facts.slice(start, start + 420).replace(/\s+/g, " ").trim();
+  const window = facts
+    .slice(start, start + 420)
+    .replace(/\s+/g, " ")
+    .trim();
   if (window.length < 60) {
     return null;
   }
@@ -331,7 +334,10 @@ function parsePlaceDetailBlocks(
       ) ?? /Horario habitual:\s*([^.]+)/i.exec(body);
     let hours = hoursMatch?.[1]?.trim() ?? null;
     if (hours !== null) {
-      hours = hours.replace(/\s+/g, " ").replace(/\.\s*$/, "").slice(0, 220);
+      hours = hours
+        .replace(/\s+/g, " ")
+        .replace(/\.\s*$/, "")
+        .slice(0, 220);
     }
     let extract = body
       .replace(/^es un [^.]+\.\s*/i, "")

@@ -1096,7 +1096,10 @@ describe("modelUsed and failure diagnostics", () => {
         Promise.resolve({
           kind: "tool",
           tool: "search_places",
-          arguments: { categories: ["museum", "temple", "viewpoint"], limit: 5 },
+          arguments: {
+            categories: ["museum", "temple", "viewpoint"],
+            limit: 5,
+          },
         }),
       generateReply: (facts) => Promise.resolve(facts),
     });
@@ -1304,10 +1307,7 @@ describe("phase 5: compound and safe edits", () => {
     expect(proposal.intent).toBe("modify_itinerary");
     expect(proposal.itineraryUpdated).toBe(false);
     expect(proposal.proposalPending).toBe(true);
-    expect(proposal.actions).toEqual([
-      "apply_proposal",
-      "dismiss_proposal",
-    ]);
+    expect(proposal.actions).toEqual(["apply_proposal", "dismiss_proposal"]);
     expect(proposal.reply).toContain("todavía NO aplicada");
     expect(proposal.reply).toContain("Sanjusangen-do");
     expect(itinerariesRepository.saveRevision).not.toHaveBeenCalled();

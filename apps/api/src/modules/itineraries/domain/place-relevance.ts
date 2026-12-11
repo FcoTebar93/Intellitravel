@@ -117,7 +117,10 @@ function thematicBoost(place: PlaceLike, question: string): number {
       /dera|\bji\b|jinja|寺|神社|sanjusangen|kodai/.test(hay)
     ) {
       boost += 5;
-    } else if (place.category === "museum" && /samur|armor|castillo|history|historia|sword/.test(hay)) {
+    } else if (
+      place.category === "museum" &&
+      /samur|armor|castillo|history|historia|sword/.test(hay)
+    ) {
       boost += 4;
     } else if (place.category === "museum") {
       // Generic art museums are a weak Sengoku substitute (Q6/Q17 live probe).
@@ -132,7 +135,10 @@ function thematicBoost(place: PlaceLike, question: string): number {
       boost += 6;
     }
   }
-  if (/museo|museum|coleccion|exposicion/.test(q) && !wantsSamuraiTheme(question)) {
+  if (
+    /museo|museum|coleccion|exposicion/.test(q) &&
+    !wantsSamuraiTheme(question)
+  ) {
     if (place.category === "museum") {
       boost += 5;
     }

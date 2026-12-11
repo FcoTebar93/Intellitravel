@@ -14,10 +14,7 @@ describe("KyotoDestinationTopicPack", () => {
   });
 
   it("resolves Nishiki dishes", () => {
-    const hit = pack.lookup(
-      "platos tradicionales Nishiki Market",
-      "Kioto",
-    );
+    const hit = pack.lookup("platos tradicionales Nishiki Market", "Kioto");
     expect(hit?.extract).toMatch(/tsukemono/i);
   });
 

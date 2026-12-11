@@ -15,7 +15,8 @@ describe("DatabaseService", () => {
         DatabaseService,
         {
           provide: DATABASE_URL,
-          useValue: "postgresql://intellitravel:intellitravel@127.0.0.1:1/intellitravel",
+          useValue:
+            "postgresql://intellitravel:intellitravel@127.0.0.1:1/intellitravel",
         },
       ],
     }).compile();

@@ -1,10 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import type {
   Itinerary,
   MapStyleOption,
@@ -83,9 +77,7 @@ export function MapPanel({
     if (styles.length === 0) {
       return null;
     }
-    return (
-      styles.find((style) => style.id === viewId) ?? styles[0] ?? null
-    );
+    return styles.find((style) => style.id === viewId) ?? styles[0] ?? null;
   }, [styles, viewId]);
 
   const styleUrl = selectedStyle?.styleUrl ?? mapConfig.data?.styleUrl ?? null;
@@ -94,7 +86,10 @@ export function MapPanel({
     selectedStyle?.renderer === "cesium_photorealistic" &&
     tilesRootUrl !== null;
   const canShowMapLibre =
-    geocoded && styleUrl !== null && trip !== undefined && selectedStyle !== null;
+    geocoded &&
+    styleUrl !== null &&
+    trip !== undefined &&
+    selectedStyle !== null;
   const canShowPhotorealistic =
     geocoded && isPhotorealistic && trip !== undefined;
 
@@ -128,7 +123,11 @@ export function MapPanel({
           />
         </Suspense>
       ) : null}
-      {!isPhotorealistic && canShowMapLibre && trip && styleUrl && selectedStyle ? (
+      {!isPhotorealistic &&
+      canShowMapLibre &&
+      trip &&
+      styleUrl &&
+      selectedStyle ? (
         <TripMap
           styleUrl={styleUrl}
           pitch={selectedStyle.pitch}
@@ -146,69 +145,72 @@ export function MapPanel({
       ) : null}
       <div className="pointer-events-none absolute inset-0 z-20">
         <div className="pointer-events-auto absolute top-4 right-4 left-4 flex max-w-sm flex-col gap-3 sm:left-auto">
-        {styles.length > 1 && viewId ? (
-          <MapViewSelector
-            styles={styles}
-            selectedId={viewId}
-            onSelect={(id) => {
-              setUserViewId(id);
-              storeMapViewId(id);
-            }}
-          />
-        ) : null}
-        <article className="rounded-2xl border border-white/60 bg-white/92 p-4 shadow-lg backdrop-blur-md">
-          <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
-            Destino
-          </p>
-          <h2 className="mt-1 text-lg font-semibold">{title}</h2>
-          {mapConfig.isError ? (
-            <p className="mt-2 text-sm leading-6 text-red-700" role="alert">
-              No se ha podido cargar la configuración del mapa.
-            </p>
-          ) : null}
-          {!mapConfig.isError &&
-          geocoded &&
-          !styleUrl &&
-          !isPhotorealistic ? (
-            <p className="mt-2 text-sm leading-6 text-stone-600">
-              Falta `MAP_STYLE_URL` en el servidor para mostrar las teselas.
-            </p>
-          ) : null}
-          {mapConfig.isPending ? (
-            <p className="mt-2 text-sm leading-6 text-stone-600" role="status">
-              Cargando la configuración del mapa…
-            </p>
-          ) : null}
-          {!mapConfig.isError &&
-          geocoded &&
-          (styleUrl || isPhotorealistic) ? (
-            <PlacesNote
-              loading={places.isLoading}
-              failed={places.isError}
-              count={places.data?.places.length ?? null}
+          {styles.length > 1 && viewId ? (
+            <MapViewSelector
+              styles={styles}
+              selectedId={viewId}
+              onSelect={(id) => {
+                setUserViewId(id);
+                storeMapViewId(id);
+              }}
             />
           ) : null}
-          {!mapConfig.isError && !mapConfig.isPending && !geocoded ? (
-            <p className="mt-2 text-sm leading-6 text-stone-600">
-              {trip
-                ? "Este viaje no tiene un destino geocodificado, así que no hay punto que mostrar en el mapa."
-                : "El mapa mostrará el punto cuando el destino esté geocodificado."}
+          <article className="rounded-2xl border border-white/60 bg-white/92 p-4 shadow-lg backdrop-blur-md">
+            <p className="text-xs font-medium tracking-wide text-teal-800 uppercase">
+              Destino
             </p>
+            <h2 className="mt-1 text-lg font-semibold">{title}</h2>
+            {mapConfig.isError ? (
+              <p className="mt-2 text-sm leading-6 text-red-700" role="alert">
+                No se ha podido cargar la configuración del mapa.
+              </p>
+            ) : null}
+            {!mapConfig.isError &&
+            geocoded &&
+            !styleUrl &&
+            !isPhotorealistic ? (
+              <p className="mt-2 text-sm leading-6 text-stone-600">
+                Falta `MAP_STYLE_URL` en el servidor para mostrar las teselas.
+              </p>
+            ) : null}
+            {mapConfig.isPending ? (
+              <p
+                className="mt-2 text-sm leading-6 text-stone-600"
+                role="status"
+              >
+                Cargando la configuración del mapa…
+              </p>
+            ) : null}
+            {!mapConfig.isError &&
+            geocoded &&
+            (styleUrl || isPhotorealistic) ? (
+              <PlacesNote
+                loading={places.isLoading}
+                failed={places.isError}
+                count={places.data?.places.length ?? null}
+              />
+            ) : null}
+            {!mapConfig.isError && !mapConfig.isPending && !geocoded ? (
+              <p className="mt-2 text-sm leading-6 text-stone-600">
+                {trip
+                  ? "Este viaje no tiene un destino geocodificado, así que no hay punto que mostrar en el mapa."
+                  : "El mapa mostrará el punto cuando el destino esté geocodificado."}
+              </p>
+            ) : null}
+          </article>
+          {selectedPlace ? (
+            <PlaceDetailPanel
+              key={selectedPlace.id}
+              place={selectedPlace}
+              asking={asking}
+              onAsk={() => {
+                onAskAboutPlace(selectedPlace);
+              }}
+              onClose={() => {
+                onSelectPlace(null);
+              }}
+            />
           ) : null}
-        </article>
-        {selectedPlace ? (
-          <PlaceDetailPanel
-            key={selectedPlace.id}
-            place={selectedPlace}
-            asking={asking}
-            onAsk={() => {
-              onAskAboutPlace(selectedPlace);
-            }}
-            onClose={() => {
-              onSelectPlace(null);
-            }}
-          />
-        ) : null}
         </div>
         {footer ? (
           <div className="pointer-events-auto absolute bottom-4 left-4 right-4 flex flex-wrap items-end gap-3 sm:right-auto">

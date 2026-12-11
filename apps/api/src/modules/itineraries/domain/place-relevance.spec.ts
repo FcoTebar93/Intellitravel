@@ -12,7 +12,9 @@ import {
 describe("place-relevance", () => {
   it("detects rental / prayer-room style noise", () => {
     expect(
-      isNoisePlace(buildPlace("n1", { name: "Rental Space Choya", category: "temple" })),
+      isNoisePlace(
+        buildPlace("n1", { name: "Rental Space Choya", category: "temple" }),
+      ),
     ).toBe(true);
     expect(
       isNoisePlace(

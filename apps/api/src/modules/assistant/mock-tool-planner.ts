@@ -136,9 +136,7 @@ function inventoryPlaceIds(
   const matched = knownPlaces.filter((place) => {
     const name = fold(place.name);
     if (wantMuseums) {
-      return (
-        place.category === "museum" || /museo|museum|manga/.test(name)
-      );
+      return place.category === "museum" || /museo|museum|manga/.test(name);
     }
     return true;
   });
@@ -604,8 +602,7 @@ export function planMockToolStep(input: PlanToolStepInput): AgentStep {
   // in `search_places` from a named itinerary stop when the question says
   // «cerca de …» (ADR-0017); the planner only picks categories.
   // Never search new POIs for inventory asks about the current plan.
-  const categories =
-    isItineraryInventoryAsk(text) ? null : categoriesFor(text);
+  const categories = isItineraryInventoryAsk(text) ? null : categoriesFor(text);
   if (categories !== null) {
     return {
       kind: "tool",

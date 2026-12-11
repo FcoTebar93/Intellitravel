@@ -34,9 +34,9 @@ describe("MockWikipediaProvider", () => {
       "https://es.wikipedia.org/wiki/Kiyomizu-dera",
     );
     expect(known?.extract).toContain("Kiyomizu-dera");
-    expect(known?.sections?.some((section) => /arquitectura/i.test(section.title))).toBe(
-      true,
-    );
+    expect(
+      known?.sections?.some((section) => /arquitectura/i.test(section.title)),
+    ).toBe(true);
     await expect(
       provider.fetchExtract("https://es.wikipedia.org/wiki/Desconocido"),
     ).resolves.toBeNull();

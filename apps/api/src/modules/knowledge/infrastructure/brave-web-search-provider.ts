@@ -36,17 +36,11 @@ export class BraveWebSearchProvider implements WebSearchProvider {
 
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      this.options.timeoutMs,
-    );
+    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
     try {
       const url = new URL("https://api.search.brave.com/res/v1/web/search");
       url.searchParams.set("q", trimmed);
-      url.searchParams.set(
-        "count",
-        String(searchOptions?.maxResults ?? 5),
-      );
+      url.searchParams.set("count", String(searchOptions?.maxResults ?? 5));
       const response = await fetchImpl(url, {
         headers: {
           Accept: "application/json",

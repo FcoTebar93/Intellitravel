@@ -1,7 +1,4 @@
-import type {
-  ItineraryChange,
-  KnowledgeBuildResult,
-} from "./types.js";
+import type { ItineraryChange, KnowledgeBuildResult } from "./types.js";
 
 export interface KnowledgeBuilder {
   buildTripKnowledge(tripId: string): Promise<KnowledgeBuildResult>;

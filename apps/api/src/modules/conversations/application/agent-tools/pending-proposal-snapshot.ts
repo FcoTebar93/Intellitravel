@@ -60,9 +60,7 @@ export function snapshotPendingProposal(
   };
 }
 
-export function revivePendingProposal(
-  raw: unknown,
-): PendingProposal | null {
+export function revivePendingProposal(raw: unknown): PendingProposal | null {
   const parsed = pendingProposalSnapshotSchema.safeParse(raw);
   if (!parsed.success) {
     return null;

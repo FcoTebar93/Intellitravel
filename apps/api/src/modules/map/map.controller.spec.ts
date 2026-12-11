@@ -112,9 +112,9 @@ describe("map HTTP", () => {
       );
       const body = mapConfigSchema.parse(response.body);
       expect(body.styles.map((s) => s.id)).toContain("photorealistic");
-      expect(
-        body.styles.find((s) => s.id === "photorealistic")?.renderer,
-      ).toBe("cesium_photorealistic");
+      expect(body.styles.find((s) => s.id === "photorealistic")?.renderer).toBe(
+        "cesium_photorealistic",
+      );
     } finally {
       await app.close();
     }

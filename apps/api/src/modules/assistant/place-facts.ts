@@ -231,7 +231,10 @@ export function buildPlaceFacts(place: PlaceFactsSource): string {
     }
   }
   if (place.openingHoursText) {
-    const hours = sanitizeFactText(place.openingHoursText, maxExtractFactLength);
+    const hours = sanitizeFactText(
+      place.openingHoursText,
+      maxExtractFactLength,
+    );
     if (hours.length > 0 && !containsInjection(hours)) {
       lines.push(`Horarios del proveedor: ${hours}`);
     }

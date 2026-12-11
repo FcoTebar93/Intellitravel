@@ -13,9 +13,7 @@ import {
 } from "../knowledge.tokens.js";
 
 @Injectable()
-export class DefaultTravelKnowledgeRetrieval
-  implements TravelKnowledgeRetrieval
-{
+export class DefaultTravelKnowledgeRetrieval implements TravelKnowledgeRetrieval {
   constructor(
     @Inject(DrizzleKnowledgeRepository)
     private readonly knowledge: DrizzleKnowledgeRepository,
