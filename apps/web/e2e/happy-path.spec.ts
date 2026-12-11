@@ -46,9 +46,8 @@ test("crear, planificar, ver el itinerario y preguntar", async ({
   const tripId = process.env.E2E_TRIP_ID;
   expect(tripId).toBeTruthy();
   await page.goto(`/trips/${tripId}`);
-  await expect(
-    page.getByRole("heading", { name: "Kyoto, Japan" }),
-  ).toBeVisible();
+  // El destino se muestra como texto en el panel Trayecto (no como heading).
+  await expect(page.getByText("Kyoto, Japan", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Todavía no hay itinerario para este viaje."),
   ).toBeVisible();
