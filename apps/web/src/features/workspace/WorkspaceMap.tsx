@@ -1,13 +1,13 @@
 import {
   lazy,
   Suspense,
-  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import type {
   Itinerary,
+  MapStyleOption,
   MapViewId,
   Place,
   TravelMode,
@@ -22,6 +22,8 @@ import { TripMap } from "../map/TripMap.js";
 import { useMapConfig } from "../map/use-map-config.js";
 import { PlaceDetailPanel } from "../places/PlaceDetailPanel.js";
 import { useTripPlaces } from "../places/use-trip-places.js";
+
+const EMPTY_STYLES: MapStyleOption[] = [];
 
 const PhotorealisticTripMap = lazy(async () => {
   const module = await import("../map/PhotorealisticTripMap.js");
@@ -64,21 +66,18 @@ export function MapPanel({
   const lat = trip?.destinationLat ?? null;
   const lon = trip?.destinationLon ?? null;
   const geocoded = lat !== null && lon !== null;
-  const styles = mapConfig.data?.styles ?? [];
-  const [viewId, setViewId] = useState<MapViewId | null>(null);
+  const styles = mapConfig.data?.styles ?? EMPTY_STYLES;
+  const [userViewId, setUserViewId] = useState<MapViewId | null>(null);
 
-  useEffect(() => {
+  const viewId = useMemo(() => {
     if (styles.length === 0) {
-      setViewId(null);
-      return;
+      return null;
     }
-    setViewId((current) => {
-      if (current && styles.some((style) => style.id === current)) {
-        return current;
-      }
-      return readStoredMapViewId(styles);
-    });
-  }, [styles]);
+    if (userViewId && styles.some((style) => style.id === userViewId)) {
+      return userViewId;
+    }
+    return readStoredMapViewId(styles);
+  }, [styles, userViewId]);
 
   const selectedStyle = useMemo(() => {
     if (styles.length === 0) {
@@ -152,7 +151,7 @@ export function MapPanel({
             styles={styles}
             selectedId={viewId}
             onSelect={(id) => {
-              setViewId(id);
+              setUserViewId(id);
               storeMapViewId(id);
             }}
           />
