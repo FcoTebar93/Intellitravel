@@ -4,7 +4,7 @@ import { API_BASE_URL } from "./constants.js";
 // Flujo feliz con proveedores mock: salud → crear viaje → abrir → generar
 // itinerario → ver panel y mapa → preguntar por un lugar. Los datos entran por
 // la API y la UI se comprueba con aserciones; del mapa solo se comprueba que
-// existe su contenedor, no que carguen teselas.
+// existe su contenedor tras abrir la sección «Mapa», no que carguen teselas.
 test("crear, planificar, ver el itinerario y preguntar", async ({
   page,
   request,
@@ -38,6 +38,8 @@ test("crear, planificar, ver el itinerario y preguntar", async ({
   const createdTrip = (await created.json()) as { id: string };
   await page.goto(`/trips/${createdTrip.id}`);
   await expect(page.getByText("2 días · Equilibrado · A pie")).toBeVisible();
+  // El mapa vive en su propia sección del workspace (no montada en Asistente).
+  await page.getByRole("button", { name: "Mapa" }).click();
   await expect(page.getByRole("region", { name: "Mapa" })).toBeVisible();
 
   // Viaje con coordenadas, sembrado por el global setup.
@@ -65,9 +67,11 @@ test("crear, planificar, ver el itinerario y preguntar", async ({
   await expect(
     page.getByRole("list", { name: "Avisos del itinerario" }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Mapa" }).click();
   await expect(page.getByRole("region", { name: "Mapa" })).toBeVisible();
 
   // Preguntar por un lugar del plan; responde el LLM mock con datos del lugar.
+  await page.getByRole("button", { name: "Asistente" }).click();
   await page
     .getByLabel("Mensaje para el asistente")
     .fill("Cuéntame sobre Kiyomizu-dera");
