@@ -4,15 +4,20 @@ import {
   collectModeLines,
   collectWalkingLines,
   DAY_ROUTE_COLORS,
+  formatDistanceMeters,
   formatDurationMinutes,
   formatModeEstimates,
   formatModeTravel,
+  formatModeTravelDetail,
   routeColorForDay,
   sumDayModeTravelSeconds,
 } from "./itinerary-view.js";
 
-const available = (durationSeconds: number) => ({
-  distanceMeters: 100,
+const available = (
+  durationSeconds: number,
+  distanceMeters = 100,
+) => ({
+  distanceMeters,
   durationSeconds,
   available: true,
 });
@@ -65,6 +70,35 @@ describe("formatModeTravel", () => {
     };
     expect(formatModeTravel(estimates, "cycling")).toBe("4 min");
     expect(formatModeTravel(estimates, "driving")).toBe("N/D");
+  });
+});
+
+describe("formatDistanceMeters", () => {
+  it("usa metros bajo 1 km y km con coma decimal", () => {
+    expect(formatDistanceMeters(450)).toBe("450 m");
+    expect(formatDistanceMeters(1236)).toBe("1,2 km");
+    expect(formatDistanceMeters(10500)).toBe("11 km");
+  });
+});
+
+describe("formatModeTravelDetail", () => {
+  it("compone verbo, distancia y duración al estilo Maps", () => {
+    const estimates = {
+      walking: available(989, 1236),
+      cycling: available(240, 1236),
+      driving: notAvailable,
+      transit: available(1200, 3000),
+    };
+    expect(formatModeTravelDetail(estimates, "walking")).toBe(
+      "Camina 1,2 km · 16 min",
+    );
+    expect(formatModeTravelDetail(estimates, "cycling")).toBe(
+      "En bici 1,2 km · 4 min",
+    );
+    expect(formatModeTravelDetail(estimates, "driving")).toBe("N/D");
+    expect(formatModeTravelDetail(estimates, "transit")).toBe(
+      "Transporte 3 km · 20 min",
+    );
   });
 });
 
@@ -247,7 +281,7 @@ describe("collectWalkingLines", () => {
 });
 
 describe("collectModeLines", () => {
-  it("elige la polilínea del modo pedido y usa línea recta si falta", () => {
+  it("elige la polilínea del modo pedido y no inventa recta si falta geometría", () => {
     const stopA = {
       id: "11111111-1111-4111-8111-111111111111",
       place: { latitude: 40.4, longitude: -3.7 },
@@ -295,7 +329,29 @@ describe("collectModeLines", () => {
     expect(collectModeLines(itinerary, "cycling", 1)).toEqual([
       { dayNumber: 1, geometry: cycling },
     ]);
-    expect(collectModeLines(itinerary, "driving", 1)).toEqual([
+    expect(collectModeLines(itinerary, "driving", 1)).toEqual([]);
+  });
+
+  it("usa línea recta solo cuando no hay segmento entre paradas", () => {
+    const stopA = {
+      id: "11111111-1111-4111-8111-111111111111",
+      place: { latitude: 40.4, longitude: -3.7 },
+    };
+    const stopB = {
+      id: "22222222-2222-4222-8222-222222222222",
+      place: { latitude: 40.41, longitude: -3.71 },
+    };
+    const itinerary = {
+      days: [
+        {
+          dayNumber: 1,
+          stops: [stopA, stopB],
+          segments: [],
+        },
+      ],
+    } as Itinerary;
+
+    expect(collectModeLines(itinerary, "walking", 1)).toEqual([
       {
         dayNumber: 1,
         isFallback: true,

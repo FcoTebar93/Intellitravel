@@ -67,6 +67,19 @@ export function formatDurationMinutes(seconds: number): string {
   return `${minutes} min`;
 }
 
+/** Distancia legible: "450 m" o "1,2 km". */
+export function formatDistanceMeters(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) {
+    return notAvailable;
+  }
+  if (meters < 1000) {
+    return `${Math.round(meters)} m`;
+  }
+  const km = meters / 1000;
+  const rounded = km >= 10 ? Math.round(km) : Math.round(km * 10) / 10;
+  return `${String(rounded).replace(".", ",")} km`;
+}
+
 function formatEstimate(estimate: ModeEstimate): string {
   return estimate.available && estimate.durationSeconds !== null
     ? formatDurationMinutes(estimate.durationSeconds)
@@ -88,6 +101,44 @@ export function formatModeTravel(
   mode: TravelMode,
 ): string {
   return formatEstimate(estimates[mode]);
+}
+
+/**
+ * Etiqueta estilo Maps entre paradas, p. ej. "Camina 1,2 km · 16 min".
+ * Si falta distancia o duración, omite esa parte; si no hay nada útil → "N/D".
+ */
+export function formatModeTravelDetail(
+  estimates: RouteSegment["estimates"],
+  mode: TravelMode,
+): string {
+  const estimate = estimates[mode];
+  if (!estimate.available) {
+    return notAvailable;
+  }
+  const parts: string[] = [];
+  if (estimate.distanceMeters !== null) {
+    parts.push(formatDistanceMeters(estimate.distanceMeters));
+  }
+  if (estimate.durationSeconds !== null) {
+    parts.push(formatDurationMinutes(estimate.durationSeconds));
+  }
+  if (parts.length === 0) {
+    return notAvailable;
+  }
+  return `${travelVerbForMode(mode)} ${parts.join(" · ")}`;
+}
+
+function travelVerbForMode(mode: TravelMode): string {
+  switch (mode) {
+    case "walking":
+      return "Camina";
+    case "cycling":
+      return "En bici";
+    case "driving":
+      return "En coche";
+    case "transit":
+      return "Transporte";
+  }
 }
 
 /**
@@ -143,7 +194,12 @@ export function segmentGeometryForMode(
   return null;
 }
 
-/** Polilíneas del itinerario para un modo (y día opcional). */
+/**
+ * Polilíneas del itinerario para un modo (y día opcional).
+ * Solo dibuja geometría real del modo. Si falta, no inventa la misma línea
+ * recta para todos los modos (eso hacía que pie/bici/coche se vieran iguales).
+ * Solo usa fallback recto cuando no hay segmento entre dos paradas consecutivas.
+ */
 export function collectModeLines(
   itinerary: Itinerary | null,
   mode: TravelMode,
@@ -165,12 +221,14 @@ export function collectModeLines(
         continue;
       }
       const segment = segmentBeforeStop(day, to);
-      const geometry = segment ? segmentGeometryForMode(segment, mode) : null;
-      if (geometry) {
-        lines.push({
-          dayNumber: day.dayNumber,
-          geometry,
-        });
+      if (segment) {
+        const geometry = segmentGeometryForMode(segment, mode);
+        if (geometry) {
+          lines.push({
+            dayNumber: day.dayNumber,
+            geometry,
+          });
+        }
         continue;
       }
       lines.push({

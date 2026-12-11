@@ -307,14 +307,25 @@ export function PhotorealisticTripMap({
         continue;
       }
       viewer.entities.add({
+        id: `route-casing:${index}`,
+        polyline: {
+          positions,
+          width: 10,
+          material: Cesium.Color.WHITE.withAlpha(0.85),
+          clampToGround: false,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+      });
+      viewer.entities.add({
         id: `route:${index}`,
         polyline: {
           positions,
-          width: 4,
+          width: 6,
           material: Cesium.Color.fromCssColorString(
             routeColorForDay(line.dayNumber),
-          ).withAlpha(0.85),
+          ).withAlpha(0.95),
           clampToGround: false,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       });
     }

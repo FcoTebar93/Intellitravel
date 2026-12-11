@@ -6,7 +6,7 @@ import {
 } from "../itinerary/generate-progress.js";
 import {
   formatDurationMinutes,
-  formatModeTravel,
+  formatModeTravelDetail,
   routeColorForDay,
   segmentBeforeStop,
   sumDayModeTravelSeconds,
@@ -347,18 +347,38 @@ function ItineraryDays({
                   return (
                     <li key={stop.id} className="flex flex-col gap-2">
                       {segment ? (
-                        <div className="flex flex-col gap-0.5 text-xs">
-                          <p style={{ color: dayColor }}>
-                            {travelModeLabel(travelMode)} ·{" "}
-                            {formatModeTravel(segment.estimates, travelMode)}
-                            {segment.isEstimate ? " (estimado)" : ""}
-                          </p>
-                          {travelMode === "transit" &&
-                          segment.transitSummary ? (
-                            <p className="text-stone-500">
-                              {segment.transitSummary}
+                        <div
+                          className="flex items-start gap-2 px-1"
+                          aria-label={`Trayecto: ${formatModeTravelDetail(segment.estimates, travelMode)}`}
+                        >
+                          <div
+                            className="mt-1 flex w-4 flex-col items-center"
+                            aria-hidden
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full border-2 bg-white"
+                              style={{ borderColor: dayColor }}
+                            />
+                            <span
+                              className="mt-0.5 w-px flex-1 min-h-4"
+                              style={{ backgroundColor: dayColor, opacity: 0.45 }}
+                            />
+                          </div>
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5 pb-1 text-xs">
+                            <p className="font-medium" style={{ color: dayColor }}>
+                              {formatModeTravelDetail(
+                                segment.estimates,
+                                travelMode,
+                              )}
+                              {segment.isEstimate ? " · estimado" : ""}
                             </p>
-                          ) : null}
+                            {travelMode === "transit" &&
+                            segment.transitSummary ? (
+                              <p className="text-stone-500">
+                                {segment.transitSummary}
+                              </p>
+                            ) : null}
+                          </div>
                         </div>
                       ) : null}
                       <div className="rounded-xl bg-white p-2 shadow-sm">

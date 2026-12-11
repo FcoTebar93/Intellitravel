@@ -547,18 +547,55 @@ function setRouteFeatures(map: MapLibreMap, features: RouteFeature[]): void {
         dayRouteColorExpression(),
       );
     }
+    if (!map.getLayer("walking-route-casing") && map.getLayer("walking-route-line")) {
+      map.addLayer(
+        {
+          id: "walking-route-casing",
+          type: "line",
+          source: "walking-route",
+          layout: {
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": "#ffffff",
+            "line-width": 8,
+            "line-opacity": 0.9,
+          },
+        },
+        "walking-route-line",
+      );
+    }
     return;
   }
 
   map.addSource("walking-route", { type: "geojson", data });
   map.addLayer({
+    id: "walking-route-casing",
+    type: "line",
+    source: "walking-route",
+    layout: {
+      "line-cap": "round",
+      "line-join": "round",
+    },
+    paint: {
+      "line-color": "#ffffff",
+      "line-width": 8,
+      "line-opacity": 0.9,
+    },
+  });
+  map.addLayer({
     id: "walking-route-line",
     type: "line",
     source: "walking-route",
+    layout: {
+      "line-cap": "round",
+      "line-join": "round",
+    },
     paint: {
       "line-color": dayRouteColorExpression(),
-      "line-width": 4,
-      "line-opacity": 0.85,
+      "line-width": 5,
+      "line-opacity": 0.95,
     },
   });
 }
@@ -566,6 +603,9 @@ function setRouteFeatures(map: MapLibreMap, features: RouteFeature[]): void {
 function clearRoute(map: MapLibreMap): void {
   if (map.getLayer("walking-route-line")) {
     map.removeLayer("walking-route-line");
+  }
+  if (map.getLayer("walking-route-casing")) {
+    map.removeLayer("walking-route-casing");
   }
   if (map.getSource("walking-route")) {
     map.removeSource("walking-route");
