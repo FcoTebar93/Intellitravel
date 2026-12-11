@@ -1,4 +1,4 @@
-import type { AssistantSource } from "@travelmind/contracts";
+import type { AssistantSource } from "@intellitravel/contracts";
 import {
   agentStepSchema,
   maxAgentToolCalls,

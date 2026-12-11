@@ -1,7 +1,7 @@
 import type {
   AssistantIntent,
   IntentClassification,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { vi } from "vitest";
 import { planMockToolStep } from "../../assistant/mock-tool-planner.js";
 import { classifyIntentByRules } from "../../assistant/intent-rules.js";

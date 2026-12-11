@@ -1,7 +1,7 @@
 import {
   createTripRequestSchema,
   type CreateTripRequest,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 
 export interface TripFormValues {
   destinationQuery: string;

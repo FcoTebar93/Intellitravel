@@ -3,7 +3,7 @@ import {
   DEMO_TRIP_ID,
   appConfigSchema,
   type AppConfig,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { APP_ENV } from "../../infrastructure/config/app-env.token.js";
 import type { AppEnv } from "../../infrastructure/config/env.js";
 

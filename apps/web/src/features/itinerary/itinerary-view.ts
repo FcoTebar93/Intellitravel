@@ -5,7 +5,7 @@ import type {
   ModeEstimate,
   RouteSegment,
   TravelMode,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 
 export type RouteLine = NonNullable<RouteSegment["geometry"]>;
 

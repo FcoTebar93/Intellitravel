@@ -1,5 +1,5 @@
-import { categoriesFromInterests } from "@travelmind/contracts";
-import type { Place, PlaceCategory } from "@travelmind/contracts";
+import { categoriesFromInterests } from "@intellitravel/contracts";
+import type { Place, PlaceCategory } from "@intellitravel/contracts";
 import { haversineMeters, type GeoPoint } from "./geo.js";
 
 export interface RankingCriteria {

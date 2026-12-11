@@ -1,4 +1,4 @@
-import type { Itinerary, ItineraryDay, Place } from "@travelmind/contracts";
+import type { Itinerary, ItineraryDay, Place } from "@intellitravel/contracts";
 
 export interface NewItineraryRevision {
   tripId: string;

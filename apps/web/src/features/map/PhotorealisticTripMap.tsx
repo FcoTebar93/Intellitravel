@@ -4,7 +4,7 @@ import type {
   Place,
   TravelMode,
   Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   collectModeLines,
   collectStopMarkers,

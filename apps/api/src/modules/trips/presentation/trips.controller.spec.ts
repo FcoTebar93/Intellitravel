@@ -1,6 +1,6 @@
 import { HttpStatus } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { apiErrorBodySchema, type Trip } from "@travelmind/contracts";
+import { apiErrorBodySchema, type Trip } from "@intellitravel/contracts";
 import type { Server } from "node:http";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Trip } from "@travelmind/contracts";
+import type { Trip } from "@intellitravel/contracts";
 import type { GeocodingProvider } from "../../geocoding/geocoding-provider.js";
 import { GetTrip } from "./get-trip.js";
 import { TripNotFoundError } from "./trip-not-found.error.js";

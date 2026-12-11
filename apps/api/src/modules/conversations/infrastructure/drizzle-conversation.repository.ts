@@ -5,7 +5,7 @@ import {
   type ConversationMessage,
   type ConversationMessageMetadata,
   type TripFeedbackSummary,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../infrastructure/database/database.module.js";
 import type { Database } from "../../../infrastructure/database/database.js";

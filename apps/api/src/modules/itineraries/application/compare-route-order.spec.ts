@@ -1,4 +1,4 @@
-import type { RouteRequest, RouteResponse } from "@travelmind/contracts";
+import type { RouteRequest, RouteResponse } from "@intellitravel/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { buildItineraryFixture, buildPlace } from "../itineraries.testing.js";
 import {

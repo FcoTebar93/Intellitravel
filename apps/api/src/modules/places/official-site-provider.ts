@@ -21,7 +21,7 @@ export interface OfficialSiteProvider {
 }
 
 export const defaultOfficialSiteUserAgent =
-  "TravelMind/0.1 (travel planner; allowlisted museum exhibition pages)";
+  "Intellitravel/0.1 (travel planner; allowlisted museum exhibition pages)";
 
 const maxExtractLength = 2000;
 const requestTimeoutMs = 12_000;

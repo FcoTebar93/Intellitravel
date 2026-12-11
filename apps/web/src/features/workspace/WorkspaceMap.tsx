@@ -12,7 +12,7 @@ import type {
   Place,
   TravelMode,
   Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   MapViewSelector,
   readStoredMapViewId,

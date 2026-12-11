@@ -3,7 +3,7 @@ import {
   placeCategorySchema,
   type AssistantSource,
   type PlaceCategory,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { z } from "zod";
 import { compactTopicQuery } from "../../../assistant/mock-tool-planner.js";
 import {

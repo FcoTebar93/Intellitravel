@@ -15,7 +15,7 @@ import {
   tripIdSchema,
   type EditItineraryResponse,
   type Itinerary,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { RequestValidationError } from "../../../infrastructure/http/request-validation.error.js";
 import { zodDetails } from "../../trips/presentation/zod-details.js";
 import { ApplyItineraryEdit } from "../application/apply-itinerary-edit.js";

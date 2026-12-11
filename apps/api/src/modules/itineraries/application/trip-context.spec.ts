@@ -1,4 +1,4 @@
-import type { Itinerary } from "@travelmind/contracts";
+import type { Itinerary } from "@intellitravel/contracts";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { PlaceCatalog } from "../../places/place-catalog.js";

@@ -1,4 +1,4 @@
-import type { HealthResponse } from "@travelmind/contracts";
+import type { HealthResponse } from "@intellitravel/contracts";
 
 export type HealthView =
   | { kind: "loading" }

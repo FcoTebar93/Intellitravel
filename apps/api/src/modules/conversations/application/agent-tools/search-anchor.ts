@@ -1,4 +1,4 @@
-import type { Place, Trip } from "@travelmind/contracts";
+import type { Place, Trip } from "@intellitravel/contracts";
 import type { GetPlace } from "../../../places/application/get-place.js";
 import { PlaceNotFoundError } from "../../../places/application/place-not-found.error.js";
 

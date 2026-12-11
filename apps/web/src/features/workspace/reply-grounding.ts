@@ -1,4 +1,4 @@
-import type { AssistantSource } from "@travelmind/contracts";
+import type { AssistantSource } from "@intellitravel/contracts";
 
 /**
  * How the assistant reply should be labeled in the chat (Epic 9.4 / U5).

@@ -5,7 +5,7 @@ import type {
   PlaceEnrichment,
   PlaceImage,
   PlaceOpeningHours,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   containsInjection,
   sanitizeFactText,

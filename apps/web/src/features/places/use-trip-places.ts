@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { categoriesFromInterests, type Trip } from "@travelmind/contracts";
+import { categoriesFromInterests, type Trip } from "@intellitravel/contracts";
 import { searchPlaces } from "./places-api.js";
 
 export function useTripPlaces(trip: Trip | undefined) {

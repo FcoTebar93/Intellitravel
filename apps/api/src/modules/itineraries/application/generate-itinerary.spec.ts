@@ -9,7 +9,7 @@ import {
   type Trip,
   type WalkingRouteRequest,
   type WalkingRouteResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { PlaceCatalog } from "../../places/place-catalog.js";
 import {

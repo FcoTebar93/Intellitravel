@@ -5,7 +5,7 @@ import {
   type PlaceCategory,
   type PlaceDetails,
   type PlaceSearchResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { TripApiError } from "../trips/trip-api.js";
 
 const apiBase = import.meta.env.VITE_API_BASE_URL;

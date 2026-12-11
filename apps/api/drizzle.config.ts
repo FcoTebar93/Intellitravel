@@ -10,6 +10,6 @@ export default defineConfig({
   dbCredentials: {
     url:
       process.env.DATABASE_URL ??
-      "postgresql://travelmind:travelmind@localhost:5432/travelmind",
+      "postgresql://intellitravel:intellitravel@localhost:5432/intellitravel",
   },
 });

@@ -2,7 +2,7 @@ import type {
   ConversationMessage,
   ConversationMessageMetadata,
   TripFeedbackSummary,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 
 export interface NewConversationMessage {
   tripId: string;

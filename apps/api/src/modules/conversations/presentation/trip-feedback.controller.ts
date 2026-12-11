@@ -10,7 +10,7 @@ import {
   tripFeedbackSummarySchema,
   tripIdSchema,
   type TripFeedbackSummary,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { RequestValidationError } from "../../../infrastructure/http/request-validation.error.js";
 import { SummarizeTripFeedback } from "../application/summarize-trip-feedback.js";
 

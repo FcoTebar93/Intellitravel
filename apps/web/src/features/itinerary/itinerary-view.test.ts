@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Itinerary, ItineraryDay } from "@travelmind/contracts";
+import type { Itinerary, ItineraryDay } from "@intellitravel/contracts";
 import {
   collectModeLines,
   collectWalkingLines,

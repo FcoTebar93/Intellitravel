@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Itinerary, TravelMode } from "@travelmind/contracts";
+import type { Itinerary, TravelMode } from "@intellitravel/contracts";
 import { ROUTING_PROVIDER } from "../../routing/routing.tokens.js";
 import type { RoutingProvider } from "../../routing/routing-provider.js";
 

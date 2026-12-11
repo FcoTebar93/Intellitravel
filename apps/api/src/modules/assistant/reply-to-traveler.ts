@@ -7,7 +7,7 @@ import {
   type AssistantTurnResponse,
   type LlmProviderName,
   type TripDraft,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   LanguageModelRequestError,
   type LanguageModel,

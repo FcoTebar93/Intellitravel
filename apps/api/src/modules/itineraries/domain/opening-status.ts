@@ -1,4 +1,4 @@
-import type { ItineraryStop } from "@travelmind/contracts";
+import type { ItineraryStop } from "@intellitravel/contracts";
 
 type OpeningStatus = ItineraryStop["openingStatus"];
 

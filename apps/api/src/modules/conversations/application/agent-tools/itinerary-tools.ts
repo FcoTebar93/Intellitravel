@@ -3,7 +3,7 @@ import {
   travelModeSchema,
   type Itinerary,
   type Place,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { z } from "zod";
 import {
   containsInjection,

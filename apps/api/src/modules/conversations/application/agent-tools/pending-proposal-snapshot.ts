@@ -3,7 +3,7 @@ import {
   placeSchema,
   type Itinerary,
   type Place,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { z } from "zod";
 import type { PlannedDayStop } from "../../../itineraries/application/itinerary-day-builder.js";
 import type { PreparedItineraryChange } from "../../../itineraries/application/modify-itinerary.js";

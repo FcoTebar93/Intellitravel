@@ -4,7 +4,7 @@ import {
   type Place,
   type PlaceSearchQuery,
   type Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import type { GeocodingProvider } from "../../geocoding/geocoding-provider.js";

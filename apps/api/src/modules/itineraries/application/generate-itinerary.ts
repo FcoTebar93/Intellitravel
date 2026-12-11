@@ -10,7 +10,7 @@ import {
   type PlaceCategory,
   type TravelMode,
   type Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   LanguageModelRequestError,
   type LanguageModel,

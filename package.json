@@ -1,5 +1,5 @@
 {
-  "name": "travelmind",
+  "name": "intellitravel",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.25.1",
@@ -8,14 +8,14 @@
     "pnpm": "12.25.1"
   },
   "scripts": {
-    "dev": "pnpm --filter @travelmind/contracts build && pnpm --parallel --filter @travelmind/contracts --filter @travelmind/api --filter @travelmind/web dev",
-    "build": "pnpm --filter @travelmind/contracts build && pnpm --filter @travelmind/api build && pnpm --filter @travelmind/web build",
+    "dev": "pnpm --filter @intellitravel/contracts build && pnpm --parallel --filter @intellitravel/contracts --filter @intellitravel/api --filter @intellitravel/web dev",
+    "build": "pnpm --filter @intellitravel/contracts build && pnpm --filter @intellitravel/api build && pnpm --filter @intellitravel/web build",
     "lint": "oxlint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm --filter @travelmind/contracts build && pnpm -r typecheck",
-    "test": "pnpm --filter @travelmind/contracts build && pnpm -r test",
-    "e2e": "pnpm --filter @travelmind/contracts build && pnpm --filter @travelmind/api build && pnpm --filter @travelmind/web e2e"
+    "typecheck": "pnpm --filter @intellitravel/contracts build && pnpm -r typecheck",
+    "test": "pnpm --filter @intellitravel/contracts build && pnpm -r test",
+    "e2e": "pnpm --filter @intellitravel/contracts build && pnpm --filter @intellitravel/api build && pnpm --filter @intellitravel/web e2e"
   },
   "devDependencies": {
     "oxlint": "1.95.0",

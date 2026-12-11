@@ -1,4 +1,4 @@
-import type { PlaceOpeningHours } from "@travelmind/contracts";
+import type { PlaceOpeningHours } from "@intellitravel/contracts";
 import { TtlMemoryCache } from "../../infrastructure/cache/ttl-memory-cache.js";
 
 /**
@@ -19,7 +19,7 @@ export interface OpeningHoursProvider {
 }
 
 export const defaultOpeningHoursUserAgent =
-  "TravelMind/0.1 (travel planner; place opening hours)";
+  "Intellitravel/0.1 (travel planner; place opening hours)";
 
 const requestTimeoutMs = 12_000;
 const cacheTtlMs = 6 * 60 * 60 * 1000;

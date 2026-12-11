@@ -1,5 +1,5 @@
 import { Controller, Get, HttpException, HttpStatus } from "@nestjs/common";
-import type { HealthResponse } from "@travelmind/contracts";
+import type { HealthResponse } from "@intellitravel/contracts";
 import { HealthService } from "./health.service.js";
 
 @Controller("health")

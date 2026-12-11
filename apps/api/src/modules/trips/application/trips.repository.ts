@@ -1,4 +1,4 @@
-import type { CreateTripRequest, Trip } from "@travelmind/contracts";
+import type { CreateTripRequest, Trip } from "@intellitravel/contracts";
 
 export type NewTrip = CreateTripRequest & {
   destinationName: string | null;

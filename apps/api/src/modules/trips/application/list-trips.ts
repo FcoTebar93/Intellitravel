@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ListTripsResponse } from "@travelmind/contracts";
+import type { ListTripsResponse } from "@intellitravel/contracts";
 import { TRIPS_REPOSITORY, type TripsRepository } from "./trips.repository.js";
 
 @Injectable()

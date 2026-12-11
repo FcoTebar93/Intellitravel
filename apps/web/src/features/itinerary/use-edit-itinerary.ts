@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { EditItineraryRequest } from "@travelmind/contracts";
+import type { EditItineraryRequest } from "@intellitravel/contracts";
 import { editItinerary } from "./itinerary-api.js";
 import { currentItineraryKey } from "./use-current-itinerary.js";
 

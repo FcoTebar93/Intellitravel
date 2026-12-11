@@ -1,6 +1,6 @@
-# TravelMind
+# Intellitravel
 
-**TravelMind** es un asistente turístico personal que ayuda a descubrir lugares, comprender su contexto cultural e histórico y construir itinerarios viables representados en un mapa.
+**Intellitravel** es un asistente turístico personal que ayuda a descubrir lugares, comprender su contexto cultural e histórico y construir itinerarios viables representados en un mapa.
 
 ## Estado del producto
 
@@ -77,7 +77,7 @@ pnpm typecheck
 pnpm test
 pnpm build
 docker compose up -d
-pnpm --filter @travelmind/api db:migrate
+pnpm --filter @intellitravel/api db:migrate
 pnpm dev
 curl.exe http://localhost:3000/api/v1/health
 ```
@@ -86,20 +86,20 @@ La API usa el `.env` de la raíz aunque pnpm ejecute cada paquete en su propio d
 
 ### Demo con datos de ejemplo
 
-Con PostgreSQL migrado, `pnpm --filter @travelmind/api db:seed` crea un viaje de Kioto con un itinerario de 2 días y lo abre en `/trips/5d0e7a1c-3b2f-4c68-9a41-6e7f8d9c0b1a`. Es idempotente y no necesita claves. Más detalle en [START-HERE.md](START-HERE.md).
+Con PostgreSQL migrado, `pnpm --filter @intellitravel/api db:seed` crea un viaje de Kioto con un itinerario de 2 días y lo abre en `/trips/5d0e7a1c-3b2f-4c68-9a41-6e7f8d9c0b1a`. Es idempotente y no necesita claves. Más detalle en [START-HERE.md](START-HERE.md).
 
 ### Tests end-to-end
 
-`pnpm e2e` compila la API y ejecuta Playwright con proveedores `mock` en puertos propios (3210 y 5210). Necesita PostgreSQL arrancado y migrado y, la primera vez, `pnpm --filter @travelmind/web exec playwright install chromium`. Detalle en [START-HERE.md](START-HERE.md).
+`pnpm e2e` compila la API y ejecuta Playwright con proveedores `mock` en puertos propios (3210 y 5210). Necesita PostgreSQL arrancado y migrado y, la primera vez, `pnpm --filter @intellitravel/web exec playwright install chromium`. Detalle en [START-HERE.md](START-HERE.md).
 
 ## Documentación
 
 - [START-HERE.md](START-HERE.md): puesta en marcha, seed y E2E.
 - `docs/`: [producto](docs/00-product-brief.md), [alcance](docs/01-mvp-scope.md), [arquitectura](docs/02-architecture.md), [modelo de dominio](docs/03-domain-model.md), [agente de IA](docs/04-ai-agent-design.md), [contratos API](docs/05-api-contracts.md), [proveedores y datos](docs/06-provider-and-data-policy.md), [roadmap](docs/07-roadmap-and-acceptance.md), [backlog MVP](docs/09-implementation-backlog.md) y [profesionalización](docs/11-professionalization-backlog.md).
 - [docs/10-privacy-and-demo-checklist.md](docs/10-privacy-and-demo-checklist.md): privacidad, claves, límites y atribución antes de enseñar la demo.
-- [docs/demo/](docs/demo/README.md): capturas PNG y vídeo `travelmind-demo.webm`; landing en `/`.
+- [docs/demo/](docs/demo/README.md): capturas PNG y preview ligero `intellitravel-demo-preview.webm` en la landing `/`.
 - `docs/adr/`: decisiones de arquitectura (tabla anterior). Las reglas, skills y subagentes de Cursor están en `.cursor/`.
 
 ## Licencias y proveedores externos
 
-TravelMind no incluye ni redistribuye los datos de OpenStreetMap. Si se usa cartografía o datos OSM, hay que respetar sus licencias, atribución y políticas de los servicios elegidos. Consulta `docs/06-provider-and-data-policy.md` y la [checklist de privacidad](docs/10-privacy-and-demo-checklist.md) antes de habilitar endpoints públicos.
+Intellitravel no incluye ni redistribuye los datos de OpenStreetMap. Si se usa cartografía o datos OSM, hay que respetar sus licencias, atribución y políticas de los servicios elegidos. Consulta `docs/06-provider-and-data-policy.md` y la [checklist de privacidad](docs/10-privacy-and-demo-checklist.md) antes de habilitar endpoints públicos.

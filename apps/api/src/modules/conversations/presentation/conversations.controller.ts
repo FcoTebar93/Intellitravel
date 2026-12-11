@@ -17,7 +17,7 @@ import {
   type ListTripMessagesResponse,
   type PostMessageFeedbackResponse,
   type PostTripMessageResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { RequestValidationError } from "../../../infrastructure/http/request-validation.error.js";
 import { zodDetails } from "../../trips/presentation/zod-details.js";
 import { HandleTripMessage } from "../application/handle-trip-message.js";

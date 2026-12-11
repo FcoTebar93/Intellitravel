@@ -13,7 +13,7 @@ import type {
   PostTripMessageResponse,
   Trip,
   TripMessageAction,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   LanguageModelRequestError,
   maxRecentConversationMessages,

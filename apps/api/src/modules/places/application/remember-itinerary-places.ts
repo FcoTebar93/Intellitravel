@@ -1,4 +1,4 @@
-import type { Itinerary, Place } from "@travelmind/contracts";
+import type { Itinerary, Place } from "@intellitravel/contracts";
 import { placeFromSnapshot } from "../../itineraries/application/modify-itinerary.js";
 import type { PlaceCatalog } from "../place-catalog.js";
 

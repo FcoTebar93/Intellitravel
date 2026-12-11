@@ -9,7 +9,7 @@ import {
   type Place,
   type TravelMode,
   type TripMessageAction,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { useAppConfig } from "../app-config/use-app-config.js";
 import {
   useCurrentItinerary,
@@ -30,7 +30,7 @@ import {
   postTripMessage,
 } from "./trip-message-api.js";
 import { tripMessagesKey, useTripMessages } from "./use-trip-messages.js";
-import type { AssistantSource } from "@travelmind/contracts";
+import type { AssistantSource } from "@intellitravel/contracts";
 import { MapRouteToolbar } from "./MapRouteToolbar.js";
 import { ChatPanel, SearchPanel, type ChatMessage } from "./WorkspaceChat.js";
 import { ItineraryPanel } from "./WorkspaceItinerary.js";
@@ -544,7 +544,7 @@ export function WorkspacePage() {
             to="/"
             className="truncate font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight text-stone-900"
           >
-            TravelMind
+            Intellitravel
           </Link>
           <nav
             className="flex rounded-full bg-stone-100/90 p-1"

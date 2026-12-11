@@ -3,7 +3,7 @@ import {
   type Itinerary,
   type Place,
   type Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { randomUUID } from "node:crypto";
 import { stablePlaceId } from "../places/place-id.js";
 

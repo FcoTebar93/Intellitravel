@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CreateTripRequest, Trip } from "@travelmind/contracts";
+import type { CreateTripRequest, Trip } from "@intellitravel/contracts";
 import {
   GeocodingRequestError,
   type GeocodingProvider,

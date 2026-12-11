@@ -6,7 +6,7 @@ import type {
   RouteResponse,
   RouteSegment,
   TravelMode,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { randomUUID } from "node:crypto";
 import {
   RoutingRequestError,

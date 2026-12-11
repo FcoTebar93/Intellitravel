@@ -19,7 +19,7 @@ export interface PlaceWebsiteProvider {
 }
 
 export const defaultPlaceWebsiteUserAgent =
-  "TravelMind/0.1 (travel planner; place website enrichment)";
+  "Intellitravel/0.1 (travel planner; place website enrichment)";
 
 const maxExtractLength = 2000;
 const minExtractLength = 24;

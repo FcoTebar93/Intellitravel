@@ -46,7 +46,7 @@ export interface WikipediaProvider {
 }
 
 export const defaultWikipediaUserAgent =
-  "TravelMind/0.1 (travel planner; place enrichment via Wikipedia REST)";
+  "Intellitravel/0.1 (travel planner; place enrichment via Wikipedia REST)";
 
 const maxExtractLength = 2000;
 const requestTimeoutMs = 10_000;

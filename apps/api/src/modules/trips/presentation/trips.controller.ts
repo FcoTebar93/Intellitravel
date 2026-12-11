@@ -14,7 +14,7 @@ import {
   tripIdSchema,
   type ListTripsResponse,
   type Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { CreateTrip } from "../application/create-trip.js";
 import { DeleteTrip } from "../application/delete-trip.js";
 import { GetTrip } from "../application/get-trip.js";

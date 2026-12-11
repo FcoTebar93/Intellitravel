@@ -1,7 +1,7 @@
 import type {
   IntentClassification,
   ItineraryProposal,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   classifyPromptFor,
   explainPlacePromptFor,

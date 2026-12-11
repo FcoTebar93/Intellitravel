@@ -6,7 +6,7 @@ import type {
   AssistantIntent,
   AssistantSource,
   IntentResolution,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { sanitizeFactText } from "../../assistant/place-facts.js";
 import type {
   ModelFailureReason,

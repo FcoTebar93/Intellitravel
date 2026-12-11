@@ -1,6 +1,6 @@
 import { HttpStatus } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { assistantTurnResponseSchema } from "@travelmind/contracts";
+import { assistantTurnResponseSchema } from "@intellitravel/contracts";
 import type { Server } from "node:http";
 import request from "supertest";
 import { describe, expect, it } from "vitest";

@@ -1,6 +1,6 @@
 import { HttpStatus } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { apiErrorBodySchema, tripSchema } from "@travelmind/contracts";
+import { apiErrorBodySchema, tripSchema } from "@intellitravel/contracts";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
@@ -153,17 +153,17 @@ async function provisionTestDatabase(adminUrl: string): Promise<string> {
   const admin = await connectPool(adminUrl);
   try {
     const existing = await admin.query<{ exists: boolean }>(
-      "select exists(select 1 from pg_database where datname = 'travelmind_test') as exists",
+      "select exists(select 1 from pg_database where datname = 'intellitravel_test') as exists",
     );
     if (!existing.rows[0]?.exists) {
-      await admin.query("create database travelmind_test");
+      await admin.query("create database intellitravel_test");
     }
   } finally {
     await admin.end();
   }
 
   const url = new URL(adminUrl);
-  url.pathname = "/travelmind_test";
+  url.pathname = "/intellitravel_test";
   const testUrl = url.toString();
   const pool = await connectPool(testUrl);
   try {

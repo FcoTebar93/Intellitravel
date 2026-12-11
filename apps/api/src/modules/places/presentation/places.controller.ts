@@ -13,7 +13,7 @@ import {
   type Place,
   type PlaceDetails,
   type PlaceSearchResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { RequestValidationError } from "../../../infrastructure/http/request-validation.error.js";
 import { GetPlace } from "../application/get-place.js";
 import { GetPlaceDetails } from "../application/get-place-details.js";

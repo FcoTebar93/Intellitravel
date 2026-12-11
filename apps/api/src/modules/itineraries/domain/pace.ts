@@ -1,4 +1,4 @@
-import type { Pace, PlaceCategory } from "@travelmind/contracts";
+import type { Pace, PlaceCategory } from "@intellitravel/contracts";
 
 /** MVP limit from docs/01-mvp-scope.md. */
 export const MAX_STOPS_PER_DAY = 8;

@@ -1,4 +1,4 @@
-import { itineraryProposalSchema } from "@travelmind/contracts";
+import { itineraryProposalSchema } from "@intellitravel/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   GeminiLanguageModel,

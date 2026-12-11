@@ -1,4 +1,4 @@
-import type { Itinerary, Place, TravelMode } from "@travelmind/contracts";
+import type { Itinerary, Place, TravelMode } from "@intellitravel/contracts";
 import {
   collectStopMarkers,
   formatDurationMinutes,

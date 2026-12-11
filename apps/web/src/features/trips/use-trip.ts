@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { tripIdSchema } from "@travelmind/contracts";
+import { tripIdSchema } from "@intellitravel/contracts";
 import { getTrip } from "./trip-api.js";
 
 export function useTrip(tripId: string | undefined) {

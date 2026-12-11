@@ -33,7 +33,7 @@ async function bootstrap(): Promise<void> {
   );
   app.use(createDemoReadOnlyMiddleware(env.DEMO_READ_ONLY));
   await app.listen(env.PORT);
-  console.log(`TravelMind API listening on port ${env.PORT}`);
+  console.log(`Intellitravel API listening on port ${env.PORT}`);
 }
 
 bootstrap().catch((error: unknown) => {

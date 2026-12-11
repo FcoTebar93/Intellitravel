@@ -20,7 +20,7 @@ test("crear, planificar, ver el itinerario y preguntar", async ({
   ).toBeVisible();
   await page.getByRole("tab", { name: "Probar" }).click();
   await page.getByRole("link", { name: "Crear tu viaje" }).click();
-  await expect(page.getByRole("link", { name: "TravelMind" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Intellitravel" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Asistente" })).toBeVisible();
 
   // Crear un viaje por la API. El geocoding mock no devuelve coordenadas, por

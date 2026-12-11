@@ -1,4 +1,4 @@
-import type { ItineraryDay, ItineraryStop } from "@travelmind/contracts";
+import type { ItineraryDay, ItineraryStop } from "@intellitravel/contracts";
 import { estimateWalkingSeconds } from "./day-budget.js";
 
 type OpeningStatus = ItineraryStop["openingStatus"];

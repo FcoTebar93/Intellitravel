@@ -2,7 +2,7 @@ import type {
   ConversationMessageMetadata,
   ModeGeometries,
   RouteSegment,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { sql } from "drizzle-orm";
 import {
   boolean,

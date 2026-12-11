@@ -5,7 +5,7 @@ export function stablePlaceId(
   providerPlaceId: string,
 ): string {
   const digest = createHash("sha1")
-    .update(`travelmind:place:${provider}:${providerPlaceId}`)
+    .update(`intellitravel:place:${provider}:${providerPlaceId}`)
     .digest();
   const bytes = Buffer.from(digest.subarray(0, 16));
   bytes[6] = (bytes[6]! & 0x0f) | 0x50;

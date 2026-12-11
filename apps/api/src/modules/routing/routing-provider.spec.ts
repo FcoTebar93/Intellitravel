@@ -243,7 +243,7 @@ describe("OsrmRoutingProvider", () => {
       .fn<typeof fetch>()
       .mockResolvedValue(new Response("slow", { status: 429 }));
     const provider = new OsrmRoutingProvider(
-      { userAgent: "TravelMind/0.1 (contact: test@example.com)" },
+      { userAgent: "Intellitravel/0.1 (contact: test@example.com)" },
       fetchImpl,
     );
 
@@ -260,7 +260,7 @@ describe("OsrmRoutingProvider", () => {
   it("rejects transit without calling the network", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
     const provider = new OsrmRoutingProvider(
-      { userAgent: "TravelMind/0.1 (contact: test@example.com)" },
+      { userAgent: "Intellitravel/0.1 (contact: test@example.com)" },
       fetchImpl,
     );
 
@@ -396,7 +396,7 @@ describe("readValhallaRoute", () => {
 describe("ValhallaRoutingProvider", () => {
   const settings = {
     baseUrl: "https://valhalla.example.com",
-    userAgent: "TravelMind/0.1 (contact: test@example.com)",
+    userAgent: "Intellitravel/0.1 (contact: test@example.com)",
   };
 
   it("posts a multimodal request for transit and caches the result", async () => {
@@ -425,7 +425,7 @@ describe("ValhallaRoutingProvider", () => {
     expect(init?.method).toBe("POST");
     expect(init?.headers).toMatchObject({
       "user-agent": settings.userAgent,
-      "x-client-id": "TravelMind",
+      "x-client-id": "Intellitravel",
     });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(String(init?.body))).toEqual({

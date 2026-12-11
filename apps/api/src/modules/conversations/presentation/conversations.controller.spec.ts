@@ -5,7 +5,7 @@ import {
   postMessageFeedbackResponseSchema,
   postTripMessageResponseSchema,
   type PostTripMessageResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import type { Server } from "node:http";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";

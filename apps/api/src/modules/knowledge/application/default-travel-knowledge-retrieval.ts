@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { KnowledgeResult } from "@travelmind/contracts";
+import type { KnowledgeResult } from "@intellitravel/contracts";
 import type { EmbeddingProvider } from "../domain/embedding-provider.js";
 import type { TravelKnowledgeRetrieval } from "../domain/travel-knowledge-retrieval.js";
 import type {

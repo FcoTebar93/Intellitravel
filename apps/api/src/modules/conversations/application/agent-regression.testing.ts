@@ -1,4 +1,4 @@
-import type { Itinerary, Place, PlaceSearchQuery } from "@travelmind/contracts";
+import type { Itinerary, Place, PlaceSearchQuery } from "@intellitravel/contracts";
 import {
   buildItineraryFixture,
   buildPlace,

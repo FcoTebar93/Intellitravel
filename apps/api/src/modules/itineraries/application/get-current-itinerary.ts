@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Itinerary } from "@travelmind/contracts";
+import type { Itinerary } from "@intellitravel/contracts";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import { rememberItineraryPlaces } from "../../places/application/remember-itinerary-places.js";
 import { PlaceCatalog } from "../../places/place-catalog.js";

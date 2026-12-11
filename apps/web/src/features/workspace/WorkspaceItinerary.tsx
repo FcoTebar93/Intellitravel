@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Itinerary, Place, TravelMode, Trip } from "@travelmind/contracts";
+import type { Itinerary, Place, TravelMode, Trip } from "@intellitravel/contracts";
 import {
   generateFailureMessage,
   generateProgressLabel,

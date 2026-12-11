@@ -1,4 +1,4 @@
-import type { Itinerary, Place } from "@travelmind/contracts";
+import type { Itinerary, Place } from "@intellitravel/contracts";
 import { describe, expect, it } from "vitest";
 import {
   askAboutPlaceText,

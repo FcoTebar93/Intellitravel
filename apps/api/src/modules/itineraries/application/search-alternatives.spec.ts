@@ -1,4 +1,4 @@
-import type { Place, PlaceSearchQuery } from "@travelmind/contracts";
+import type { Place, PlaceSearchQuery } from "@intellitravel/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { PlaceCatalog } from "../../places/place-catalog.js";

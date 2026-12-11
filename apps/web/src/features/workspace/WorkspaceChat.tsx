@@ -2,7 +2,7 @@ import type {
   AssistantSource,
   MessageFeedbackRating,
   TripMessageAction,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import type { TripLoadView } from "./workspace-view.js";
 import {
   groundingChrome,

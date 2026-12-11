@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readEnv } from "./env.js";
 
 const base = {
-  DATABASE_URL: "postgresql://travelmind:travelmind@127.0.0.1:5434/travelmind",
+  DATABASE_URL: "postgresql://intellitravel:intellitravel@127.0.0.1:5434/intellitravel",
 };
 
 describe("readEnv", () => {
@@ -68,7 +68,7 @@ describe("readEnv", () => {
     const env = readEnv({
       ...base,
       GEOCODING_PROVIDER: "nominatim",
-      OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: you@example.com)",
+      OSM_APP_USER_AGENT: "Intellitravel/0.1 (contact: you@example.com)",
     });
 
     expect(env.GEOCODING_PROVIDER).toBe("nominatim");
@@ -79,7 +79,7 @@ describe("readEnv", () => {
       readEnv({
         ...base,
         GEOCODING_PROVIDER: "nominatim",
-        OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: replace-with-your-email)",
+        OSM_APP_USER_AGENT: "Intellitravel/0.1 (contact: replace-with-your-email)",
       }),
     ).toThrow(/OSM_APP_USER_AGENT/);
   });
@@ -141,7 +141,7 @@ describe("readEnv", () => {
       ...base,
       ROUTING_PROVIDER: "valhalla",
       VALHALLA_BASE_URL: "  https://valhalla.example.com/// ",
-      OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: you@example.com)",
+      OSM_APP_USER_AGENT: "Intellitravel/0.1 (contact: you@example.com)",
     });
 
     expect(env.ROUTING_PROVIDER).toBe("valhalla");
@@ -158,7 +158,7 @@ describe("readEnv", () => {
     const valhalla = {
       ...base,
       ROUTING_PROVIDER: "valhalla",
-      OSM_APP_USER_AGENT: "TravelMind/0.1 (contact: you@example.com)",
+      OSM_APP_USER_AGENT: "Intellitravel/0.1 (contact: you@example.com)",
     };
 
     expect(() =>

@@ -1,4 +1,4 @@
-import type { KnowledgeResult } from "@travelmind/contracts";
+import type { KnowledgeResult } from "@intellitravel/contracts";
 import type { WebSearchResult } from "./web-search-provider.js";
 
 export interface TravelKnowledgeRetrieval {

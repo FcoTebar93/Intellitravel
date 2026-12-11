@@ -1,7 +1,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
-const BUILDINGS_LAYER_ID = "travelmind-buildings-3d";
-const TERRAIN_SOURCE_ID = "travelmind-terrain-dem";
+const BUILDINGS_LAYER_ID = "intellitravel-buildings-3d";
+const TERRAIN_SOURCE_ID = "intellitravel-terrain-dem";
 
 const PREFERRED_VECTOR_SOURCES = [
   "maptiler_planet",

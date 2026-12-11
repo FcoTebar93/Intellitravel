@@ -1,5 +1,5 @@
 import { Controller, Get, Inject, Param, ParseUUIDPipe } from "@nestjs/common";
-import { tripKnowledgeStatusSchema } from "@travelmind/contracts";
+import { tripKnowledgeStatusSchema } from "@intellitravel/contracts";
 import { GetTripKnowledgeStatus } from "../application/get-trip-knowledge-status.js";
 
 @Controller("trips/:tripId/knowledge")

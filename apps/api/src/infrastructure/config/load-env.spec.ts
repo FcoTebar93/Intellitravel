@@ -24,7 +24,7 @@ describe("loadRootEnv", () => {
   });
 
   it("loads the workspace .env after the working directory changes", () => {
-    fixtureRoot = mkdtempSync(path.join(tmpdir(), "travelmind-env-"));
+    fixtureRoot = mkdtempSync(path.join(tmpdir(), "intellitravel-env-"));
     writeFileSync(
       path.join(fixtureRoot, "pnpm-workspace.yaml"),
       "packages: []\n",

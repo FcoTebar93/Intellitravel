@@ -4,7 +4,7 @@ import {
   type ItineraryDay,
   type Pace,
   type Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { z } from "zod";
 import {
   categoryLabel,

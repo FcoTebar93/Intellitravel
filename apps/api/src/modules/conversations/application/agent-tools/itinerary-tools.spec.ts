@@ -2,7 +2,7 @@ import {
   itinerarySchema,
   type Itinerary,
   type Place,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { describe, expect, it } from "vitest";
 import { CompareRouteOrder } from "../../../itineraries/application/compare-route-order.js";
 import type {

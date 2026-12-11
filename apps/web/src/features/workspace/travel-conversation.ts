@@ -2,5 +2,5 @@ export {
   applyUserMessage,
   emptyDraft,
   replyAboutTrip,
-} from "@travelmind/contracts";
-export type { AssistantTurn, TripDraft } from "@travelmind/contracts";
+} from "@intellitravel/contracts";
+export type { AssistantTurn, TripDraft } from "@intellitravel/contracts";

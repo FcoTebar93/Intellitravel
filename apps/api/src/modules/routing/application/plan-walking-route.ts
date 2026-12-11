@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type {
   WalkingRouteRequest,
   WalkingRouteResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   RoutingRequestError,
   type RoutingProvider,

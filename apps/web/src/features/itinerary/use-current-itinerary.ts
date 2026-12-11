@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { tripIdSchema } from "@travelmind/contracts";
+import { tripIdSchema } from "@intellitravel/contracts";
 import { fetchCurrentItinerary } from "./itinerary-api.js";
 
 export function currentItineraryKey(tripId: string | undefined) {

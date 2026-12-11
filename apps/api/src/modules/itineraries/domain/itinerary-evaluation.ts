@@ -1,4 +1,4 @@
-import type { Pace } from "@travelmind/contracts";
+import type { Pace } from "@intellitravel/contracts";
 import { evaluateDayBudget, type DayBudgetReport } from "./day-budget.js";
 import {
   buildLegs,

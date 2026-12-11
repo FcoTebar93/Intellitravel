@@ -2,7 +2,7 @@ import type {
   Place,
   PlaceCategory,
   PlaceSearchQuery,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { TtlMemoryCache } from "../../infrastructure/cache/ttl-memory-cache.js";
 import { filtersForCategories, categoryFromTags } from "./category-filters.js";
 import { mockPlaces } from "./fixtures.js";

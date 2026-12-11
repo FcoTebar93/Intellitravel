@@ -1,5 +1,5 @@
 {
-  "name": "@travelmind/api",
+  "name": "@intellitravel/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
-    "@travelmind/contracts": "workspace:*",
+    "@intellitravel/contracts": "workspace:*",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",

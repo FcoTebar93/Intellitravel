@@ -8,7 +8,7 @@ import {
   type PlaceCategory,
   type TravelMode,
   type Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { randomUUID } from "node:crypto";
 import { sanitizeFactText } from "../../assistant/place-facts.js";
 import { EnqueueKnowledgeEvent } from "../../knowledge/application/enqueue-knowledge-event.js";

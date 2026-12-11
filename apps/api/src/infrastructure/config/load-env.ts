@@ -14,7 +14,7 @@ export function findWorkspaceRoot(startDir: string): string {
 
     const parent = path.dirname(dir);
     if (parent === dir) {
-      throw new Error("TravelMind workspace root not found");
+      throw new Error("Intellitravel workspace root not found");
     }
 
     dir = parent;

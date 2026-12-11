@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import {
   healthResponseSchema,
   type HealthResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { DatabaseService } from "../../infrastructure/database/database.service.js";
 
 @Injectable()

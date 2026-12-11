@@ -1,4 +1,4 @@
-import type { PlaceCategory } from "@travelmind/contracts";
+import type { PlaceCategory } from "@intellitravel/contracts";
 
 export type OsmTagFilter = {
   key: string;

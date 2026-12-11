@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type {
   PlaceSearchQuery,
   PlaceSearchResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { PlaceCatalog } from "../place-catalog.js";
 import { PlacesRequestError, type PlacesProvider } from "../places-provider.js";
 import { PLACE_CATALOG, PLACES_PROVIDER } from "../places.tokens.js";

@@ -4,7 +4,7 @@ import type {
   Place,
   PlaceCategory,
   Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { SearchPlaces } from "../../places/application/search-places.js";
 import { haversineMeters, type GeoPoint } from "../domain/geo.js";
 import {

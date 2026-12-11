@@ -4,7 +4,7 @@ import type {
   TravelMode,
   WalkingRouteRequest,
   WalkingRouteResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { decodeEncodedPolyline } from "./decode-polyline.js";
 import {
   RoutingRequestError,

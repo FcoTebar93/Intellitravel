@@ -1,4 +1,4 @@
-import type { ItineraryDay } from "@travelmind/contracts";
+import type { ItineraryDay } from "@intellitravel/contracts";
 import {
   containsInjection,
   sanitizeFactText,

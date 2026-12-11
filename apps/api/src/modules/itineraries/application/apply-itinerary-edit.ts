@@ -3,7 +3,7 @@ import {
   type EditItineraryRequest,
   type EditItineraryResponse,
   type Itinerary,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { GetPlace } from "../../places/application/get-place.js";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import { ItineraryNotFoundError } from "./itinerary-errors.js";

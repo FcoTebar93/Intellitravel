@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Itinerary, Place, Trip } from "@travelmind/contracts";
+import type { Itinerary, Place, Trip } from "@intellitravel/contracts";
 import { ApplyItineraryEdit } from "./apply-itinerary-edit.js";
 import { ItineraryNotFoundError } from "./itinerary-errors.js";
 

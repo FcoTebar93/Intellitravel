@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import { DEMO_TRIP_ID } from "@travelmind/contracts";
+import { DEMO_TRIP_ID } from "@intellitravel/contracts";
 import { LandingPage } from "../features/landing/LandingPage.js";
 import { TripsListPage } from "../features/trips/TripsListPage.js";
 import { WorkspacePage } from "../features/workspace/WorkspacePage.js";

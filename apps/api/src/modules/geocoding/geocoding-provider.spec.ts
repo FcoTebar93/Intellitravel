@@ -7,7 +7,7 @@ import {
 
 describe("NominatimGeocodingProvider", () => {
   const settings = {
-    userAgent: "TravelMind/0.1 (contact: test@example.com)",
+    userAgent: "Intellitravel/0.1 (contact: test@example.com)",
   };
 
   it("returns the first hit and uses the public search endpoint", async () => {

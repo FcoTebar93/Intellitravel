@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, HttpStatus, Inject } from "@nestjs/common";
-import { mapConfigSchema, type MapConfig } from "@travelmind/contracts";
+import { mapConfigSchema, type MapConfig } from "@intellitravel/contracts";
 import { APP_ENV } from "../../infrastructure/config/app-env.token.js";
 import type { AppEnv } from "../../infrastructure/config/env.js";
 import { buildMapConfig } from "./build-map-styles.js";

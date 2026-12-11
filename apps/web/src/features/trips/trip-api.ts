@@ -6,7 +6,7 @@ import {
   type CreateTripRequest,
   type ListTripsResponse,
   type Trip,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 
 const apiBase = import.meta.env.VITE_API_BASE_URL;
 

@@ -45,7 +45,7 @@ describe("OverpassPlacesProvider", () => {
     "https://two.example.com/api/interpreter",
   ];
   const settings = {
-    userAgent: "TravelMind/0.1 (contact: test@example.com)",
+    userAgent: "Intellitravel/0.1 (contact: test@example.com)",
     endpoints,
   };
   const museumQuery = {

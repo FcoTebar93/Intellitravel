@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   healthResponseSchema,
   type HealthResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 
 const apiBase = import.meta.env.VITE_API_BASE_URL;
 

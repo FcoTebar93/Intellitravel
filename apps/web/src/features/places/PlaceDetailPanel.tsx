@@ -1,4 +1,4 @@
-import type { Place } from "@travelmind/contracts";
+import type { Place } from "@intellitravel/contracts";
 import {
   categoryLabel,
   httpLink,

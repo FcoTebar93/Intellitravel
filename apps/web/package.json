@@ -1,5 +1,5 @@
 {
-  "name": "@travelmind/web",
+  "name": "@intellitravel/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
-    "@travelmind/contracts": "workspace:*",
+    "@intellitravel/contracts": "workspace:*",
     "cesium": "1.134.1",
     "maplibre-gl": "6.20.0",
     "react": "19.3.1",

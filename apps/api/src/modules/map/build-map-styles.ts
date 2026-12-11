@@ -1,4 +1,4 @@
-import type { MapConfig, MapStyleOption } from "@travelmind/contracts";
+import type { MapConfig, MapStyleOption } from "@intellitravel/contracts";
 
 const MAPTILER_STYLE_PATH =
   /^(https:\/\/api\.maptiler\.com\/maps\/)([^/]+)(\/style\.json(?:\?.*)?)$/i;

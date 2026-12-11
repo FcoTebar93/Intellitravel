@@ -1,7 +1,7 @@
 import type {
   IntentClassification,
   IntentResolution,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   asksHowToChange,
   isAdvisoryChangeRequest,

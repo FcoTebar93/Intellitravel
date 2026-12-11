@@ -11,18 +11,18 @@ jobs:
       postgres:
         image: postgres:18-alpine
         env:
-          POSTGRES_USER: travelmind
-          POSTGRES_PASSWORD: travelmind
-          POSTGRES_DB: travelmind
+          POSTGRES_USER: intellitravel
+          POSTGRES_PASSWORD: intellitravel
+          POSTGRES_DB: intellitravel
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U travelmind -d travelmind"
+          --health-cmd "pg_isready -U intellitravel -d intellitravel"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://travelmind:travelmind@localhost:5432/travelmind
+      DATABASE_URL: postgresql://intellitravel:intellitravel@localhost:5432/intellitravel
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -38,10 +38,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - run: pnpm --filter @travelmind/api db:migrate
+      - run: pnpm --filter @intellitravel/api db:migrate
       - name: Install Playwright Chromium
-        run: pnpm --filter @travelmind/web exec playwright install chromium --with-deps
+        run: pnpm --filter @intellitravel/web exec playwright install chromium --with-deps
       - name: End-to-end (mock)
         run: pnpm e2e
         env:
-          E2E_DATABASE_URL: postgresql://travelmind:travelmind@localhost:5432/travelmind
+          E2E_DATABASE_URL: postgresql://intellitravel:intellitravel@localhost:5432/intellitravel

@@ -27,7 +27,7 @@ export interface WikidataProvider {
 }
 
 export const defaultWikidataUserAgent =
-  "TravelMind/0.1 (travel planner; place enrichment via Wikidata)";
+  "Intellitravel/0.1 (travel planner; place enrichment via Wikidata)";
 
 const requestTimeoutMs = 10_000;
 const maxExtractLength = 800;

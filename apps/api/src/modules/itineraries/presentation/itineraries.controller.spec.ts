@@ -4,7 +4,7 @@ import {
   apiErrorBodySchema,
   itinerarySchema,
   type Itinerary,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import type { Server } from "node:http";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";

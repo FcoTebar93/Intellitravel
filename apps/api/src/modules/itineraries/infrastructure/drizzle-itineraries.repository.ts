@@ -8,7 +8,7 @@ import {
   type ItineraryStop,
   type ModeGeometries,
   type RouteSegment,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { desc, eq, inArray, max, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../infrastructure/database/database.module.js";
 import type { Database } from "../../../infrastructure/database/database.js";

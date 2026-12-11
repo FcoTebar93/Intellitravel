@@ -1,4 +1,4 @@
-import { postTripMessageResponseSchema } from "@travelmind/contracts";
+import { postTripMessageResponseSchema } from "@intellitravel/contracts";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {

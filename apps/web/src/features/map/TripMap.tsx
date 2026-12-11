@@ -14,7 +14,7 @@ import type {
   TravelMode,
   Trip,
   WalkingRouteResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import {
   collectModeLines,
   collectStopMarkers,

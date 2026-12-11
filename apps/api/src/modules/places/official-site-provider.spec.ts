@@ -78,7 +78,7 @@ describe("HttpOfficialSiteProvider", () => {
           "<html><body><div class='exhibition'>Ongoing exhibition: Gold screens of the Edo period at the museum.</div></body></html>",
       });
     const provider = new HttpOfficialSiteProvider(
-      { userAgent: "TravelMind/test" },
+      { userAgent: "Intellitravel/test" },
       fetchImpl,
     );
 
@@ -100,7 +100,7 @@ describe("HttpOfficialSiteProvider", () => {
       text: async () => "<html><body><div></div></body></html>",
     });
     const provider = new HttpOfficialSiteProvider(
-      { userAgent: "TravelMind/test" },
+      { userAgent: "Intellitravel/test" },
       fetchImpl,
     );
 

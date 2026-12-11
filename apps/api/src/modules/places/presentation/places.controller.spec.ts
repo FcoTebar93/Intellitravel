@@ -5,7 +5,7 @@ import {
   placeDetailsSchema,
   placeSchema,
   placeSearchResponseSchema,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import type { Server } from "node:http";
 import request from "supertest";
 import { describe, expect, it } from "vitest";

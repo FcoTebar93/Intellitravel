@@ -1,4 +1,4 @@
-import type { AssistantSource, Trip } from "@travelmind/contracts";
+import type { AssistantSource, Trip } from "@intellitravel/contracts";
 import { z } from "zod";
 import type { AgentToolDescriptor } from "../../../assistant/agent-step.js";
 

@@ -206,7 +206,7 @@ importers:
       '@nestjs/platform-express':
         specifier: 12.6.3
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(rxjs@7.8.2)
-      '@travelmind/contracts':
+      '@intellitravel/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       drizzle-orm:
@@ -258,7 +258,7 @@ importers:
       '@tanstack/react-query':
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
-      '@travelmind/contracts':
+      '@intellitravel/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       cesium:

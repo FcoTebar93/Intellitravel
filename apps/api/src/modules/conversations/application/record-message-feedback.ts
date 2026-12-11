@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type {
   MessageFeedbackRating,
   PostMessageFeedbackResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import { ConversationMessageNotFoundError } from "./conversation-message-not-found.error.js";
 import {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Trip } from "@travelmind/contracts";
+import type { Trip } from "@intellitravel/contracts";
 import {
   applyUserMessage,
   emptyDraft,

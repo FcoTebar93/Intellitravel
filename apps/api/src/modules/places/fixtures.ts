@@ -1,4 +1,4 @@
-import type { Place } from "@travelmind/contracts";
+import type { Place } from "@intellitravel/contracts";
 import { osmSourceUrl, stablePlaceId } from "./place-id.js";
 
 const attribution = "Datos © OpenStreetMap contributors, ODbL. Fixture mock.";

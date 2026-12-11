@@ -1,4 +1,4 @@
-import type { Place, PlaceCategory } from "@travelmind/contracts";
+import type { Place, PlaceCategory } from "@intellitravel/contracts";
 import { containsInjection } from "../../assistant/place-facts.js";
 import { recognitionScore } from "./rank-places.js";
 

@@ -1,6 +1,6 @@
-import type { MapStyleOption, MapViewId } from "@travelmind/contracts";
+import type { MapStyleOption, MapViewId } from "@intellitravel/contracts";
 
-const STORAGE_KEY = "travelmind.mapViewId";
+const STORAGE_KEY = "intellitravel.mapViewId";
 
 export function readStoredMapViewId(
   styles: MapStyleOption[],

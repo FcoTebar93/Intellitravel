@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router";
-import { DEMO_TRIP_ID } from "@travelmind/contracts";
+import { DEMO_TRIP_ID } from "@intellitravel/contracts";
 import { useAppConfig } from "../app-config/use-app-config.js";
 
 type LandingTab = "explicar" | "features" | "probar";
@@ -79,7 +79,7 @@ export function LandingPage() {
       <nav
         className="landing-dock"
         role="tablist"
-        aria-label="Secciones de TravelMind"
+        aria-label="Secciones de Intellitravel"
       >
         {TABS.map((item) => {
           const selected = tab === item.id;
@@ -227,7 +227,7 @@ function RouteRails() {
 function ExplainPanel() {
   return (
     <section className="landing-hero">
-      <p className="landing-brand">TravelMind</p>
+      <p className="landing-brand">Intellitravel</p>
       <h1 className="landing-title">
         Un guía digital que convierte intereses en un viaje organizado
       </h1>
@@ -237,7 +237,7 @@ function ExplainPanel() {
       <figure className="landing-shot landing-shot-hero">
         <img
           src="/demo/03-itinerario-y-mapa.png"
-          alt="Workspace de TravelMind con itinerario de Kioto y mapa"
+          alt="Workspace de Intellitravel con itinerario de Kioto y mapa"
           width={1440}
           height={900}
           loading="eager"
@@ -369,9 +369,9 @@ function DemoPreviewVideo() {
       playsInline
       preload="metadata"
       poster="/demo/02-viaje.png"
-      aria-label="Vista animada del viaje demo de Kioto en TravelMind"
+      aria-label="Vista animada del viaje demo de Kioto en Intellitravel"
     >
-      <source src="/demo/travelmind-demo-preview.webm" type="video/webm" />
+      <source src="/demo/intellitravel-demo-preview.webm" type="video/webm" />
     </video>
   );
 }

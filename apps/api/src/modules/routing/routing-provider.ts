@@ -4,7 +4,7 @@ import type {
   TravelMode,
   WalkingRouteRequest,
   WalkingRouteResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 
 export interface RoutingProvider {
   readonly provider: "mock" | "osrm" | "valhalla" | "google";
@@ -340,7 +340,7 @@ export class ValhallaRoutingProvider implements RoutingProvider {
         headers: {
           "content-type": "application/json",
           "user-agent": this.settings.userAgent,
-          "x-client-id": "TravelMind",
+          "x-client-id": "Intellitravel",
         },
         body: JSON.stringify(valhallaRequestBody(input)),
         signal: AbortSignal.timeout(20_000),

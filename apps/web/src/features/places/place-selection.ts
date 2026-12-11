@@ -1,4 +1,4 @@
-import type { Itinerary, Place } from "@travelmind/contracts";
+import type { Itinerary, Place } from "@intellitravel/contracts";
 
 const snapshotAttribution = "Datos del itinerario guardado.";
 const maxTagsShown = 5;

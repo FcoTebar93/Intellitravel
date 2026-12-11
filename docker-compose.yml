@@ -1,17 +1,17 @@
-name: travelmind
+name: intellitravel
 
 services:
   postgres:
     # pgvector for Travel KB embeddings (ADR-0023). Same Postgres, no external vector DB.
     image: pgvector/pgvector:pg18
     environment:
-      POSTGRES_USER: travelmind
-      POSTGRES_PASSWORD: travelmind
-      POSTGRES_DB: travelmind
+      POSTGRES_USER: intellitravel
+      POSTGRES_PASSWORD: intellitravel
+      POSTGRES_DB: intellitravel
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U travelmind -d travelmind"]
+      test: ["CMD-SHELL", "pg_isready -U intellitravel -d intellitravel"]
       interval: 5s
       timeout: 5s
       retries: 10

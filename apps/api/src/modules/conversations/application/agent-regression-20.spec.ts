@@ -4,7 +4,7 @@ import {
   postTripMessageResponseSchema,
   type AssistantIntent,
   type AgentTraceRoute,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   kyotoRainItinerary,

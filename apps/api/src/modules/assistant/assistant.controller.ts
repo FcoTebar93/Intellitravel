@@ -2,7 +2,7 @@ import { Body, Controller, HttpCode, HttpStatus, Post } from "@nestjs/common";
 import {
   assistantTurnRequestSchema,
   type AssistantTurnResponse,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { RequestValidationError } from "../../infrastructure/http/request-validation.error.js";
 import { zodDetails } from "../trips/presentation/zod-details.js";
 import { ReplyToTraveler } from "./reply-to-traveler.js";

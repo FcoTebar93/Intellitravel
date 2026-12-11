@@ -2,7 +2,7 @@ import { HttpStatus } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Module, Controller, Get, Post, HttpCode } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { apiErrorBodySchema } from "@travelmind/contracts";
+import { apiErrorBodySchema } from "@intellitravel/contracts";
 import type { Server } from "node:http";
 import request from "supertest";
 import { describe, expect, it } from "vitest";

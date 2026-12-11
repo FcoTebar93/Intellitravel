@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ListTripMessagesResponse } from "@travelmind/contracts";
+import type { ListTripMessagesResponse } from "@intellitravel/contracts";
 import { GetTrip } from "../../trips/application/get-trip.js";
 import {
   CONVERSATION_REPOSITORY,

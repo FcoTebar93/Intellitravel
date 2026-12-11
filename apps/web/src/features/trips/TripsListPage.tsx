@@ -20,7 +20,7 @@ export function TripsListPage() {
       <header className="mx-auto flex max-w-3xl items-center justify-between px-6 py-5">
         <div className="flex items-center gap-4">
           <Link to="/" className="text-lg font-semibold tracking-tight">
-            TravelMind
+            Intellitravel
           </Link>
           <h1 className="text-sm font-medium text-stone-500">Tus viajes</h1>
         </div>

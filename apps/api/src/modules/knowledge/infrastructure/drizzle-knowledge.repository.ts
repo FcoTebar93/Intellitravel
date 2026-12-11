@@ -3,7 +3,7 @@ import {
   tripKnowledgeStatusSchema,
   type KnowledgeResult,
   type TripKnowledgeStatus,
-} from "@travelmind/contracts";
+} from "@intellitravel/contracts";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { DRIZZLE } from "../../../infrastructure/database/database.module.js";
 import type { Database } from "../../../infrastructure/database/database.js";

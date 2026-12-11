@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import type { CreateTripRequest, Trip } from "@travelmind/contracts";
+import type { CreateTripRequest, Trip } from "@intellitravel/contracts";
 import {
   GeocodingRequestError,
   type GeocodingProvider,
