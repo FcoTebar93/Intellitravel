@@ -1,5 +1,5 @@
-import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { describe, it } from "vitest";
 import {
   questionPreludes,
@@ -44,6 +44,7 @@ describe("dump regression Q&A (offline mock)", () => {
       process.cwd(),
       "../../.tools/probe-qna-20.mock-after-p2b.txt",
     );
+    mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, lines.join("\n"), "utf8");
     // eslint-disable-next-line no-console
     console.log(`Wrote ${out}`);

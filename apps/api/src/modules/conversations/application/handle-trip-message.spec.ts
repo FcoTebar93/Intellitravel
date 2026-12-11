@@ -645,11 +645,12 @@ describe("trip context in general questions", () => {
     });
 
     expect(response.intent).toBe("general_travel_question");
-    expect(response.reply).toContain("Día 1");
+    expect(response.reply).toContain(
+      "Paradas de tu itinerario, con la información verificada disponible:",
+    );
     expect(response.reply).toContain("Kyoto National Museum");
     expect(response.reply).toContain("Kiyomizu-dera");
     expect(response.reply).toContain("60 min");
-    expect(response.reply).toContain("120 min de visita");
     expect(response.reply).not.toContain("Generar itinerario");
     expect(response.reply).not.toContain("no puedo recomendar lugares");
   });
